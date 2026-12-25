@@ -11,6 +11,7 @@ module;
 
 #include <impaws/math.hpp>
 
+#include <algorithm>
 #include <cstring>
 #include <new>
 #include <type_traits>
@@ -39,6 +40,51 @@ namespace impw
   export [[nodiscard]] auto make_error(EStatus status, String message) -> Error
   {
     return Error(ErrorDomain::App, static_cast<i32>(status), std::move(message));
+  }
+
+  /**
+   * @brief The number of bytes of the UTF-8 character that @p text starts with, or 0 if there is none.
+   *
+   * Refuses what the standard refuses: characters that are longer than needed, surrogates, and above U+10FFFF.
+   */
+  export constexpr auto utf8_length(StringView text) -> usize
+  {
+    AU_EXAMPLE(utf8_length("a") == 1);
+    AU_EXAMPLE(utf8_length("\xC3\xA9t") == 2);
+    AU_EXAMPLE(utf8_length("\xF0\x9F\x98\x82") == 4);
+    AU_EXAMPLE(utf8_length("\xE9t\xE9") == 0);    // Latin-1
+    AU_EXAMPLE(utf8_length("\xC0\x80") == 0);     // Longer than needed.
+    AU_EXAMPLE(utf8_length("\xED\xA0\x80") == 0); // A surrogate.
+    AU_EXAMPLE(utf8_length("\xE2\x82") == 0);     // Cut off.
+    if (text.empty())
+      return 0;
+    const auto byte = [text](usize i) -> u32 { return static_cast<u8>(text[i]); };
+    const u32 first = byte(0);
+    if (first < 0x80u)
+      return 1;
+    const usize length = first < 0xC2u ? 0 : first < 0xE0u ? 2 : first < 0xF0u ? 3 : first < 0xF5u ? 4 : 0;
+    if (length == 0 || text.size() < length)
+      return 0;
+    for (usize i = 1; i < length; ++i)
+      if ((byte(i) & 0xC0u) != 0x80u)
+        return 0;
+    const u32 second = byte(1);
+    const bool is_wrong = (first == 0xE0u && second < 0xA0u) || (first == 0xEDu && second >= 0xA0u) ||
+                          (first == 0xF0u && second < 0x90u) || (first == 0xF4u && second >= 0x90u);
+    return is_wrong ? 0 : length;
+  }
+
+  /** @brief @p text with U+FFFD in place of each byte that is not UTF-8. */
+  export [[nodiscard]] auto as_utf8(StringView text) -> String
+  {
+    String out;
+    for (usize i = 0; i < text.size();)
+    {
+      const usize length = utf8_length(text.substr(i));
+      out += length == 0 ? StringView("\xEF\xBF\xBD") : text.substr(i, length);
+      i += std::max<usize>(length, 1);
+    }
+    return out;
   }
 
   /**
@@ -92,9 +138,18 @@ public:
       return Span<const u8>(static_cast<const u8 *>(memory), bytes.size());
     }
 
-    /** @brief A copy of @p text in the arena, with a NUL after its end. Fails as keep() does. */
+    /**
+     * @brief A copy of @p text in the arena, with a NUL after its end. Fails as keep() does.
+     *
+     * Always UTF-8, as the scene promises: old programs write names in the character set of their computer.
+     */
     [[nodiscard]] auto keep_text(StringView text) const -> Result<StringView>
     {
+      usize valid = 0;
+      while (const usize length = utf8_length(text.substr(valid)))
+        valid += length;
+      if (valid != text.size())
+        return keep_text(as_utf8(text));
       char *memory = static_cast<char *>(AU_TRY(take(text.size() + 1, 1)));
       if (!text.empty())
         std::memcpy(memory, text.data(), text.size());

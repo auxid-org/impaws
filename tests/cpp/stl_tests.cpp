@@ -268,6 +268,20 @@ namespace
              check_eq(mesh.indices.at(65'999), 65'999u, "the last index");
     }
 
+    auto names_are_utf8() -> bool
+    {
+      const Outcome old = import_text("solid caf\xE9 1\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 2 0 0\n"
+                                      "vertex 0 3 0\nendloop\nendfacet\nendsolid\n");
+      const Outcome good = import_text("solid caf\xC3\xA9 1\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\n"
+                                       "vertex 2 0 0\nvertex 0 3 0\nendloop\nendfacet\nendsolid\n");
+      bool ok = check(old.status == impw::EStatus::Ok && good.status == impw::EStatus::Ok, "both files");
+      if (!ok)
+        return false;
+      ok &= check(old.scene.data().meshes[0].name == StringView("caf\xEF\xBF\xBD 1"), "Latin-1 is replaced");
+      ok &= check(good.scene.data().meshes[0].name == StringView("caf\xC3\xA9 1"), "UTF-8 stays");
+      return ok;
+    }
+
     auto declare_tests() -> void override
     {
       add_test("text_file", [this]() -> bool { return text_file(); });
@@ -278,6 +292,7 @@ namespace
       add_test("broken_text", [this]() -> bool { return broken_text(); });
       add_test("broken_binary", [this]() -> bool { return broken_binary(); });
       add_test("empty_file", [this]() -> bool { return empty_file(); });
+      add_test("names_are_utf8", [this]() -> bool { return names_are_utf8(); });
       add_test("limits", [this]() -> bool { return limits(); });
       add_test("many_vertices", [this]() -> bool { return many_vertices(); });
     }
