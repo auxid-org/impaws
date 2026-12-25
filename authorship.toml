@@ -15,7 +15,7 @@ paths = ["tests/**"]
 
 [[area]]
 name = "Build"
-paths = ["cmake/**", "**/CMakeLists.txt", "CMakePresets.json"]
+paths = ["cmake/**", "**/CMakeLists.txt", "CMakePresets.json", "auxid.toml"]
 
 [[area]]
 name = "CI and tools"
