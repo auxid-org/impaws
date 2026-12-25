@@ -18,6 +18,16 @@ module;
 #include <system_error>
 #include <utility>
 
+// Apple's C++ library reads decimal numbers since macOS 26. Programs for older ones use the C library instead.
+#if defined(__APPLE__) && (!defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__) ||                                  \
+                           __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ < 260000)
+#  define IMPAWS_OWN_FROM_CHARS 1
+#  include <stdlib.h>
+#  include <xlocale.h>
+#else
+#  define IMPAWS_OWN_FROM_CHARS 0
+#endif
+
 module impaws.importers;
 
 namespace impw::internal
@@ -44,6 +54,70 @@ namespace impw::internal
       bool out_of_range{false};
     };
 
+#if IMPAWS_OWN_FROM_CHARS
+    /** @brief How many digits follow from @p at on. */
+    auto count_digits(StringView text, usize at) -> usize
+    {
+      usize end = at;
+      while (end < text.size() && text[end] >= '0' && text[end] <= '9')
+        ++end;
+      return end - at;
+    }
+
+    /** @brief How much of the text std::from_chars would read: no spaces, no plus in front and no hexadecimal. */
+    auto length_of_number(StringView text) -> usize
+    {
+      AU_EXAMPLE(length_of_number("-1.5e3") == 6);
+      AU_EXAMPLE(length_of_number("1e+") == 1);
+      AU_EXAMPLE(length_of_number("0x10") == 1);
+      AU_EXAMPLE(length_of_number(".") == 0);
+      usize at = text.starts_with("-") ? 1 : 0;
+      for (const StringView word : {StringView("infinity"), StringView("inf"), StringView("nan")})
+      {
+        usize same = 0;
+        while (same < word.size() && at + same < text.size() && (text[at + same] | 0x20) == word[same])
+          ++same;
+        if (same == word.size())
+          return at + same;
+      }
+
+      const usize whole = count_digits(text, at);
+      at += whole;
+      usize fraction = 0;
+      if (at < text.size() && text[at] == '.')
+      {
+        fraction = count_digits(text, at + 1);
+        if (whole + fraction == 0)
+          return 0;
+        at += 1 + fraction;
+      }
+      if (whole + fraction == 0)
+        return 0;
+
+      if (at < text.size() && (text[at] == 'e' || text[at] == 'E'))
+      {
+        const usize sign = at + 1 < text.size() && (text[at + 1] == '-' || text[at + 1] == '+') ? 1 : 0;
+        const usize exponent = count_digits(text, at + 1 + sign);
+        if (exponent != 0)
+          at += 1 + sign + exponent;
+      }
+      return at;
+    }
+
+    AU_TRUSTED("strtod_l reads a text of our own that ends with a NUL, and null is the C locale")
+
+    auto parse_start(StringView text) -> Parsed
+    {
+      Parsed out;
+      out.length = length_of_number(text);
+      if (out.length != 0)
+      {
+        const String number(text.substr(0, out.length));
+        out.value = strtod_l(number.c_str(), nullptr, nullptr); // Infinity or zero where it does not fit.
+      }
+      return out;
+    }
+#else
     AU_TRUSTED("from_chars reads only between its two pointers, which are both ends of the text")
 
     auto parse_start(StringView text) -> Parsed
@@ -54,6 +128,7 @@ namespace impw::internal
       out.out_of_range = error == std::errc::result_out_of_range;
       return out;
     }
+#endif
   } // namespace
 
   auto parse_f64(StringView text) -> Option<f64>
