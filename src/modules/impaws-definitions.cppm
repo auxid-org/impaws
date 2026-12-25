@@ -9,16 +9,10 @@
 
 module;
 
-#include <glm/glm.hpp>
-#include <glm/gtc/quaternion.hpp>
-#include <glm/gtc/type_precision.hpp>
+#include <impaws/math.hpp>
 
 #include <type_traits>
 #include <utility>
-
-#if defined(GLM_FORCE_QUAT_DATA_WXYZ)
-#  error "Impaws needs glm::quat stored as x, y, z, w: don't define GLM_FORCE_QUAT_DATA_WXYZ"
-#endif
 
 /**
  * @file impaws-definitions.cppm
@@ -122,7 +116,7 @@ public:
     /** @brief All entries, in the order they were added. */
     [[nodiscard]] auto entries() const -> Span<const ReportEntry>
     {
-      return Span<const ReportEntry>(m_entries.data(), m_entries.size());
+      return m_entries;
     }
 
     /** @brief True if any entry has ESeverity::Error. */
@@ -213,16 +207,16 @@ private:
   enum class EMaterialExtensions : u32
   {
     None = 0,
-    Ior = 0x1,               ///< KHR_materials_ior
-    Specular = 0x2,          ///< KHR_materials_specular
-    Clearcoat = 0x4,         ///< KHR_materials_clearcoat
-    Sheen = 0x8,             ///< KHR_materials_sheen
-    Transmission = 0x10,     ///< KHR_materials_transmission
-    Volume = 0x20,           ///< KHR_materials_volume
-    Anisotropy = 0x40,       ///< KHR_materials_anisotropy
-    Iridescence = 0x80,      ///< KHR_materials_iridescence
+    Ior = 0x1,                ///< KHR_materials_ior
+    Specular = 0x2,           ///< KHR_materials_specular
+    Clearcoat = 0x4,          ///< KHR_materials_clearcoat
+    Sheen = 0x8,              ///< KHR_materials_sheen
+    Transmission = 0x10,      ///< KHR_materials_transmission
+    Volume = 0x20,            ///< KHR_materials_volume
+    Anisotropy = 0x40,        ///< KHR_materials_anisotropy
+    Iridescence = 0x80,       ///< KHR_materials_iridescence
     EmissiveStrength = 0x100, ///< KHR_materials_emissive_strength
-    Legacy = 0x200,          ///< The source used a legacy shading model; see Material::legacy.
+    Legacy = 0x200,           ///< The source used a legacy shading model; see Material::legacy.
   };
 
   /** @brief Options that change what an import does. */
@@ -240,27 +234,27 @@ private:
   enum class EProcessSteps : u32
   {
     None = 0,
-    GenerateNormals = 0x1,         ///< Only for meshes without normals.
-    GenerateTangents = 0x2,        ///< MikkTSpace; only for meshes with normals and UVs and no tangents.
-    WeldVertices = 0x4,            ///< Merge vertices whose every stream is equal (within weld_epsilon).
-    LimitWeights = 0x8,            ///< Keep the max_weights largest influences per vertex, renormalised.
-    OptimizeVertexCache = 0x10,    ///< meshoptimizer: reorder triangles for the post-transform cache.
-    OptimizeOverdraw = 0x20,       ///< meshoptimizer: reorder triangles to reduce overdraw.
-    OptimizeVertexFetch = 0x40,    ///< meshoptimizer: reorder vertices for fetch locality.
-    FlattenHierarchy = 0x80,       ///< Bake static node transforms into meshes and drop the nodes.
-    OptimizeScene = 0x100,         ///< Merge duplicate materials, meshes and textures.
-    BakeAnimation = 0x200,         ///< Fill SceneData::baked_clips.
-    ConvertToLeftHanded = 0x400,   ///< Output convention: left-handed coordinates.
-    FlipUvOrigin = 0x800,          ///< Output convention: UV origin at the bottom left.
-    FlipWindingOrder = 0x1000,     ///< Output convention: clockwise front faces.
+    GenerateNormals = 0x1,       ///< Only for meshes without normals.
+    GenerateTangents = 0x2,      ///< MikkTSpace; only for meshes with normals and UVs and no tangents.
+    WeldVertices = 0x4,          ///< Merge vertices whose every stream is equal (within weld_epsilon).
+    LimitWeights = 0x8,          ///< Keep the max_weights largest influences per vertex, renormalised.
+    OptimizeVertexCache = 0x10,  ///< meshoptimizer: reorder triangles for the post-transform cache.
+    OptimizeOverdraw = 0x20,     ///< meshoptimizer: reorder triangles to reduce overdraw.
+    OptimizeVertexFetch = 0x40,  ///< meshoptimizer: reorder vertices for fetch locality.
+    FlattenHierarchy = 0x80,     ///< Bake static node transforms into meshes and drop the nodes.
+    OptimizeScene = 0x100,       ///< Merge duplicate materials, meshes and textures.
+    BakeAnimation = 0x200,       ///< Fill SceneData::baked_clips.
+    ConvertToLeftHanded = 0x400, ///< Output convention: left-handed coordinates.
+    FlipUvOrigin = 0x800,        ///< Output convention: UV origin at the bottom left.
+    FlipWindingOrder = 0x1000,   ///< Output convention: clockwise front faces.
   };
 
   /** @brief Options that change what an export does. */
   enum class EExportFlags : u32
   {
     None = 0,
-    Ascii = 0x1,        ///< STL and PLY: write the text form instead of binary.
-    EmbedImages = 0x2,  ///< glTF: embed external images in the output.
+    Ascii = 0x1,       ///< STL and PLY: write the text form instead of binary.
+    EmbedImages = 0x2, ///< glTF: embed external images in the output.
   };
 
   /** @brief Bitwise OR for Impaws flag enums. */
@@ -328,16 +322,16 @@ private:
    * @param string The value for String.
    * @param bytes The value for Bytes.
    */
-  struct MetadataEntry
+  struct AU_LIFETIME(arena) MetadataEntry
   {
-    StringView key{};
+    StringView AU_IN(arena) key{};
     EMetaType type{EMetaType::Bool};
     bool b{false};
     i64 i{0};
     f64 f{0.0};
-    glm::vec3 v{0.0f};
-    StringView string{};
-    Span<const u8> bytes{};
+    glm::vec3 v{};
+    StringView AU_IN(arena) string{};
+    Span<const u8> AU_IN(arena) bytes{};
   };
 
   // -----------------------------------------------------------------------------
@@ -347,8 +341,8 @@ private:
   /** @brief An axis-aligned bounding box. */
   struct Aabb
   {
-    glm::vec3 min{0.0f};
-    glm::vec3 max{0.0f};
+    glm::vec3 min{};
+    glm::vec3 max{};
   };
 
   /**
@@ -365,21 +359,21 @@ private:
    * @param flags See ENodeFlags.
    * @param metadata Range in SceneData::metadata.
    */
-  struct Node
+  struct AU_LIFETIME(arena) Node
   {
-    StringView name{};
+    StringView AU_IN(arena) name{};
     u32 parent{INVALID_INDEX};
-    Span<const u32> children{};
-    Span<const u32> meshes{};
+    Span<const u32> AU_IN(arena) children{};
+    Span<const u32> AU_IN(arena) meshes{};
     u32 camera{INVALID_INDEX};
     u32 light{INVALID_INDEX};
 
-    glm::vec3 translation{0.0f};
-    glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
-    glm::vec3 scale{1.0f};
+    glm::vec3 translation{};
+    glm::quat rotation{math::NO_ROTATION};
+    glm::vec3 scale{math::ONE3};
 
-    glm::mat4 local_matrix{1.0f};
-    glm::mat4 world_matrix{1.0f};
+    glm::mat4 local_matrix{math::IDENTITY};
+    glm::mat4 world_matrix{math::IDENTITY};
 
     ENodeFlags flags{ENodeFlags::None};
     MetaRange metadata{};
@@ -415,29 +409,40 @@ private:
 
   /**
    * @brief The index buffer of a mesh. Triangles and lines are always indexed; points never are.
-   * @param data u16 or u32 indices, tightly packed; null for points.
-   * @param count Number of indices: a multiple of 3 for triangles, of 2 for lines.
-   * @param index_size 2 or 4 bytes: 2 when the mesh has at most 65,535 vertices.
+   * At most one of the two is filled, with a multiple of 3 indices for triangles, and of 2 for lines.
+   * @param narrow The indices of a mesh with at most 65,535 vertices.
+   * @param wide The indices of a larger mesh.
    */
-  struct IndexStream
+  struct AU_LIFETIME(arena) IndexStream
   {
-    const void *data{nullptr};
-    u32 count{0};
-    u32 index_size{0};
+    Span<const u16> AU_IN(arena) narrow{};
+    Span<const u32> AU_IN(arena) wide{};
+
+    /** @brief Number of indices. */
+    [[nodiscard]] auto count() const -> usize
+    {
+      return narrow.empty() ? wide.size() : narrow.size();
+    }
+
+    /** @brief Index @p i, whichever width it has. */
+    [[nodiscard]] auto at(usize i) const -> u32
+    {
+      return narrow.empty() ? wide[i] : u32{narrow[i]};
+    }
   };
 
   /** @brief A named 2D texture coordinate set. Origin at the top left (glTF). */
-  struct UvSet
+  struct AU_LIFETIME(arena) UvSet
   {
-    StringView name{};
-    Span<const glm::vec2> uv{};
+    StringView AU_IN(arena) name{};
+    Span<const glm::vec2> AU_IN(arena) uv{};
   };
 
   /** @brief A named vertex colour set, in linear RGBA. */
-  struct ColorSet
+  struct AU_LIFETIME(arena) ColorSet
   {
-    StringView name{};
-    Span<const glm::vec4> rgba{};
+    StringView AU_IN(arena) name{};
+    Span<const glm::vec4> AU_IN(arena) rgba{};
   };
 
   /**
@@ -445,19 +450,19 @@ private:
    * @param joints Joint indices into the mesh's skeleton (not node indices).
    * @param weights Weights; across all sets of a vertex they sum to 1.
    */
-  struct SkinInfluences
+  struct AU_LIFETIME(arena) SkinInfluences
   {
-    Span<const glm::u16vec4> joints{};
-    Span<const glm::vec4> weights{};
+    Span<const glm::u16vec4> AU_IN(arena) joints{};
+    Span<const glm::vec4> AU_IN(arena) weights{};
   };
 
   /** @brief A morph target (blend shape). Each delta stream is empty or has one element per vertex. */
-  struct MorphTarget
+  struct AU_LIFETIME(arena) MorphTarget
   {
-    StringView name{};
-    Span<const glm::vec3> position_deltas{};
-    Span<const glm::vec3> normal_deltas{};
-    Span<const glm::vec3> tangent_deltas{};
+    StringView AU_IN(arena) name{};
+    Span<const glm::vec3> AU_IN(arena) position_deltas{};
+    Span<const glm::vec3> AU_IN(arena) normal_deltas{};
+    Span<const glm::vec3> AU_IN(arena) tangent_deltas{};
   };
 
   /**
@@ -466,14 +471,14 @@ private:
    * @param name The attribute name from the source (for example "_TEMPERATURE" or "f_dc_0").
    * @param type Component type.
    * @param components Components per vertex, 1 to 4.
-   * @param data vertex_count * components values, tightly packed.
+   * @param bytes vertex_count * components values, tightly packed, aligned to the component type.
    */
-  struct CustomAttribute
+  struct AU_LIFETIME(arena) CustomAttribute
   {
-    StringView name{};
+    StringView AU_IN(arena) name{};
     EScalarType type{EScalarType::F32};
     u32 components{1};
-    const void *data{nullptr};
+    Span<const u8> AU_IN(arena) bytes{};
   };
 
   /**
@@ -497,29 +502,29 @@ private:
    * @param custom Custom attributes.
    * @param metadata Range in SceneData::metadata.
    */
-  struct Mesh
+  struct AU_LIFETIME(arena) Mesh
   {
-    StringView name{};
+    StringView AU_IN(arena) name{};
     EPrimitive primitive{EPrimitive::Triangles};
     u32 vertex_count{0};
     u32 material{0};
     u32 skeleton{INVALID_INDEX};
     Aabb bounds{};
 
-    IndexStream indices{};
+    IndexStream AU_IN(arena) indices{};
 
-    Span<const glm::vec3> positions{};
-    Span<const glm::vec3> normals{};
-    Span<const glm::vec4> tangents{};
-    Span<const UvSet> uv_sets{};
-    Span<const ColorSet> color_sets{};
+    Span<const glm::vec3> AU_IN(arena) positions{};
+    Span<const glm::vec3> AU_IN(arena) normals{};
+    Span<const glm::vec4> AU_IN(arena) tangents{};
+    Span<const UvSet AU_IN(arena)> AU_IN(arena) uv_sets{};
+    Span<const ColorSet AU_IN(arena)> AU_IN(arena) color_sets{};
 
-    Span<const SkinInfluences> skin{};
+    Span<const SkinInfluences AU_IN(arena)> AU_IN(arena) skin{};
 
-    Span<const MorphTarget> morph_targets{};
-    Span<const f32> morph_default_weights{};
+    Span<const MorphTarget AU_IN(arena)> AU_IN(arena) morph_targets{};
+    Span<const f32> AU_IN(arena) morph_default_weights{};
 
-    Span<const CustomAttribute> custom{};
+    Span<const CustomAttribute AU_IN(arena)> AU_IN(arena) custom{};
 
     MetaRange metadata{};
   };
@@ -553,9 +558,9 @@ private:
    */
   struct TextureTransform
   {
-    glm::vec2 offset{0.0f};
+    glm::vec2 offset{};
     f32 rotation{0.0f};
-    glm::vec2 scale{1.0f};
+    glm::vec2 scale{math::ONE2};
   };
 
   /**
@@ -578,7 +583,7 @@ private:
   {
     f32 factor{1.0f};
     TextureRef texture{}; ///< Alpha channel.
-    glm::vec3 color_factor{1.0f};
+    glm::vec3 color_factor{math::ONE3};
     TextureRef color_texture{};
   };
 
@@ -595,7 +600,7 @@ private:
   /** @brief KHR_materials_sheen. */
   struct SheenParams
   {
-    glm::vec3 color_factor{0.0f};
+    glm::vec3 color_factor{};
     TextureRef color_texture{};
     f32 roughness_factor{0.0f};
     TextureRef roughness_texture{};
@@ -614,7 +619,7 @@ private:
     f32 thickness_factor{0.0f};
     TextureRef thickness_texture{};
     f32 attenuation_distance{0.0f}; ///< 0 means infinite.
-    glm::vec3 attenuation_color{1.0f};
+    glm::vec3 attenuation_color{math::ONE3};
   };
 
   /** @brief KHR_materials_anisotropy. */
@@ -643,10 +648,10 @@ private:
   struct LegacyParams
   {
     ELegacyShading shading{ELegacyShading::Unknown};
-    glm::vec3 diffuse{0.0f};
-    glm::vec3 specular{0.0f};
-    glm::vec3 ambient{0.0f};
-    glm::vec3 emissive{0.0f};
+    glm::vec3 diffuse{};
+    glm::vec3 specular{};
+    glm::vec3 ambient{};
+    glm::vec3 emissive{};
     f32 shininess{0.0f};
     f32 opacity{1.0f};
     TextureRef diffuse_texture{};
@@ -662,22 +667,22 @@ private:
    * @brief A material: glTF metal-rough plus ratified KHR_materials_* extensions.
    * An extension block is only meaningful when its bit is set in @p extensions.
    */
-  struct Material
+  struct AU_LIFETIME(arena) Material
   {
-    StringView name{};
+    StringView AU_IN(arena) name{};
     EAlphaMode alpha_mode{EAlphaMode::Opaque};
     f32 alpha_cutoff{0.5f};
     EMaterialFlags flags{EMaterialFlags::None};
     EMaterialExtensions extensions{EMaterialExtensions::None};
 
-    glm::vec4 base_color_factor{1.0f};
+    glm::vec4 base_color_factor{math::ONE4};
     TextureRef base_color_texture{};
     f32 metallic_factor{1.0f};
     f32 roughness_factor{1.0f};
     TextureRef metallic_roughness_texture{}; ///< G = roughness, B = metallic.
     TextureRef normal_texture{};
     TextureRef occlusion_texture{};
-    glm::vec3 emissive_factor{0.0f};
+    glm::vec3 emissive_factor{};
     f32 emissive_strength{1.0f};
     TextureRef emissive_texture{};
 
@@ -738,9 +743,9 @@ private:
    * @param sampler Sampler state.
    * @param metadata Range in SceneData::metadata.
    */
-  struct Texture
+  struct AU_LIFETIME(arena) Texture
   {
-    StringView name{};
+    StringView AU_IN(arena) name{};
     u32 image{INVALID_INDEX};
     Sampler sampler{};
     MetaRange metadata{};
@@ -776,15 +781,15 @@ private:
    * @param uri External: a relative path, already checked against the sandbox.
    * @param metadata Range in SceneData::metadata.
    */
-  struct ImageData
+  struct AU_LIFETIME(arena) ImageData
   {
-    StringView name{};
+    StringView AU_IN(arena) name{};
     EImageSource source{EImageSource::Embedded};
     EImageEncoding encoding{EImageEncoding::Unknown};
     u32 width{0};
     u32 height{0};
-    Span<const u8> bytes{};
-    StringView uri{};
+    Span<const u8> AU_IN(arena) bytes{};
+    StringView AU_IN(arena) uri{};
     MetaRange metadata{};
   };
 
@@ -802,13 +807,13 @@ private:
    * @param inverse_bind One matrix per joint. Skinning is world(joint) * inverse_bind * vertex.
    * @param metadata Range in SceneData::metadata.
    */
-  struct Skeleton
+  struct AU_LIFETIME(arena) Skeleton
   {
-    StringView name{};
+    StringView AU_IN(arena) name{};
     u32 root_node{INVALID_INDEX};
-    Span<const u32> joint_nodes{};
-    Span<const u32> joint_parents{};
-    Span<const glm::mat4> inverse_bind{};
+    Span<const u32> AU_IN(arena) joint_nodes{};
+    Span<const u32> AU_IN(arena) joint_parents{};
+    Span<const glm::mat4> AU_IN(arena) inverse_bind{};
     MetaRange metadata{};
   };
 
@@ -823,9 +828,9 @@ private:
   /** @brief The node property a channel animates. */
   enum class EChannelPath : i32
   {
-    Translation = 0, ///< 3 floats per key.
-    Rotation = 1,    ///< 4 floats per key: a unit quaternion x, y, z, w, sign-continuous.
-    Scale = 2,       ///< 3 floats per key.
+    Translation = 0,  ///< 3 floats per key.
+    Rotation = 1,     ///< 4 floats per key: a unit quaternion x, y, z, w, sign-continuous.
+    Scale = 2,        ///< 3 floats per key.
     MorphWeights = 3, ///< One float per morph target of the node's meshes.
   };
 
@@ -848,16 +853,16 @@ private:
    * @param in_tangents CubicSpline only: same shape as values. Otherwise empty.
    * @param out_tangents CubicSpline only: same shape as values. Otherwise empty.
    */
-  struct Channel
+  struct AU_LIFETIME(arena) Channel
   {
     u32 node{INVALID_INDEX};
     EChannelPath path{EChannelPath::Translation};
     EInterpolation interpolation{EInterpolation::Linear};
     u32 width{3};
-    Span<const f32> times{};
-    Span<const f32> values{};
-    Span<const f32> in_tangents{};
-    Span<const f32> out_tangents{};
+    Span<const f32> AU_IN(arena) times{};
+    Span<const f32> AU_IN(arena) values{};
+    Span<const f32> AU_IN(arena) in_tangents{};
+    Span<const f32> AU_IN(arena) out_tangents{};
   };
 
   /**
@@ -868,13 +873,13 @@ private:
    * @param channels The animated properties.
    * @param metadata Range in SceneData::metadata.
    */
-  struct AnimationClip
+  struct AU_LIFETIME(arena) AnimationClip
   {
-    StringView name{};
+    StringView AU_IN(arena) name{};
     f32 duration{0.0f};
     EExtrapolation pre{EExtrapolation::Constant};
     EExtrapolation post{EExtrapolation::Constant};
-    Span<const Channel> channels{};
+    Span<const Channel AU_IN(arena)> AU_IN(arena) channels{};
     MetaRange metadata{};
   };
 
@@ -895,7 +900,7 @@ private:
    * @param layout LocalTrs or SkinMatrices.
    * @param data frame_count * joint_count * 12 floats, one contiguous block.
    */
-  struct BakedClip
+  struct AU_LIFETIME(arena) BakedClip
   {
     u32 clip{INVALID_INDEX};
     u32 skeleton{INVALID_INDEX};
@@ -903,7 +908,7 @@ private:
     u32 frame_count{0};
     u32 joint_count{0};
     EBakeLayout layout{EBakeLayout::LocalTrs};
-    Span<const f32> data{};
+    Span<const f32> AU_IN(arena) data{};
   };
 
   // -----------------------------------------------------------------------------
@@ -924,9 +929,9 @@ private:
    * @param xmag, ymag Orthographic: half extents.
    * @param znear, zfar Clip planes; zfar may be +infinity for perspective.
    */
-  struct Camera
+  struct AU_LIFETIME(arena) Camera
   {
-    StringView name{};
+    StringView AU_IN(arena) name{};
     ECameraType type{ECameraType::Perspective};
     f32 yfov{0.8f};
     f32 aspect_ratio{0.0f};
@@ -952,11 +957,11 @@ private:
    * @param range 0 means infinite.
    * @param inner_cone, outer_cone Spot lights only, in radians.
    */
-  struct Light
+  struct AU_LIFETIME(arena) Light
   {
-    StringView name{};
+    StringView AU_IN(arena) name{};
     ELightType type{ELightType::Point};
-    glm::vec3 color{1.0f};
+    glm::vec3 color{math::ONE3};
     f32 intensity{1.0f};
     f32 range{0.0f};
     f32 inner_cone{0.0f};
@@ -972,12 +977,12 @@ private:
    * @brief Information about the source file. The source_* fields describe the file before
    * conversion to Impaws conventions (right-handed, +Y up, metres) and are for information only.
    */
-  struct SceneInfo
+  struct AU_LIFETIME(arena) SceneInfo
   {
     EFormat source_format{EFormat::Unknown};
-    StringView format_version{};
-    StringView generator{};
-    StringView copyright{};
+    StringView AU_IN(arena) format_version{};
+    StringView AU_IN(arena) generator{};
+    StringView AU_IN(arena) copyright{};
     EUpAxis source_up_axis{EUpAxis::Unknown};
     EHandedness source_handedness{EHandedness::Unknown};
     f64 source_unit_to_metres{1.0};
@@ -988,25 +993,25 @@ private:
    * spans and strings stay valid until the Scene is destroyed. Records refer to each other by u32
    * index into these tables, with INVALID_INDEX for "none".
    */
-  struct SceneData
+  struct AU_LIFETIME(arena) SceneData
   {
-    SceneInfo info{};
-    glm::dvec3 origin{0.0}; ///< Offset removed by EImportFlags::RebaseLargeCoordinates.
+    SceneInfo AU_IN(arena) info{};
+    glm::dvec3 origin{}; ///< Offset removed by EImportFlags::RebaseLargeCoordinates.
 
-    Span<const Node> nodes{};    ///< Depth-first pre-order.
-    Span<const u32> root_nodes{}; ///< Several roots allowed.
+    Span<const Node AU_IN(arena)> AU_IN(arena) nodes{}; ///< Depth-first pre-order.
+    Span<const u32> AU_IN(arena) root_nodes{};          ///< Several roots allowed.
 
-    Span<const Mesh> meshes{};
-    Span<const Material> materials{}; ///< Always at least one.
-    Span<const Texture> textures{};
-    Span<const ImageData> images{};
-    Span<const Skeleton> skeletons{};
-    Span<const AnimationClip> clips{};
-    Span<const BakedClip> baked_clips{}; ///< Empty unless EProcessSteps::BakeAnimation ran.
-    Span<const Camera> cameras{};
-    Span<const Light> lights{};
+    Span<const Mesh AU_IN(arena)> AU_IN(arena) meshes{};
+    Span<const Material AU_IN(arena)> AU_IN(arena) materials{}; ///< Always at least one.
+    Span<const Texture AU_IN(arena)> AU_IN(arena) textures{};
+    Span<const ImageData AU_IN(arena)> AU_IN(arena) images{};
+    Span<const Skeleton AU_IN(arena)> AU_IN(arena) skeletons{};
+    Span<const AnimationClip AU_IN(arena)> AU_IN(arena) clips{};
+    Span<const BakedClip AU_IN(arena)> AU_IN(arena) baked_clips{}; ///< Empty unless EProcessSteps::BakeAnimation ran.
+    Span<const Camera AU_IN(arena)> AU_IN(arena) cameras{};
+    Span<const Light AU_IN(arena)> AU_IN(arena) lights{};
 
-    Span<const MetadataEntry> metadata{};
+    Span<const MetadataEntry AU_IN(arena)> AU_IN(arena) metadata{};
     MetaRange scene_metadata{};
   };
 
@@ -1015,49 +1020,47 @@ private:
   // -----------------------------------------------------------------------------
 
   /**
-   * @brief Called with the progress of an operation.
-   * @param user_data User pointer from the options.
-   * @param fraction Progress in [0, 1].
-   * @return false to cancel the operation (it then fails with EStatus::Cancelled).
+   * @brief What an operation asks of its caller. Override what you need; the defaults do nothing.
+   *
+   * Every function is called on the thread that started the operation.
    */
-  using ProgressCallback = bool (*)(void *user_data, f32 fraction);
-
-  /**
-   * @brief Called for every report entry as soon as it is produced.
-   * @param user_data User pointer from the options.
-   * @param entry The entry.
-   */
-  using LogCallback = void (*)(void *user_data, const ReportEntry &entry);
-
-  /**
-   * @brief Callbacks Impaws uses to read the files a model refers to (.mtl, .bin, textures).
-   * Paths passed to open() are relative to the main file and already checked against the sandbox.
-   * Every callback returns 0 on success.
-   * @param user_data Passed back to every callback.
-   * @param open Opens @p path and stores an opaque handle in @p out_file.
-   * @param size Stores the file's size in bytes.
-   * @param read Reads up to @p size bytes at @p offset; stores how many were read.
-   * @param close Closes the file.
-   */
-  struct FileSystem
+  class Host
   {
-    void *user_data{nullptr};
-    i32 (*open)(void *user_data, const char *path, void **out_file){nullptr};
-    i32 (*size)(void *user_data, void *file, u64 *out_size){nullptr};
-    i32 (*read)(void *user_data, void *file, u64 offset, void *buffer, u64 size, u64 *out_read){nullptr};
-    void (*close)(void *user_data, void *file){nullptr};
-  };
+public:
+    Host() = default;
+    virtual ~Host() = default;
+    Host(const Host &) = delete;
+    auto operator=(const Host &) -> Host & = delete;
 
-  /**
-   * @brief An allocator for a scene's arena blocks and the operation's temporary memory.
-   * @param alloc Returns @p size bytes aligned to @p align, or null.
-   * @param free Frees a block from alloc with the same size and alignment.
-   */
-  struct Allocator
-  {
-    void *user_data{nullptr};
-    void *(*alloc)(void *user_data, usize size, usize align){nullptr};
-    void (*free)(void *user_data, void *ptr, usize size, usize align){nullptr};
+    /**
+     * @brief Reads a file that the model refers to (.mtl, .bin, textures).
+     * @param path Relative to the main file, and already checked: it doesn't leave its directory.
+     * @param max_bytes Fail with EStatus::LimitExceeded if the file is larger.
+     * @return The contents or an error. An empty Option leaves the file to the sandboxed default.
+     */
+    [[nodiscard]] virtual auto read_file(StringView path, u64 max_bytes) -> Result<Option<Vec<u8>>>
+    {
+      AU_UNUSED(path);
+      AU_UNUSED(max_bytes);
+      return Option<Vec<u8>>();
+    }
+
+    /**
+     * @brief Called with the progress of the operation.
+     * @param fraction Progress in [0, 1].
+     * @return false to cancel the operation (it then fails with EStatus::Cancelled).
+     */
+    [[nodiscard]] virtual auto progress(f32 fraction) -> bool
+    {
+      AU_UNUSED(fraction);
+      return true;
+    }
+
+    /** @brief Called for every report entry as soon as it is produced. */
+    virtual auto log(const ReportEntry &entry) -> void
+    {
+      AU_UNUSED(entry);
+    }
   };
 
   // -----------------------------------------------------------------------------
@@ -1070,54 +1073,40 @@ private:
    */
   struct Limits
   {
-    u64 max_input_bytes{u64{2} << 30};   ///< Size of the main file and of each referenced file.
-    u64 max_arena_bytes{u64{4} << 30};   ///< Total size of the scene's arena.
-    u32 max_vertices{1u << 28};          ///< Vertices per mesh.
-    u32 max_indices{1u << 30};           ///< Indices per mesh.
-    u32 max_node_depth{1024};            ///< Depth of the node hierarchy.
-    u32 max_texture_dimension{16384};    ///< Width or height of a decoded image.
-    u32 max_external_files{1024};        ///< Files read in addition to the main one.
+    u64 max_input_bytes{u64{2} << 30}; ///< Size of the main file and of each referenced file.
+    u64 max_arena_bytes{u64{4} << 30}; ///< Total size of the scene's arena.
+    u32 max_vertices{1u << 28};        ///< Vertices per mesh.
+    u32 max_indices{1u << 30};         ///< Indices per mesh.
+    u32 max_node_depth{1024};          ///< Depth of the node hierarchy.
+    u32 max_texture_dimension{16384};  ///< Width or height of a decoded image.
+    u32 max_external_files{1024};      ///< Files read in addition to the main one.
   };
 
   /** @brief Options for import_memory() and import_file(). */
   struct ImportOptions
   {
     EImportFlags flags{EImportFlags::None};
-    u32 scene_index{INVALID_INDEX};  ///< glTF: which scene to import; INVALID_INDEX = the file's default.
-    f32 curve_tolerance{1.0e-4f};    ///< Allowed error when converting Euler and per-axis curves.
+    u32 scene_index{INVALID_INDEX}; ///< glTF: which scene to import; INVALID_INDEX = the file's default.
+    f32 curve_tolerance{1.0e-4f};   ///< Allowed error when converting Euler and per-axis curves.
     Limits limits{};
-    const FileSystem *file_system{nullptr}; ///< Null: the sandboxed default.
-    const Allocator *allocator{nullptr};    ///< Null: Auxid's heap.
-    ProgressCallback progress{nullptr};
-    void *progress_user_data{nullptr};
-    LogCallback log{nullptr};
-    void *log_user_data{nullptr};
   };
 
   /** @brief Options for process(). */
   struct ProcessOptions
   {
     EProcessSteps steps{EProcessSteps::None};
-    f32 normal_smoothing_angle{1.0472f};  ///< GenerateNormals: radians (60 degrees).
-    f32 weld_epsilon{0.0f};               ///< WeldVertices: 0 = exact.
-    u32 max_weights{4};                   ///< LimitWeights.
-    f32 bake_frame_rate{30.0f};           ///< BakeAnimation.
+    f32 normal_smoothing_angle{1.0472f}; ///< GenerateNormals: radians (60 degrees).
+    f32 weld_epsilon{0.0f};              ///< WeldVertices: 0 = exact.
+    u32 max_weights{4};                  ///< LimitWeights.
+    f32 bake_frame_rate{30.0f};          ///< BakeAnimation.
     EBakeLayout bake_layout{EBakeLayout::LocalTrs};
     Limits limits{};
-    const Allocator *allocator{nullptr};
-    ProgressCallback progress{nullptr};
-    void *progress_user_data{nullptr};
-    LogCallback log{nullptr};
-    void *log_user_data{nullptr};
   };
 
   /** @brief Options for export_memory() and export_file(). */
   struct ExportOptions
   {
     EExportFlags flags{EExportFlags::None};
-    const Allocator *allocator{nullptr};
-    LogCallback log{nullptr};
-    void *log_user_data{nullptr};
   };
 
   /** @brief Pixel format of a decoded image. */
@@ -1135,7 +1124,6 @@ private:
     u32 resize_width{0};  ///< 0: keep the image's width (stb_image_resize2 is used otherwise).
     u32 resize_height{0}; ///< 0: keep the image's height.
     Limits limits{};
-    const FileSystem *file_system{nullptr}; ///< For External images. Null: the sandboxed default.
   };
 
   // -----------------------------------------------------------------------------
@@ -1145,7 +1133,7 @@ private:
   /** @brief One file written by an export. */
   struct ExportedFile
   {
-    String name{};   ///< File name, relative to the main file (the main file is first).
+    String name{}; ///< File name, relative to the main file (the main file is first).
     Vec<u8> bytes{};
   };
 
@@ -1167,10 +1155,3 @@ private:
 // -----------------------------------------------------------------------------
 // Layout checks: the C API hands these out as plain float arrays.
 // -----------------------------------------------------------------------------
-
-static_assert(sizeof(glm::vec2) == 2 * sizeof(float));
-static_assert(sizeof(glm::vec3) == 3 * sizeof(float));
-static_assert(sizeof(glm::vec4) == 4 * sizeof(float));
-static_assert(sizeof(glm::quat) == 4 * sizeof(float));
-static_assert(sizeof(glm::mat4) == 16 * sizeof(float));
-static_assert(sizeof(glm::u16vec4) == 4 * sizeof(unsigned short));

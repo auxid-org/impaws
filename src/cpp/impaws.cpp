@@ -9,71 +9,34 @@
 
 module;
 
-#include <auxid/macros.hpp>
+#include <impaws/math.hpp>
 
-#include <cstdio>
-#include <new>
+#include <utility>
 
 module impaws;
+
+import impaws.importers;
 
 namespace impw
 {
   using namespace au;
+  using internal::Context;
 
-  /** @brief What a Scene owns. The arena will live here; for now it is the data itself. */
-  struct SceneStorage
-  {
-    SceneData data;
-  };
-
-  // -----------------------------------------------------------------------------
-  // Scene
-  // -----------------------------------------------------------------------------
-
-  Scene::~Scene()
-  {
-    // Box frees the storage with the allocator that make_box used.
-    memory::Box<SceneStorage> owner(m_storage);
-    m_storage = nullptr;
-  }
-
-  Scene::Scene(Scene &&other) noexcept : m_storage(other.m_storage)
-  {
-    other.m_storage = nullptr;
-  }
-
-  auto Scene::operator=(Scene &&other) noexcept -> Scene &
-  {
-    if (this != &other)
-    {
-      memory::Box<SceneStorage> owner(m_storage);
-      m_storage = other.m_storage;
-      other.m_storage = nullptr;
-    }
-    return *this;
-  }
-
-  auto Scene::data() const -> const SceneData &
-  {
-    if (m_storage == nullptr)
-      panic("impw::Scene::data() called on an empty Scene");
-    return m_storage->data;
-  }
+  static_assert(has_flag(EProcessSteps::GenerateNormals | EProcessSteps::WeldVertices, EProcessSteps::WeldVertices));
+  static_assert(!has_flag(EProcessSteps::GenerateNormals, EProcessSteps::WeldVertices));
+  static_assert((EMaterialFlags::DoubleSided & EMaterialFlags::Unlit) == EMaterialFlags::None);
 
   namespace
   {
-    // -----------------------------------------------------------------------------
-    // Text helpers
-    // -----------------------------------------------------------------------------
-
     constexpr auto to_lower(char c) -> char
     {
       return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
     }
 
-    auto equals_ignore_case(StringView text, const char *lower_text) -> bool
+    auto equals_ignore_case(StringView text, StringView expected) -> bool
     {
-      const StringView expected(lower_text);
+      AU_EXAMPLE(equals_ignore_case("GlTF", "gltf"));
+      AU_EXAMPLE(!equals_ignore_case("glt", "gltf"));
       if (text.size() != expected.size())
         return false;
       for (usize i = 0; i < text.size(); ++i)
@@ -84,7 +47,7 @@ namespace impw
       return true;
     }
 
-    auto format_name(EFormat format) -> const char *
+    auto format_name(EFormat format) -> StringView
     {
       switch (format)
       {
@@ -106,10 +69,9 @@ namespace impw
       return "unknown";
     }
 
-    auto starts_with_bytes(Span<const u8> bytes, usize offset, const char *text) -> bool
+    auto starts_with_bytes(Span<const u8> bytes, usize offset, StringView expected) -> bool
     {
-      const StringView expected(text);
-      if (bytes.size() < offset + expected.size())
+      if (bytes.size() < offset || bytes.size() - offset < expected.size())
         return false;
       for (usize i = 0; i < expected.size(); ++i)
       {
@@ -124,62 +86,13 @@ namespace impw
       return c == ' ' || c == '\t' || c == '\r' || c == '\n';
     }
 
-    // -----------------------------------------------------------------------------
-    // Errors and reports
-    // -----------------------------------------------------------------------------
-
-    /** @brief Where a failed operation sends its report entry. */
-    struct Sink
-    {
-      LogCallback log{nullptr};
-      void *log_user_data{nullptr};
-      Report *report{nullptr};
-    };
-
-    /** @brief Builds the error, records it in the report, tells the log callback, and returns it. */
-    auto raise(const Sink &sink, EStatus status, String message) -> Error
-    {
-      Error error(ErrorDomain::App, static_cast<i32>(status), std::move(message));
-
-      ReportEntry entry{};
-      entry.severity = ESeverity::Error;
-      entry.status = status;
-      entry.domain = error.domain;
-      entry.code = error.code;
-      entry.message = error.message->clone();
-
-      if (sink.log != nullptr)
-        sink.log(sink.log_user_data, entry);
-      if (sink.report != nullptr)
-        sink.report->add(std::move(entry));
-      return error;
-    }
-
-    /** @brief Adds a warning to the report and the log callback. */
-    auto warn(const Sink &sink, String message) -> void
-    {
-      ReportEntry entry{};
-      entry.severity = ESeverity::Warning;
-      entry.status = EStatus::Ok;
-      entry.domain = ErrorDomain::App;
-      entry.message = std::move(message);
-      if (sink.log != nullptr)
-        sink.log(sink.log_user_data, entry);
-      if (sink.report != nullptr)
-        sink.report->add(std::move(entry));
-    }
-
-    /** @brief The InvalidArgument/Unsupported answer shared by every operation that isn't built yet. */
-    auto raise_not_implemented(const Sink &sink, const Scene &scene, const char *what) -> Error
-    {
-      if (!scene.is_valid())
-        return raise(sink, EStatus::InvalidArgument, String::format("{}: the scene is empty", what));
-      return raise(sink, EStatus::Unsupported, String::format("{}: not implemented yet", what));
-    }
-
     /** @brief Everything after the last '.' of a path's file name; empty if there is none. */
     auto extension_of(StringView path) -> StringView
     {
+      AU_EXAMPLE(extension_of("a.b/model.tar.GLB") == "GLB");
+      AU_EXAMPLE(extension_of("a.b/model").empty());
+      AU_EXAMPLE(extension_of("a\\b.stl") == "stl");
+      AU_EXAMPLE(extension_of("model.").empty());
       usize name_start = 0;
       for (usize i = 0; i < path.size(); ++i)
       {
@@ -193,6 +106,72 @@ namespace impw
       }
       return StringView();
     }
+
+    /** @brief The answer of every operation that isn't built yet. */
+    auto raise_not_implemented(Context &context, const Scene &scene, StringView what) -> Error
+    {
+      if (!scene.is_valid())
+        return context.raise(EStatus::InvalidArgument, String::format("{}: the scene is empty", what));
+      return context.raise(EStatus::Unsupported, String::format("{}: not implemented yet", what));
+    }
+
+    /** @brief Reads a file as a whole, unless it is larger than @p max_bytes. */
+    auto read_whole(StringView path, u64 max_bytes, Context &context) -> Result<String>
+    {
+      const filesystem::Path file = filesystem::make_path(path);
+      const auto size = filesystem::file_size(file);
+      if (size.is_err())
+        return fail(context.raise(EStatus::IoError,
+                                  String::format("cannot read '{}': {}", path, size.unwrap_err().describe())));
+      // Refused before reading, so that a huge file is never loaded just to be rejected.
+      if (*size > max_bytes)
+        return fail(context.raise(EStatus::LimitExceeded,
+                                  String::format("'{}' is {} bytes, the limit is {}", path, u64{*size}, max_bytes)));
+      auto text = filesystem::read_file(file, static_cast<usize>(max_bytes));
+      if (text.is_err())
+        return fail(context.raise(EStatus::IoError,
+                                  String::format("cannot read '{}': {}", path, text.unwrap_err().describe())));
+      return text;
+    }
+
+    auto import_bytes(Span<const u8> bytes, StringView format_hint, const ImportOptions &options, Context &context)
+        -> Result<Scene>
+    {
+      if (bytes.empty())
+        return fail(context.raise(EStatus::InvalidArgument, String("import: the input is empty")));
+      if (u64{bytes.size()} > options.limits.max_input_bytes)
+        return fail(
+            context.raise(EStatus::LimitExceeded, String::format("import: the input is {} bytes, the limit is {}",
+                                                                 u64{bytes.size()}, options.limits.max_input_bytes)));
+
+      // A hint that Impaws doesn't recognise (a temporary file's ".tmp", say) falls back to detection.
+      EFormat format = format_from_extension(format_hint);
+      if (format == EFormat::Unknown)
+      {
+        if (!format_hint.empty())
+          context.warn(
+              String::format("import: unrecognised format hint \"{}\"; detecting the format instead", format_hint));
+        format = detect_format(bytes);
+      }
+      if (format == EFormat::Unknown)
+        return fail(context.raise(EStatus::Unsupported, String("import: unrecognised format")));
+      if (format != EFormat::Stl)
+        return fail(context.raise(EStatus::Unsupported, String::format("no importer for {} yet", format_name(format))));
+
+      const auto arena = make_arc<Arena>(options.limits.max_arena_bytes);
+      const u32 errors = context.error_count();
+      const auto data = internal::import_stl(*arena, bytes, options, context);
+      if (data.is_err())
+      {
+        // The importer has reported its own errors, but not those of the arena.
+        if (context.error_count() == errors)
+          return fail(context.raise(data.unwrap_err()));
+        return fail(data.unwrap_err());
+      }
+      if (const auto fault = internal::find_fault(*data, options.limits))
+        return fail(context.raise(EStatus::ValidationFailed, fault->clone()));
+      return make_scene(arena, *data);
+    }
   } // namespace
 
   // -----------------------------------------------------------------------------
@@ -201,6 +180,9 @@ namespace impw
 
   auto format_from_extension(StringView extension) -> EFormat
   {
+    AU_EXAMPLE(format_from_extension(".STL") == EFormat::Stl);
+    AU_EXAMPLE(format_from_extension("ply") == EFormat::Ply);
+    AU_EXAMPLE(format_from_extension("") == EFormat::Unknown);
     if (!extension.empty() && extension[0] == '.')
       extension = extension.substr(1);
 
@@ -246,132 +228,107 @@ namespace impw
   // Import
   // -----------------------------------------------------------------------------
 
-  auto import_memory(Span<const u8> bytes, StringView format_hint, const ImportOptions &options, Report *report)
-      -> Result<Scene>
+  auto import_memory(Span<const u8> bytes, StringView format_hint, const ImportOptions &options, Report &report,
+                     Host &host) -> Result<Scene>
   {
-    const Sink sink{options.log, options.log_user_data, report};
-
-    if (bytes.empty())
-      return fail(raise(sink, EStatus::InvalidArgument, String("import_memory: the input is empty")));
-
-    if (static_cast<u64>(bytes.size()) > options.limits.max_input_bytes)
-    {
-      return fail(raise(sink, EStatus::LimitExceeded,
-                        String::format("import_memory: the input is {} bytes, the limit is {}",
-                                       static_cast<u64>(bytes.size()), options.limits.max_input_bytes)));
-    }
-
-    // A hint that Impaws doesn't recognise (a temporary file's ".tmp", say) falls back to detection.
-    EFormat format = format_from_extension(format_hint);
-    if (format == EFormat::Unknown)
-    {
-      if (!format_hint.empty())
-        warn(sink, String::format("import_memory: unrecognised format hint \"{}\"; detecting the format instead",
-                                  String(format_hint).c_str()));
-      format = detect_format(bytes);
-    }
-
-    if (format == EFormat::Unknown)
-      return fail(raise(sink, EStatus::Unsupported, String("import_memory: unrecognised format")));
-
-    return fail(raise(sink, EStatus::Unsupported, String::format("no importer for {} yet", format_name(format))));
+    Context context(report, host);
+    return import_bytes(bytes, format_hint, options, context);
   }
 
-  auto import_file(StringView path, const ImportOptions &options, Report *report) -> Result<Scene>
+  auto import_memory(Span<const u8> bytes, StringView format_hint, const ImportOptions &options) -> Result<Scene>
   {
-    const Sink sink{options.log, options.log_user_data, report};
+    Report report;
+    Host host;
+    return import_memory(bytes, format_hint, options, report, host);
+  }
 
+  auto import_file(StringView path, const ImportOptions &options, Report &report, Host &host) -> Result<Scene>
+  {
+    Context context(report, host);
     if (path.empty())
-      return fail(raise(sink, EStatus::InvalidArgument, String("import_file: the path is empty")));
-
-    const String path_text(path);
-    const filesystem::Path fs_path(path_text.c_str());
-
-    auto size_result = filesystem::file_size(fs_path);
-    if (size_result.is_err())
-    {
-      return fail(
-          raise(sink, EStatus::IoError,
-                String::format("import_file: cannot read '{}': {}", path_text, size_result.unwrap_err().describe())));
-    }
-    const u64 size = static_cast<u64>(size_result.unwrap());
-
-    // Refuse before reading, so that a huge file is never loaded just to be rejected.
-    if (size > options.limits.max_input_bytes)
-    {
-      return fail(raise(sink, EStatus::LimitExceeded,
-                        String::format("import_file: '{}' is {} bytes, the limit is {}", path_text, size,
-                                       options.limits.max_input_bytes)));
-    }
-
-    Vec<u8> contents(static_cast<usize>(size));
-    {
-      // SAFETY: the stream is closed on every path below; fread writes at most contents.size() bytes.
-      AU_UNSAFE std::FILE *file = std::fopen(path_text.c_str(), "rb");
-      if (file == nullptr)
-      {
-        return fail(raise(sink, EStatus::IoError, String::format("import_file: cannot open '{}'", path_text)));
-      }
-      // SAFETY: as above.
-      AU_UNSAFE const usize read = contents.empty() ? 0 : std::fread(contents.data(), 1, contents.size(), file);
-      // SAFETY: file is open and not used again.
-      AU_UNSAFE std::fclose(file);
-      if (read != contents.size())
-      {
-        return fail(raise(sink, EStatus::IoError,
-                          String::format("import_file: read {} of {} bytes of '{}'", static_cast<u64>(read),
-                                         static_cast<u64>(contents.size()), path_text)));
-      }
-    }
-
-    return import_memory(Span<const u8>(contents.data(), contents.size()), extension_of(path), options, report);
+      return fail(context.raise(EStatus::InvalidArgument, String("import_file: the path is empty")));
+    const String text = AU_TRY(read_whole(path, options.limits.max_input_bytes, context));
+    return import_bytes(text.as_bytes(), extension_of(path), options, context);
   }
 
-  // -----------------------------------------------------------------------------
-  // Process
-  // -----------------------------------------------------------------------------
-
-  auto process(const Scene &scene, const ProcessOptions &options, Report *report) -> Result<Scene>
+  auto import_file(StringView path, const ImportOptions &options) -> Result<Scene>
   {
-    const Sink sink{options.log, options.log_user_data, report};
-    return fail(raise_not_implemented(sink, scene, "process"));
+    Report report;
+    Host host;
+    return import_file(path, options, report, host);
   }
 
   // -----------------------------------------------------------------------------
-  // Export
+  // Process and export
   // -----------------------------------------------------------------------------
 
-  auto export_memory(const Scene &scene, EFormat format, const ExportOptions &options, Report *report)
+  auto process(const Scene &scene, const ProcessOptions &options, Report &report, Host &host) -> Result<Scene>
+  {
+    AU_UNUSED(options);
+    Context context(report, host);
+    return fail(raise_not_implemented(context, scene, "process"));
+  }
+
+  auto process(const Scene &scene, const ProcessOptions &options) -> Result<Scene>
+  {
+    Report report;
+    Host host;
+    return process(scene, options, report, host);
+  }
+
+  auto export_memory(const Scene &scene, EFormat format, const ExportOptions &options, Report &report, Host &host)
       -> Result<Vec<ExportedFile>>
   {
     AU_UNUSED(format);
-    const Sink sink{options.log, options.log_user_data, report};
-    return fail(raise_not_implemented(sink, scene, "export_memory"));
+    AU_UNUSED(options);
+    Context context(report, host);
+    return fail(raise_not_implemented(context, scene, "export_memory"));
   }
 
-  auto export_file(const Scene &scene, StringView path, const ExportOptions &options, Report *report) -> Result<void>
+  auto export_memory(const Scene &scene, EFormat format, const ExportOptions &options) -> Result<Vec<ExportedFile>>
+  {
+    Report report;
+    Host host;
+    return export_memory(scene, format, options, report, host);
+  }
+
+  auto export_file(const Scene &scene, StringView path, const ExportOptions &options, Report &report, Host &host)
+      -> Result<void>
   {
     AU_UNUSED(path);
-    const Sink sink{options.log, options.log_user_data, report};
-    return fail(raise_not_implemented(sink, scene, "export_file"));
+    AU_UNUSED(options);
+    Context context(report, host);
+    return fail(raise_not_implemented(context, scene, "export_file"));
+  }
+
+  auto export_file(const Scene &scene, StringView path, const ExportOptions &options) -> Result<void>
+  {
+    Report report;
+    Host host;
+    return export_file(scene, path, options, report, host);
   }
 
   // -----------------------------------------------------------------------------
   // Images
   // -----------------------------------------------------------------------------
 
-  auto decode_image(const Scene &scene, u32 image, const DecodeOptions &options, Report *report) -> Result<DecodedImage>
+  auto decode_image(const Scene &scene, u32 image, const DecodeOptions &options, Report &report, Host &host)
+      -> Result<DecodedImage>
   {
     AU_UNUSED(options);
-    const Sink sink{nullptr, nullptr, report};
+    Context context(report, host);
+    if (scene.is_valid() && image >= scene.data().images.size())
+      return fail(context.raise(EStatus::InvalidArgument,
+                                String::format("decode_image: image {} is out of range, the scene has {}", image,
+                                               u64{scene.data().images.size()})));
+    return fail(raise_not_implemented(context, scene, "decode_image"));
+  }
 
-    if (scene.is_valid() && image >= scene->images.size())
-    {
-      return fail(raise(sink, EStatus::InvalidArgument,
-                        String::format("decode_image: image {} is out of range, the scene has {}", image,
-                                       static_cast<u64>(scene->images.size()))));
-    }
-    return fail(raise_not_implemented(sink, scene, "decode_image"));
+  auto decode_image(const Scene &scene, u32 image, const DecodeOptions &options) -> Result<DecodedImage>
+  {
+    Report report;
+    Host host;
+    return decode_image(scene, image, options, report, host);
   }
 
   // -----------------------------------------------------------------------------
@@ -380,15 +337,13 @@ namespace impw
 
   auto status_of(const Error &error) -> EStatus
   {
-    if (error.domain != ErrorDomain::App)
-      return EStatus::Internal;
-    if (error.code < static_cast<i32>(EStatus::InvalidArgument) || error.code > static_cast<i32>(EStatus::Internal))
-      return EStatus::Internal;
-    return static_cast<EStatus>(error.code);
+    return internal::status_of_error(error);
   }
 
-  auto status_name(EStatus status) -> const char *
+  auto status_name(EStatus status) -> StringView
   {
+    AU_EXAMPLE(status_name(EStatus::Ok) == "ok");
+    AU_EXAMPLE(status_name(EStatus::ParseError) == "parse_error");
     switch (status)
     {
     case EStatus::Ok:
@@ -415,11 +370,3 @@ namespace impw
     return "unknown";
   }
 } // namespace impw
-
-namespace impw::internal
-{
-  auto make_scene(const SceneData &data) -> Scene
-  {
-    return Scene(au::make_box<SceneStorage>(SceneStorage{data}).release());
-  }
-} // namespace impw::internal

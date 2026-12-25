@@ -17,73 +17,11 @@ export module impaws;
 
 export import auxid;
 export import impaws.definitions;
+export import impaws.scene;
 
 export namespace impw
 {
   using namespace au;
-
-  /** @cond INTERNAL */
-  struct SceneStorage;
-
-  /** @endcond */
-
-  /**
-   * @brief An imported scene. Owns the arena that holds all of its data, and can't be changed.
-   *
-   * Move-only. Read the data through operator-> or data(); every span and string in it stays valid
-   * until the Scene is destroyed. A Scene can be read from any number of threads at once.
-   */
-  class Scene
-  {
-public:
-    Scene() = default;
-    ~Scene();
-
-    Scene(Scene &&other) noexcept;
-    auto operator=(Scene &&other) noexcept -> Scene &;
-
-    Scene(const Scene &) = delete;
-    auto operator=(const Scene &) -> Scene & = delete;
-
-    /**
-     * @brief The scene's data.
-     * @return The data. Panics if the Scene is empty (default-constructed or moved from).
-     */
-    [[nodiscard]] auto data() const -> const SceneData &;
-
-    /** @brief Same as data(). */
-    [[nodiscard]] auto operator*() const -> const SceneData &
-    {
-      return data();
-    }
-
-    /** @brief Same as &data(). */
-    [[nodiscard]] auto operator->() const -> const SceneData *
-    {
-      return &data();
-    }
-
-    /** @brief True if the Scene holds data. */
-    [[nodiscard]] auto is_valid() const -> bool
-    {
-      return m_storage != nullptr;
-    }
-
-    /** @cond INTERNAL */
-    explicit Scene(SceneStorage *storage) : m_storage(storage)
-    {
-    }
-
-    [[nodiscard]] auto storage() const -> SceneStorage *
-    {
-      return m_storage;
-    }
-
-    /** @endcond */
-
-private:
-    SceneStorage *m_storage{nullptr};
-  };
 
   // -----------------------------------------------------------------------------
   // Formats
@@ -107,28 +45,31 @@ private:
   // Import
   // -----------------------------------------------------------------------------
 
+  // Every operation has a short form, and one that also takes
+  //   - a Report, which receives the errors and warnings, on success and on failure, and
+  //   - a Host, which reads files, hears about progress, and hears of every report entry at once.
+
   /**
    * @brief Imports a scene from memory.
    *
-   * Files the model refers to (.mtl, .bin, textures) are read through options.file_system, unless
+   * Files the model refers to (.mtl, .bin, textures) are read through Host::read_file, unless
    * EImportFlags::NoExternalFiles is set. The returned scene has been validated.
    * @param bytes The file's contents. Only read during the call.
    * @param format_hint A file extension such as "glb"; empty to detect the format from the bytes.
-   * @param options Import options.
-   * @param report Optional. Receives the errors and warnings, on success and on failure.
    * @return The scene, or the error. The error's code is an EStatus.
    */
-  auto import_memory(Span<const u8> bytes, StringView format_hint, const ImportOptions &options = {},
-                     Report *report = nullptr) -> Result<Scene>;
+  auto import_memory(Span<const u8> bytes, StringView format_hint, const ImportOptions &options, Report &report,
+                     Host &host) -> Result<Scene>;
+  auto import_memory(Span<const u8> bytes, StringView format_hint, const ImportOptions &options = {}) -> Result<Scene>;
 
   /**
-   * @brief Imports a scene from a file. The default file system is sandboxed to the file's directory.
+   * @brief Imports a scene from a file. Files that the host leaves to the default are only read in and below the
+   * file's directory.
    * @param path Path of the main file, UTF-8.
-   * @param options Import options.
-   * @param report Optional. Receives the errors and warnings, on success and on failure.
    * @return The scene, or the error. The error's code is an EStatus.
    */
-  auto import_file(StringView path, const ImportOptions &options = {}, Report *report = nullptr) -> Result<Scene>;
+  auto import_file(StringView path, const ImportOptions &options, Report &report, Host &host) -> Result<Scene>;
+  auto import_file(StringView path, const ImportOptions &options = {}) -> Result<Scene>;
 
   // -----------------------------------------------------------------------------
   // Process
@@ -138,10 +79,10 @@ private:
    * @brief Runs optional processing steps and returns a new scene. The input stays valid and unchanged.
    * @param scene The input scene.
    * @param options The steps to run and their parameters.
-   * @param report Optional. Receives the errors and warnings, on success and on failure.
    * @return The new scene, or the error. The error's code is an EStatus.
    */
-  auto process(const Scene &scene, const ProcessOptions &options, Report *report = nullptr) -> Result<Scene>;
+  auto process(const Scene &scene, const ProcessOptions &options, Report &report, Host &host) -> Result<Scene>;
+  auto process(const Scene &scene, const ProcessOptions &options) -> Result<Scene>;
 
   // -----------------------------------------------------------------------------
   // Export
@@ -151,23 +92,22 @@ private:
    * @brief Exports a scene to memory.
    * @param scene The scene to export.
    * @param format Gltf, Glb, Obj, Stl or Ply.
-   * @param options Export options.
-   * @param report Optional. Receives the errors and warnings, on success and on failure.
    * @return The files written, main file first (for example .gltf then .bin, or .obj then .mtl).
    */
-  auto export_memory(const Scene &scene, EFormat format, const ExportOptions &options = {}, Report *report = nullptr)
+  auto export_memory(const Scene &scene, EFormat format, const ExportOptions &options, Report &report, Host &host)
+      -> Result<Vec<ExportedFile>>;
+  auto export_memory(const Scene &scene, EFormat format, const ExportOptions &options = {})
       -> Result<Vec<ExportedFile>>;
 
   /**
    * @brief Exports a scene to a file. Extra files (.bin, .mtl) are written next to it.
    * @param scene The scene to export.
    * @param path Path of the main file, UTF-8. Its extension picks the format.
-   * @param options Export options.
-   * @param report Optional. Receives the errors and warnings, on success and on failure.
    * @return Success or the error.
    */
-  auto export_file(const Scene &scene, StringView path, const ExportOptions &options = {}, Report *report = nullptr)
+  auto export_file(const Scene &scene, StringView path, const ExportOptions &options, Report &report, Host &host)
       -> Result<void>;
+  auto export_file(const Scene &scene, StringView path, const ExportOptions &options = {}) -> Result<void>;
 
   // -----------------------------------------------------------------------------
   // Images
@@ -177,12 +117,11 @@ private:
    * @brief Decodes one of a scene's images to pixels. The scene isn't changed.
    * @param scene The scene.
    * @param image Index into SceneData::images.
-   * @param options Decode options.
-   * @param report Optional. Receives the errors and warnings, on success and on failure.
    * @return The pixels, owned by the caller, or the error.
    */
-  auto decode_image(const Scene &scene, u32 image, const DecodeOptions &options = {}, Report *report = nullptr)
+  auto decode_image(const Scene &scene, u32 image, const DecodeOptions &options, Report &report, Host &host)
       -> Result<DecodedImage>;
+  auto decode_image(const Scene &scene, u32 image, const DecodeOptions &options = {}) -> Result<DecodedImage>;
 
   // -----------------------------------------------------------------------------
   // Errors
@@ -200,22 +139,5 @@ private:
    * @param status The status.
    * @return A static string; "unknown" for a value Impaws doesn't define.
    */
-  [[nodiscard]] auto status_name(EStatus status) -> const char *;
-
-  /** @cond INTERNAL */
-  namespace internal
-  {
-    /**
-     * @brief Builds a Scene from data that is already in memory. For importers and tests; not part
-     * of the public API.
-     *
-     * The scene refers to @p data's spans and strings without copying them, so they must stay valid
-     * until the Scene is destroyed. (Once scenes have an arena, this will copy them into it.)
-     * @param data The scene's data.
-     * @return A Scene holding a copy of @p data.
-     */
-    auto make_scene(const SceneData &data) -> Scene;
-  } // namespace internal
-
-  /** @endcond */
+  [[nodiscard]] auto status_name(EStatus status) -> StringView;
 } // namespace impw

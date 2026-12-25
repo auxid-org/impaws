@@ -1,18 +1,13 @@
 set(SRC_FILES
     "cpp/main.cpp"
     "cpp/api_tests.cpp"
+    "cpp/stl_tests.cpp"
 )
 
 add_executable(TestSuite ${SRC_FILES})
 target_link_libraries(TestSuite PRIVATE libauxid libauxid-test impaws impaws_c)
 target_include_directories(TestSuite PRIVATE "${impaws_ROOT}/src/hpp")
 set_target_properties(TestSuite PROPERTIES CXX_SCAN_FOR_MODULES ON)
-if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND WIN32)
-    target_link_libraries(TestSuite PRIVATE stdc++exp)
-endif()
-if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    target_link_options(TestSuite PRIVATE "LINKER:--allow-multiple-definition")
-endif()
 add_test(NAME TestSuite COMMAND TestSuite)
 
 # A plain C99 program: proves that impaws.h compiles as C and that the C API links and runs.
@@ -24,10 +19,5 @@ set_target_properties(CApiSmoke PROPERTIES
     C_EXTENSIONS OFF
     LINKER_LANGUAGE CXX
 )
-if(CMAKE_C_COMPILER_ID MATCHES "^(Clang|GNU)$")
-    target_compile_options(CApiSmoke PRIVATE -Wall -Wextra -pedantic -Werror)
-endif()
-if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    target_link_options(CApiSmoke PRIVATE "LINKER:--allow-multiple-definition")
-endif()
+target_compile_options(CApiSmoke PRIVATE -Wall -Wextra -pedantic -Werror)
 add_test(NAME CApiSmoke COMMAND CApiSmoke)

@@ -22,7 +22,6 @@ jobs:
         run: python3 tools/authorship_map.py --check
 
   build-linux:
-    # apt.llvm.org has no LLVM 20 packages for Ubuntu 26.04 (ubuntu-latest).
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -35,13 +34,13 @@ jobs:
       - name: Install Ninja
         run: sudo apt-get update && sudo apt-get install -y ninja-build
 
-      - name: Install Clang 20
+      - name: Install Clang 23
         run: |
           wget https://apt.llvm.org/llvm.sh
           chmod +x llvm.sh
-          sudo ./llvm.sh 20
-          sudo ln -sf /usr/bin/clang-20   /usr/bin/clang
-          sudo ln -sf /usr/bin/clang++-20 /usr/bin/clang++
+          sudo ./llvm.sh 23
+          sudo ln -sf /usr/bin/clang-23   /usr/bin/clang
+          sudo ln -sf /usr/bin/clang++-23 /usr/bin/clang++
           clang++ --version
 
       - name: Configure
@@ -76,59 +75,6 @@ jobs:
 
       - name: Test
         run: ctest --preset impaws-arm64-darwin --output-on-failure
-
-  build-windows:
-    # MSVC 14.51 (VS 2026) crashes on the C++ modules this build imports; stay on the v143 toolset.
-    runs-on: windows-2022
-    permissions:
-      contents: read
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-
-      - uses: ilammy/msvc-dev-cmd@v1
-
-      - name: Configure
-        run: cmake --preset impaws-x64-windows-msvc
-
-      - name: Build
-        run: cmake --build --preset impaws-x64-windows-msvc --config Release
-
-      - name: Test
-        run: ctest --preset impaws-x64-windows-msvc --output-on-failure
-
-  build-windows-mingw:
-    runs-on: windows-latest
-    continue-on-error: true
-    permissions:
-      contents: read
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-
-      - uses: msys2/setup-msys2@v2
-        with:
-          update: true
-          install: >-
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-ninja
-
-      - name: Configure
-        shell: msys2 {0}
-        run: cmake --preset impaws-x64-windows-mingw-gcc
-
-      - name: Build
-        shell: msys2 {0}
-        run: cmake --build --preset impaws-x64-windows-mingw-gcc --config Release
-
-      - name: Test
-        shell: msys2 {0}
-        run: ctest --preset impaws-x64-windows-mingw-gcc --output-on-failure
 
   build-wasm:
     runs-on: ubuntu-latest

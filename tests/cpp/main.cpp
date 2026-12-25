@@ -9,26 +9,14 @@
 
 #include <auxid/macros.hpp>
 
-#include <iostream>
-
 import auxid;
 import auxid.test;
 
 using namespace au;
 
-int main(int argc, char *argv[])
+auto main() -> int
 {
-  AU_UNUSED(argc);
-  AU_UNUSED(argv);
-
-  auxid::MainThreadGuard _main_thread_guard;
-
-  detail::write_stdout(console::GREEN);
-  detail::write_stdout("\n================================\n");
-  detail::write_stdout("   impaws - Unit Test Suite\n");
-  detail::write_stdout("================================\n");
-  detail::write_stdout(console::RESET);
-  detail::write_stdout("\n");
-
+  // SAFETY: the first thing that the main thread does, and it lives until the end.
+  AU_UNSAFE auxid::MainThreadGuard _main_thread_guard;
   return test::TestRegistry::run_all();
 }

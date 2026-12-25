@@ -1,5 +1,8 @@
 add_library(impaws STATIC
     cpp/impaws.cpp
+    cpp/importers/common.cpp
+    cpp/importers/stl.cpp
+    cpp/importers/validate.cpp
 )
 
 target_sources(impaws
@@ -7,6 +10,8 @@ target_sources(impaws
         BASE_DIRS "${CMAKE_CURRENT_LIST_DIR}/modules"
         FILES
             modules/impaws-definitions.cppm
+            modules/impaws-scene.cppm
+            modules/impaws-importers.cppm
             modules/impaws.cppm
 )
 

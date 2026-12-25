@@ -1,0 +1,227 @@
+// Impaws: Modern Asset Importer Library
+//
+// Copyright (C) 2026 I-A-S (ias@iasoft.dev)
+// Copyright (C) 2026 IASoft (PVT) LTD (contact@iasoft.dev)
+//
+// This source code is licensed under the Apache License, Version 2.0.
+// A copy of this license is included in the LICENSE file at the root of this project,
+// and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
+
+module;
+
+#include <impaws/math.hpp>
+
+#include <array>
+#include <bit>
+#include <charconv>
+#include <cmath>
+#include <utility>
+
+/**
+ * @file impaws-importers.cppm
+ * @brief Internal: the importers, what they share, and the validator that every scene goes through.
+ * @module impaws.importers
+ */
+
+export module impaws.importers;
+
+import auxid;
+import impaws.definitions;
+import impaws.scene;
+
+export namespace impw::internal
+{
+  using namespace au;
+
+  /** @brief What one operation reports to. */
+  class AU_LIFETIME(call) Context
+  {
+public:
+    Context(Report &AU_IN(call) report, Host &AU_IN(call) host) : m_report(report), m_host(host)
+    {
+    }
+
+    /** @brief Records an error in the report, tells the host, and returns it. */
+    [[nodiscard]] auto raise(EStatus status, String message, u64 byte_offset = 0, u32 line = 0) -> Error
+    {
+      add(ESeverity::Error, status, message.clone(), byte_offset, line);
+      return make_error(status, std::move(message));
+    }
+
+    /** @brief Records an error that is already there. */
+    [[nodiscard]] auto raise(const Error &error) -> Error;
+
+    /** @brief Records a warning. */
+    auto warn(String message, u64 byte_offset = 0, u32 line = 0) -> void
+    {
+      add(ESeverity::Warning, EStatus::Ok, std::move(message), byte_offset, line);
+    }
+
+    /** @brief What the host has to say about a file that the model refers to. */
+    [[nodiscard]] auto read_file(StringView path, u64 max_bytes) -> Result<Option<Vec<u8>>>
+    {
+      return m_host.read_file(path, max_bytes);
+    }
+
+    /** @brief How many errors this context has reported. */
+    [[nodiscard]] auto error_count() const -> u32
+    {
+      return m_errors;
+    }
+
+private:
+    auto add(ESeverity severity, EStatus status, String message, u64 byte_offset, u32 line) -> void
+    {
+      ReportEntry entry{};
+      entry.severity = severity;
+      entry.status = status;
+      entry.code = static_cast<i32>(status);
+      entry.message = std::move(message);
+      entry.location.byte_offset = byte_offset;
+      entry.location.line = line;
+      if (severity == ESeverity::Error)
+        ++m_errors;
+      m_host.log(entry);
+      m_report.add(std::move(entry));
+    }
+
+    Report &AU_IN(call) m_report;
+    Host &AU_IN(call) m_host;
+    u32 m_errors{0};
+  };
+
+  /** @brief The status of an error, or Internal if it isn't one of Impaws'. */
+  [[nodiscard]] auto status_of_error(const Error &error) -> EStatus;
+
+  // -----------------------------------------------------------------------------
+  // Bytes and numbers
+  // -----------------------------------------------------------------------------
+
+  /** @brief The bytes as text. Any byte can be in it. */
+  AU_TRUSTED("char may alias any type, and the text refers to the same bytes")
+
+  [[nodiscard]] inline auto text_of(Span<const u8> bytes) -> StringView
+  {
+    return StringView(reinterpret_cast<const char *>(bytes.data()), bytes.size());
+  }
+
+  /** @brief The little-endian u32 at @p at. The caller has checked that it is there. */
+  [[nodiscard]] inline auto read_u32(Span<const u8> bytes, usize at) -> u32
+  {
+    AU_REQUIRES(bytes.size() >= 4 && at <= bytes.size() - 4);
+    return u32{bytes[at]} | u32{bytes[at + 1]} << 8 | u32{bytes[at + 2]} << 16 | u32{bytes[at + 3]} << 24;
+  }
+
+  [[nodiscard]] inline auto read_f32(Span<const u8> bytes, usize at) -> f32
+  {
+    return std::bit_cast<f32>(read_u32(bytes, at));
+  }
+
+  /**
+   * @brief Reads a decimal number such as "-1.5e3" or "+2", whatever the locale. The whole text has to be one.
+   *
+   * What is too large for an f32 is infinite, and what is too small is 0. "nan" and "inf" are numbers here too: the
+   * validator refuses them, and says where they are.
+   */
+  [[nodiscard]] auto parse_f64(StringView text) -> Option<f64>;
+  [[nodiscard]] auto parse_f32(StringView text) -> Option<f32>;
+
+  /** @brief True if the three numbers are finite. */
+  [[nodiscard]] inline auto is_finite(const glm::vec3 &v) -> bool
+  {
+    return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+  }
+
+  /** @brief @p v with length 1, or an empty Option if it has no direction. */
+  [[nodiscard]] auto unit(const glm::vec3 &v) -> Option<glm::vec3>;
+
+  /** @brief The direction that a counter-clockwise triangle faces, or an empty Option if it has no area. */
+  [[nodiscard]] auto face_normal(const glm::vec3 &a, const glm::vec3 &b, const glm::vec3 &c) -> Option<glm::vec3>;
+
+  // -----------------------------------------------------------------------------
+  // Building meshes
+  // -----------------------------------------------------------------------------
+
+  /** @brief Gives equal records of N numbers the same index, in the order in which they first come. */
+  template<usize N> class Welder
+  {
+public:
+    using Key = std::array<u32, N>;
+
+    /** @return The index of @p key, and whether it is new. */
+    auto add(const Key &key) -> std::pair<u32, bool>
+    {
+      if (m_keys.size() * 2 >= m_slots.size())
+        grow();
+      const usize slot = slot_of(key);
+      if (m_slots[slot] != INVALID_INDEX)
+        return {m_slots[slot], false};
+      const u32 index = static_cast<u32>(m_keys.size());
+      m_slots[slot] = index;
+      m_keys.push_back(key);
+      return {index, true};
+    }
+
+private:
+    [[nodiscard]] auto slot_of(const Key &key) const -> usize
+    {
+      u64 hash = 0x9E37'79B9'7F4A'7C15u;
+      for (const u32 word : key)
+      {
+        hash = (hash ^ word) * 0xFF51'AFD7'ED55'8CCDu;
+        hash ^= hash >> 32;
+      }
+      // There is always a free slot, because at most half of them are in use.
+      const usize mask = m_slots.size() - 1;
+      usize slot = static_cast<usize>(hash) & mask;
+      while (m_slots[slot] != INVALID_INDEX && m_keys[m_slots[slot]] != key)
+        slot = (slot + 1) & mask;
+      return slot;
+    }
+
+    auto grow() -> void
+    {
+      m_slots.assign(m_slots.empty() ? usize{64} : m_slots.size() * 2, INVALID_INDEX);
+      for (usize i = 0; i < m_keys.size(); ++i)
+        m_slots[slot_of(m_keys[i])] = static_cast<u32>(i);
+    }
+
+    Vec<Key> m_keys{};
+    Vec<u32> m_slots{};
+  };
+
+  /** @brief The bits of @p x, with 0 and -0 the same. */
+  [[nodiscard]] inline auto weld_bits(f32 x) -> u32
+  {
+    return x == 0.0f ? 0u : std::bit_cast<u32>(x);
+  }
+
+  /** @brief Puts @p indices in the arena, as u16 if @p vertex_count allows it. */
+  [[nodiscard]] auto keep_indices(const Arena &AU_IN(arena) arena, const Vec<u32> &indices, usize vertex_count)
+      -> Result<IndexStream AU_IN(arena)>;
+
+  [[nodiscard]] auto bounds_of(const Vec<glm::vec3> &positions) -> Aabb;
+
+  /** @brief A scene for a format that has no hierarchy: one node for each mesh, and the default material. */
+  [[nodiscard]] auto flat_scene(const Arena &AU_IN(arena) arena, const Vec<Mesh AU_IN(arena)> &meshes, EFormat format)
+      -> Result<SceneData AU_IN(arena)>;
+
+  // -----------------------------------------------------------------------------
+  // Importers. Each gets the whole file, and returns data that is all in the arena.
+  // -----------------------------------------------------------------------------
+
+  [[nodiscard]] auto import_stl(const Arena &AU_IN(arena) arena, Span<const u8> bytes, const ImportOptions &options,
+                                Context &context) -> Result<SceneData AU_IN(arena)>;
+
+  // -----------------------------------------------------------------------------
+  // Validator
+  // -----------------------------------------------------------------------------
+
+  /**
+   * @brief Checks every rule of the scene model: indices in range, equal lengths, finite numbers, order of the nodes.
+   *
+   * Runs on every scene before it is returned. This is a security boundary, not an option.
+   * @return What is wrong with the first thing that breaks a rule, or an empty Option.
+   */
+  [[nodiscard]] auto find_fault(const SceneData &scene, const Limits &limits) -> Option<String>;
+} // namespace impw::internal

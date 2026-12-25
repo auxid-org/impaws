@@ -9,11 +9,12 @@
 
 #include <auxid/macros.hpp>
 
-#include <glm/glm.hpp>
+#include <impaws/math.hpp>
 
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <initializer_list>
 #include <utility>
 
 import auxid;
@@ -21,6 +22,8 @@ import auxid.test;
 import impaws;
 
 #include "impaws_c_handles.hpp"
+
+AU_PROFILE(trusted, "tests of the C API call it as C does, with raw pointers to objects that live as long as the test");
 
 using namespace au;
 
@@ -48,90 +51,94 @@ namespace
     return view.size == expected.size() && StringView(view.data, view.size) == expected;
   }
 
-  /** @brief A small scene in static storage: 2 nodes, 1 triangle mesh, 1 material, 1 metadata entry. */
-  struct TestScene
+  /** @brief A host that does nothing. */
+  auto silent() -> impw::Host &
   {
-    glm::vec3 positions[3] = {{0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}};
-    glm::vec2 uvs[3] = {{0.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}};
-    u16 indices[3] = {0, 1, 2};
-    u32 root_children[1] = {1};
-    u32 child_meshes[1] = {0};
-    u32 roots[1] = {0};
-    impw::UvSet uv_sets[1];
-    impw::Node nodes[2];
-    impw::Mesh meshes[1];
-    impw::Material materials[1];
-    impw::MetadataEntry metadata[1];
+    static impw::Host host;
+    return host;
+  }
+
+  template<typename T> auto keep(const impw::Arena &arena, std::initializer_list<T> values) -> Span<const T>
+  {
+    auto kept = arena.keep(Vec<T>(values));
+    return kept.is_ok() ? *kept : Span<const T>();
+  }
+
+  /** @brief A small scene: 2 nodes, 1 triangle mesh, 1 material, 1 metadata entry. */
+  auto fill_test_scene(const impw::Arena &arena) -> Result<impw::SceneData>
+  {
+    impw::UvSet uv_set;
+    uv_set.name = "uv0";
+    uv_set.uv = keep<glm::vec2>(arena, {{0.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}});
+
+    impw::Node root;
+    root.name = "root";
+    root.children = keep<u32>(arena, {1});
+    root.translation = glm::vec3(1.0f, 2.0f, 3.0f);
+    root.world_matrix[3] = glm::vec4(1.0f, 2.0f, 3.0f, 1.0f);
+    root.metadata = {0, 1};
+
+    impw::Node child;
+    child.name = "child";
+    child.parent = 0;
+    child.meshes = keep<u32>(arena, {0});
+    child.scale = glm::vec3(2.0f);
+    child.flags = impw::ENodeFlags::NonTrs;
+
+    impw::Mesh mesh;
+    mesh.name = "tri";
+    mesh.primitive = impw::EPrimitive::Triangles;
+    mesh.vertex_count = 3;
+    mesh.material = 0;
+    mesh.bounds.max = glm::vec3(1.0f, 1.0f, 0.0f);
+    mesh.indices.narrow = keep<u16>(arena, {0, 1, 2});
+    mesh.positions = keep<glm::vec3>(arena, {{0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}});
+    mesh.uv_sets = keep<impw::UvSet>(arena, {uv_set});
+
+    impw::Material paint;
+    paint.name = "paint";
+    paint.alpha_mode = impw::EAlphaMode::Mask;
+    paint.alpha_cutoff = 0.4f;
+    paint.flags = impw::EMaterialFlags::DoubleSided;
+    paint.extensions = impw::EMaterialExtensions::Ior;
+    paint.base_color_factor = glm::vec4(0.25f, 0.5f, 0.75f, 1.0f);
+    paint.roughness_factor = 0.5f;
+    paint.ior = 1.4f;
+
+    impw::MetadataEntry author;
+    author.key = "author";
+    author.type = impw::EMetaType::String;
+    author.string = "ias";
+
     impw::SceneData data;
-
-    TestScene()
-    {
-      uv_sets[0].name = "uv0";
-      uv_sets[0].uv = Span<const glm::vec2>(uvs, 3);
-
-      nodes[0].name = "root";
-      nodes[0].children = Span<const u32>(root_children, 1);
-      nodes[0].translation = glm::vec3(1.0f, 2.0f, 3.0f);
-      nodes[0].world_matrix[3] = glm::vec4(1.0f, 2.0f, 3.0f, 1.0f);
-      nodes[0].metadata = {0, 1};
-
-      nodes[1].name = "child";
-      nodes[1].parent = 0;
-      nodes[1].meshes = Span<const u32>(child_meshes, 1);
-      nodes[1].scale = glm::vec3(2.0f);
-      nodes[1].flags = impw::ENodeFlags::NonTrs;
-
-      meshes[0].name = "tri";
-      meshes[0].primitive = impw::EPrimitive::Triangles;
-      meshes[0].vertex_count = 3;
-      meshes[0].material = 0;
-      meshes[0].bounds.max = glm::vec3(1.0f, 1.0f, 0.0f);
-      meshes[0].indices = impw::IndexStream{indices, 3, 2};
-      meshes[0].positions = Span<const glm::vec3>(positions, 3);
-      meshes[0].uv_sets = Span<const impw::UvSet>(uv_sets, 1);
-
-      materials[0].name = "paint";
-      materials[0].alpha_mode = impw::EAlphaMode::Mask;
-      materials[0].alpha_cutoff = 0.4f;
-      materials[0].flags = impw::EMaterialFlags::DoubleSided;
-      materials[0].extensions = impw::EMaterialExtensions::Ior;
-      materials[0].base_color_factor = glm::vec4(0.25f, 0.5f, 0.75f, 1.0f);
-      materials[0].roughness_factor = 0.5f;
-      materials[0].ior = 1.4f;
-
-      metadata[0].key = "author";
-      metadata[0].type = impw::EMetaType::String;
-      metadata[0].string = "ias";
-
-      data.info.source_format = impw::EFormat::Glb;
-      data.info.generator = "tests";
-      data.nodes = Span<const impw::Node>(nodes, 2);
-      data.root_nodes = Span<const u32>(roots, 1);
-      data.meshes = Span<const impw::Mesh>(meshes, 1);
-      data.materials = Span<const impw::Material>(materials, 1);
-      data.metadata = Span<const impw::MetadataEntry>(metadata, 1);
-      data.scene_metadata = {0, 1};
-    }
-
-    TestScene(const TestScene &) = delete;
-    auto operator=(const TestScene &) -> TestScene & = delete;
-  };
-
-  auto test_scene() -> const TestScene &
-  {
-    static const TestScene scene;
-    return scene;
+    data.info.source_format = impw::EFormat::Glb;
+    data.info.generator = "tests";
+    data.nodes = keep<impw::Node>(arena, {root, child});
+    data.root_nodes = keep<u32>(arena, {0});
+    data.meshes = keep<impw::Mesh>(arena, {mesh});
+    data.materials = keep<impw::Material>(arena, {paint});
+    data.metadata = keep<impw::MetadataEntry>(arena, {author});
+    data.scene_metadata = {0, 1};
+    return data;
   }
 
   auto make_test_scene() -> impw::Scene
   {
-    return impw::internal::make_scene(test_scene().data);
+    const auto arena = make_arc<impw::Arena>(u64{1} << 20);
+    const auto data = fill_test_scene(*arena);
+    return data.is_ok() ? impw::make_scene(arena, *data) : impw::Scene();
   }
 
-  struct LogCounter
+  struct LogCounter final : impw::Host
   {
     i32 calls{0};
     impw::EStatus last_status{impw::EStatus::Ok};
+
+    auto log(const impw::ReportEntry &entry) -> void override
+    {
+      ++calls;
+      last_status = entry.status;
+    }
   };
 
   struct CLogCounter
@@ -257,7 +264,7 @@ namespace
     auto import_memory_empty_input() -> bool
     {
       impw::Report report;
-      auto result = impw::import_memory(Span<const u8>(), "glb", {}, &report);
+      auto result = impw::import_memory(Span<const u8>(), "glb", {}, report, silent());
       bool ok = check(result.is_err(), "an empty input fails");
       if (!ok)
         return false;
@@ -278,7 +285,7 @@ namespace
       impw::ImportOptions options;
       options.limits.max_input_bytes = 4;
       impw::Report report;
-      auto result = impw::import_memory(bytes_of("glTF-too-long"), "", options, &report);
+      auto result = impw::import_memory(bytes_of("glTF-too-long"), "", options, report, silent());
       bool ok = check(result.is_err(), "an input over the limit fails");
       if (!ok)
         return false;
@@ -302,7 +309,7 @@ namespace
       bool ok = true;
       {
         impw::Report report;
-        auto result = impw::import_memory(bytes_of("glTF\x02\x00\x00\x00"), "", {}, &report);
+        auto result = impw::import_memory(bytes_of("glTF\x02\x00\x00\x00"), "", {}, report, silent());
         ok &= check(result.is_err(), "glb fails");
         if (result.is_err())
         {
@@ -322,7 +329,7 @@ namespace
       }
       {
         impw::Report report;
-        auto result = impw::import_memory(bytes_of("not a model at all"), "", {}, &report);
+        auto result = impw::import_memory(bytes_of("not a model at all"), "", {}, report, silent());
         ok &= check(result.is_err() && impw::status_of(result.unwrap_err()) == impw::EStatus::Unsupported,
                     "unrecognised bytes are Unsupported");
         ok &= eq(report.entries().size(), 1, "one report entry for unrecognised bytes");
@@ -336,17 +343,10 @@ namespace
     {
       bool ok = true;
       LogCounter counter;
-      impw::ImportOptions options;
-      options.log = [](void *user_data, const impw::ReportEntry &entry) {
-        auto *c = static_cast<LogCounter *>(user_data);
-        c->calls++;
-        c->last_status = entry.status;
-      };
-      options.log_user_data = &counter;
 
       // The hint wins over the bytes.
       impw::Report report;
-      auto hinted = impw::import_memory(bytes_of("some bytes"), ".FBX", options, &report);
+      auto hinted = impw::import_memory(bytes_of("some bytes"), ".FBX", {}, report, counter);
       ok &= check(hinted.is_err(), "fails");
       ok &= eq(report.entries().size(), 1, "one entry");
       if (report.entries().size() == 1)
@@ -356,7 +356,7 @@ namespace
 
       // A hint that isn't a known extension falls back to detecting the format.
       impw::Report fallback_report;
-      auto fallback = impw::import_memory(bytes_of("glTF\x02\x00\x00\x00"), "tmp", {}, &fallback_report);
+      auto fallback = impw::import_memory(bytes_of("glTF\x02\x00\x00\x00"), "tmp", {}, fallback_report, silent());
       ok &= check(fallback.is_err(), "fails with an unknown hint");
       ok &= eq(fallback_report.entries().size(), 2, "a warning and an error");
       if (fallback_report.entries().size() == 2)
@@ -372,7 +372,7 @@ namespace
     {
       bool ok = true;
       impw::Report report;
-      auto result = impw::import_file("/nonexistent-impaws-dir/none.glb", {}, &report);
+      auto result = impw::import_file("/nonexistent-impaws-dir/none.glb", {}, report, silent());
       ok &= check(result.is_err(), "a missing file fails");
       if (result.is_err())
         ok &= check(impw::status_of(result.unwrap_err()) == impw::EStatus::IoError, "IoError");
@@ -428,14 +428,14 @@ namespace
 
       {
         impw::Report report;
-        auto r = impw::process(empty, {}, &report);
+        auto r = impw::process(empty, {}, report, silent());
         ok &= check(r.is_err() && impw::status_of(r.unwrap_err()) == impw::EStatus::InvalidArgument,
                     "process on an empty scene");
         ok &= eq(report.entries().size(), 1, "process report");
       }
       {
         impw::Report report;
-        auto r = impw::process(scene, {}, &report);
+        auto r = impw::process(scene, {}, report, silent());
         ok &= check(r.is_err() && impw::status_of(r.unwrap_err()) == impw::EStatus::Unsupported, "process");
         ok &= eq(report.entries().size(), 1, "process report");
         if (report.entries().size() == 1)
@@ -443,28 +443,28 @@ namespace
       }
       {
         impw::Report report;
-        auto r = impw::export_memory(empty, impw::EFormat::Glb, {}, &report);
+        auto r = impw::export_memory(empty, impw::EFormat::Glb, {}, report, silent());
         ok &= check(r.is_err() && impw::status_of(r.unwrap_err()) == impw::EStatus::InvalidArgument,
                     "export_memory on an empty scene");
-        auto r2 = impw::export_memory(scene, impw::EFormat::Glb, {}, &report);
+        auto r2 = impw::export_memory(scene, impw::EFormat::Glb, {}, report, silent());
         ok &= check(r2.is_err() && impw::status_of(r2.unwrap_err()) == impw::EStatus::Unsupported, "export_memory");
         ok &= eq(report.entries().size(), 2, "export_memory reports");
       }
       {
         impw::Report report;
-        auto r = impw::export_file(empty, "out.glb", {}, &report);
+        auto r = impw::export_file(empty, "out.glb", {}, report, silent());
         ok &= check(r.is_err() && impw::status_of(r.unwrap_err()) == impw::EStatus::InvalidArgument,
                     "export_file on an empty scene");
-        auto r2 = impw::export_file(scene, "out.glb", {}, &report);
+        auto r2 = impw::export_file(scene, "out.glb", {}, report, silent());
         ok &= check(r2.is_err() && impw::status_of(r2.unwrap_err()) == impw::EStatus::Unsupported, "export_file");
         ok &= eq(report.entries().size(), 2, "export_file reports");
       }
       {
         impw::Report report;
-        auto r = impw::decode_image(empty, 0, {}, &report);
+        auto r = impw::decode_image(empty, 0, {}, report, silent());
         ok &= check(r.is_err() && impw::status_of(r.unwrap_err()) == impw::EStatus::InvalidArgument,
                     "decode_image on an empty scene");
-        auto r2 = impw::decode_image(scene, 0, {}, &report);
+        auto r2 = impw::decode_image(scene, 0, {}, report, silent());
         ok &= check(r2.is_err() && impw::status_of(r2.unwrap_err()) == impw::EStatus::InvalidArgument,
                     "decode_image with an image index out of range");
         ok &= eq(report.entries().size(), 2, "decode_image reports");
@@ -541,7 +541,7 @@ namespace
     {
       bool ok = true;
       ImpawsScene handle{make_test_scene()};
-      const TestScene &source = test_scene();
+      const impw::SceneData &source = handle.scene.data();
 
       ImpawsSceneCounts counts = IMPAWS_SCENE_COUNTS_INIT;
       ok &= eq(static_cast<u64>(impaws_scene_get_counts(&handle, &counts)), IMPAWS_STATUS_OK, "counts");
@@ -564,7 +564,7 @@ namespace
       ok &= eq(static_cast<u64>(info.source_format), IMPAWS_FORMAT_GLB, "source_format");
       ok &= check(view_equals(info.generator, "tests"), "generator");
       ok &= eq(info.root_nodes.count, 1, "root node count");
-      ok &= check(info.root_nodes.data == source.roots, "root nodes are zero-copy");
+      ok &= check(info.root_nodes.data == source.root_nodes.data(), "root nodes are zero-copy");
       ok &= eq(info.metadata.begin, 0, "scene metadata begin");
       ok &= eq(info.metadata.count, 1, "scene metadata count");
       ok &= check(info.source_unit_to_metres == 1.0, "unit");
@@ -594,7 +594,7 @@ namespace
       ok &= check(view_equals(child.name, "child"), "node 1 name");
       ok &= eq(child.parent, 0, "node 1 parent");
       ok &= eq(child.meshes.count, 1, "node 1 meshes");
-      ok &= check(child.meshes.data == source.child_meshes, "node 1 mesh list is zero-copy");
+      ok &= check(child.meshes.data == source.nodes[1].meshes.data(), "node 1 mesh list is zero-copy");
       ok &= check(child.scale.x == 2.0f && child.scale.y == 2.0f && child.scale.z == 2.0f, "node 1 scale");
       ok &= eq(child.flags, IMPAWS_NODE_NON_TRS, "node 1 flags");
 
@@ -608,9 +608,10 @@ namespace
       ok &= check(mesh.bounds.max.x == 1.0f && mesh.bounds.max.y == 1.0f && mesh.bounds.max.z == 0.0f, "bounds");
       ok &= eq(mesh.indices.count, 3, "index count");
       ok &= eq(mesh.indices.index_size, 2, "index size");
-      ok &= check(mesh.indices.data == source.indices, "indices are zero-copy");
+      ok &= check(mesh.indices.data == source.meshes[0].indices.narrow.data(), "indices are zero-copy");
       ok &= eq(mesh.positions.count, 3, "position count");
-      ok &= check(static_cast<const void *>(mesh.positions.data) == static_cast<const void *>(source.positions),
+      ok &= check(static_cast<const void *>(mesh.positions.data) ==
+                      static_cast<const void *>(source.meshes[0].positions.data()),
                   "positions are zero-copy");
       ok &= check(mesh.positions.data[1].x == 1.0f && mesh.positions.data[2].y == 1.0f, "position values");
       ok &= eq(mesh.normals.count, 0, "no normals");
@@ -826,7 +827,7 @@ namespace
       return ok;
     }
 
-    static void c_log(void *user_data, const ImpawsReportEntry *entry)
+    static auto c_log(void *user_data, const ImpawsReportEntry *entry) -> void
     {
       auto *counter = static_cast<CLogCounter *>(user_data);
       counter->calls++;

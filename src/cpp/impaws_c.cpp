@@ -25,6 +25,9 @@ import impaws;
 
 #include "impaws_c_handles.hpp"
 
+AU_PROFILE(trusted, "the border to C: it checks every pointer for null, and believes what impaws.h asks of the caller, "
+                    "such as that a pointer leads to as many bytes as its size says");
+
 // -----------------------------------------------------------------------------
 // Layout checks: the getters hand out the scene's own memory as C types.
 // -----------------------------------------------------------------------------
@@ -265,6 +268,15 @@ namespace
     return S{to_c_ptr<C>(span.data()), static_cast<uint32_t>(span.size())};
   }
 
+  auto to_c(const impw::IndexStream &indices) -> ImpawsIndexSpan
+  {
+    const auto count = static_cast<uint32_t>(indices.count());
+    if (count == 0)
+      return ImpawsIndexSpan{nullptr, 0, 0};
+    return indices.narrow.empty() ? ImpawsIndexSpan{indices.wide.data(), count, 4}
+                                  : ImpawsIndexSpan{indices.narrow.data(), count, 2};
+  }
+
   auto to_c(const impw::MetaRange &range) -> ImpawsMetaRange
   {
     return ImpawsMetaRange{range.begin, range.count};
@@ -356,15 +368,6 @@ namespace
                      au::String::format("{}: struct_size is smaller than a uint32_t", what));
   }
 
-  /** @brief Bridges the C callbacks to the C++ ones. Lives as long as the operation. */
-  struct CallbackBridge
-  {
-    ImpawsProgressCallback progress{nullptr};
-    void *progress_user_data{nullptr};
-    ImpawsLogCallback log{nullptr};
-    void *log_user_data{nullptr};
-  };
-
   auto to_c(const impw::ReportEntry &entry) -> ImpawsReportEntry
   {
     ImpawsReportEntry out{};
@@ -380,69 +383,101 @@ namespace
     return out;
   }
 
-  auto progress_trampoline(void *user_data, au::f32 fraction) -> bool
+  /** @brief Asks the C callbacks of an operation. Those that are null do nothing. */
+  class AU_TRUSTED("it lives for one call, and the caller's pointers do too") CallbackHost final : public impw::Host
   {
-    // SAFETY: user_data is the CallbackBridge that set this trampoline, alive for the operation.
-    AU_UNSAFE const auto *bridge = static_cast<const CallbackBridge *>(user_data);
-    return bridge->progress(bridge->progress_user_data, fraction) != 0;
-  }
+public:
+    ImpawsFileSystem files{};
+    ImpawsProgressCallback progress_callback{nullptr};
+    void *progress_user_data{nullptr};
+    ImpawsLogCallback log_callback{nullptr};
+    void *log_user_data{nullptr};
 
-  auto log_trampoline(void *user_data, const impw::ReportEntry &entry) -> void
-  {
-    // SAFETY: user_data is the CallbackBridge that set this trampoline, alive for the operation.
-    AU_UNSAFE const auto *bridge = static_cast<const CallbackBridge *>(user_data);
-    const ImpawsReportEntry view = to_c(entry);
-    bridge->log(bridge->log_user_data, &view);
-  }
+    [[nodiscard]] auto read_file(au::StringView path, au::u64 max_bytes)
+        -> au::Result<au::Option<au::Vec<au::u8>>> override
+    {
+      if (files.open == nullptr)
+        return au::Option<au::Vec<au::u8>>();
 
-  /** @brief The C++ file system and allocator that a C pointer stands for; null when the C pointer is null. */
-  struct ConvertedHooks
-  {
-    impw::FileSystem file_system{};
-    impw::Allocator allocator{};
-    CallbackBridge bridge{};
+      const au::String name(path);
+      void *file = nullptr;
+      if (files.open(files.user_data, name.c_str(), &file) != 0)
+        return failed("cannot open", path);
+      auto contents = read_open_file(file, path, max_bytes);
+      files.close(files.user_data, file);
+      return contents;
+    }
 
-    ConvertedHooks() = default;
-    ConvertedHooks(const ConvertedHooks &) = delete;
-    auto operator=(const ConvertedHooks &) -> ConvertedHooks & = delete;
+    [[nodiscard]] auto progress(au::f32 fraction) -> bool override
+    {
+      return progress_callback == nullptr || progress_callback(progress_user_data, fraction) != 0;
+    }
+
+    auto log(const impw::ReportEntry &entry) -> void override
+    {
+      if (log_callback == nullptr)
+        return;
+      const ImpawsReportEntry view = to_c(entry);
+      log_callback(log_user_data, &view);
+    }
+
+private:
+    static auto failed(const char *what, au::StringView path) -> au::Result<au::Option<au::Vec<au::u8>>>
+    {
+      return au::fail(impw::make_error(impw::EStatus::IoError, au::String::format("{} '{}'", what, path)));
+    }
+
+    auto read_open_file(void *file, au::StringView path, au::u64 max_bytes) -> au::Result<au::Option<au::Vec<au::u8>>>
+    {
+      uint64_t size = 0;
+      if (files.size(files.user_data, file, &size) != 0)
+        return failed("cannot get the size of", path);
+      if (size > max_bytes)
+        return au::fail(
+            impw::make_error(impw::EStatus::LimitExceeded,
+                             au::String::format("'{}' is {} bytes, the limit is {}", path, au::u64{size}, max_bytes)));
+
+      au::Vec<au::u8> bytes(static_cast<au::usize>(size));
+      uint64_t done = 0;
+      while (done < size)
+      {
+        uint64_t got = 0;
+        if (files.read(files.user_data, file, done, bytes.data() + done, size - done, &got) != 0 || got == 0 ||
+            got > size - done)
+          return failed("cannot read", path);
+        done += got;
+      }
+      return au::Option<au::Vec<au::u8>>(std::move(bytes));
+    }
   };
 
-  auto convert_file_system(const ImpawsFileSystem *in, ConvertedHooks &hooks) -> au::Result<const impw::FileSystem *>
+  auto convert_file_system(const ImpawsFileSystem *in, CallbackHost &host) -> au::Result<void>
   {
     if (in == nullptr)
-      return static_cast<const impw::FileSystem *>(nullptr);
-
-    ImpawsFileSystem local{};
-    if (!read_struct(in, local))
+      return {};
+    if (!read_struct(in, host.files))
       return au::fail(bad_struct("file_system"));
-
-    hooks.file_system.user_data = local.user_data;
-    hooks.file_system.open = local.open;
-    hooks.file_system.size = local.size;
-    hooks.file_system.read = local.read;
-    hooks.file_system.close = local.close;
-    return static_cast<const impw::FileSystem *>(&hooks.file_system);
+    if (host.files.open == nullptr || host.files.size == nullptr || host.files.read == nullptr ||
+        host.files.close == nullptr)
+      return au::fail(impw::make_error(impw::EStatus::InvalidArgument,
+                                       au::String("file_system: open, size, read and close must all be set")));
+    return {};
   }
 
-  auto convert_allocator(const ImpawsAllocator *in, ConvertedHooks &hooks) -> au::Result<const impw::Allocator *>
+  /** @brief Scenes always use Auxid's heap for now, and a caller with an own allocator has to know that. */
+  auto check_allocator(const ImpawsAllocator *in) -> au::Result<void>
   {
-    if (in == nullptr)
-      return static_cast<const impw::Allocator *>(nullptr);
-
-    ImpawsAllocator local{};
-    if (!read_struct(in, local))
-      return au::fail(bad_struct("allocator"));
-
-    hooks.allocator.user_data = local.user_data;
-    hooks.allocator.alloc = local.alloc;
-    hooks.allocator.free = local.free;
-    return static_cast<const impw::Allocator *>(&hooks.allocator);
+    if (in != nullptr)
+      return au::fail(
+          impw::make_error(impw::EStatus::Unsupported, au::String("allocator: own allocators are not supported yet")));
+    return {};
   }
 
   /** @brief Import options after conversion, with the storage their pointers refer to. */
-  struct ImportRequest : ConvertedHooks
+  struct ImportRequest
   {
     impw::ImportOptions options{};
+    CallbackHost host{};
   };
 
   auto convert_import_options(const ImpawsImportOptions *in, ImportRequest &out) -> au::Result<void>
@@ -458,26 +493,20 @@ namespace
     if (!convert_limits(local.limits, out.options.limits))
       return au::fail(bad_struct("limits"));
 
-    out.options.file_system = AU_TRY(convert_file_system(local.file_system, out));
-    out.options.allocator = AU_TRY(convert_allocator(local.allocator, out));
+    AU_TRY(convert_file_system(local.file_system, out.host));
+    AU_TRY(check_allocator(local.allocator));
 
-    out.bridge = CallbackBridge{local.progress, local.progress_user_data, local.log, local.log_user_data};
-    if (local.progress != nullptr)
-    {
-      out.options.progress = &progress_trampoline;
-      out.options.progress_user_data = &out.bridge;
-    }
-    if (local.log != nullptr)
-    {
-      out.options.log = &log_trampoline;
-      out.options.log_user_data = &out.bridge;
-    }
+    out.host.progress_callback = local.progress;
+    out.host.progress_user_data = local.progress_user_data;
+    out.host.log_callback = local.log;
+    out.host.log_user_data = local.log_user_data;
     return {};
   }
 
-  struct ProcessRequest : ConvertedHooks
+  struct ProcessRequest
   {
     impw::ProcessOptions options{};
+    CallbackHost host{};
   };
 
   auto convert_process_options(const ImpawsProcessOptions *in, ProcessRequest &out) -> au::Result<void>
@@ -498,25 +527,19 @@ namespace
     if (!convert_limits(local.limits, out.options.limits))
       return au::fail(bad_struct("limits"));
 
-    out.options.allocator = AU_TRY(convert_allocator(local.allocator, out));
+    AU_TRY(check_allocator(local.allocator));
 
-    out.bridge = CallbackBridge{local.progress, local.progress_user_data, local.log, local.log_user_data};
-    if (local.progress != nullptr)
-    {
-      out.options.progress = &progress_trampoline;
-      out.options.progress_user_data = &out.bridge;
-    }
-    if (local.log != nullptr)
-    {
-      out.options.log = &log_trampoline;
-      out.options.log_user_data = &out.bridge;
-    }
+    out.host.progress_callback = local.progress;
+    out.host.progress_user_data = local.progress_user_data;
+    out.host.log_callback = local.log;
+    out.host.log_user_data = local.log_user_data;
     return {};
   }
 
-  struct ExportRequest : ConvertedHooks
+  struct ExportRequest
   {
     impw::ExportOptions options{};
+    CallbackHost host{};
   };
 
   auto convert_export_options(const ImpawsExportOptions *in, ExportRequest &out) -> au::Result<void>
@@ -526,20 +549,17 @@ namespace
       return au::fail(bad_struct("options"));
 
     out.options.flags = static_cast<impw::EExportFlags>(local.flags);
-    out.options.allocator = AU_TRY(convert_allocator(local.allocator, out));
+    AU_TRY(check_allocator(local.allocator));
 
-    out.bridge = CallbackBridge{nullptr, nullptr, local.log, local.log_user_data};
-    if (local.log != nullptr)
-    {
-      out.options.log = &log_trampoline;
-      out.options.log_user_data = &out.bridge;
-    }
+    out.host.log_callback = local.log;
+    out.host.log_user_data = local.log_user_data;
     return {};
   }
 
-  struct DecodeRequest : ConvertedHooks
+  struct DecodeRequest
   {
     impw::DecodeOptions options{};
+    CallbackHost host{};
   };
 
   auto convert_decode_options(const ImpawsDecodeOptions *in, DecodeRequest &out) -> au::Result<void>
@@ -553,7 +573,7 @@ namespace
     out.options.resize_height = local.resize_height;
     if (!convert_limits(local.limits, out.options.limits))
       return au::fail(bad_struct("limits"));
-    out.options.file_system = AU_TRY(convert_file_system(local.file_system, out));
+    AU_TRY(convert_file_system(local.file_system, out.host));
     return {};
   }
 
@@ -562,7 +582,7 @@ namespace
   // -----------------------------------------------------------------------------
 
   /** @brief Collects the report of one C call and hands it over (or drops it) at the end. */
-  class ReportSink
+  class AU_TRUSTED("it lives for one call, and the caller's pointer does too") ReportSink
   {
 public:
     explicit ReportSink(ImpawsReport **out_report) : m_out(out_report)
@@ -571,10 +591,10 @@ public:
         *m_out = nullptr;
     }
 
-    /** @brief The report for the C++ call to fill; null when the caller doesn't want one. */
-    auto get() -> impw::Report *
+    /** @brief The report for the C++ call to fill. */
+    auto get() -> impw::Report &
     {
-      return m_out != nullptr ? &m_report : nullptr;
+      return m_report;
     }
 
     /** @brief Records a failure that the C layer found itself, such as a bad argument. */
@@ -670,7 +690,7 @@ int32_t impaws_check_version(uint32_t header_version)
 
 const char *impaws_status_name(ImpawsStatus status)
 {
-  return impw::status_name(static_cast<impw::EStatus>(status));
+  return impw::status_name(static_cast<impw::EStatus>(status)).data(); // A literal, so it ends with a NUL.
 }
 
 // -----------------------------------------------------------------------------
@@ -757,7 +777,7 @@ ImpawsStatus impaws_import_memory(const void *data, uint64_t size, const char *f
     {
       // SAFETY: the caller promises that data points at size readable bytes.
       AU_UNSAFE const au::Span<const au::u8> bytes(static_cast<const au::u8 *>(data), static_cast<au::usize>(size));
-      auto result = impw::import_memory(bytes, au::StringView(format_hint), request.options, sink.get());
+      auto result = impw::import_memory(bytes, au::StringView(format_hint), request.options, sink.get(), request.host);
       if (result.is_ok())
         *out_scene = wrap_scene(std::move(result.unwrap()));
       else
@@ -795,7 +815,7 @@ ImpawsStatus impaws_import_file(const char *path, const ImpawsImportOptions *opt
     }
     else
     {
-      auto result = impw::import_file(au::StringView(path), request.options, sink.get());
+      auto result = impw::import_file(au::StringView(path), request.options, sink.get(), request.host);
       if (result.is_ok())
         *out_scene = wrap_scene(std::move(result.unwrap()));
       else
@@ -918,7 +938,7 @@ ImpawsStatus impaws_scene_get_mesh(const ImpawsScene *scene, uint32_t index, Imp
   view.skeleton = mesh->skeleton;
   view.bounds.min = pod_cast<ImpawsVec3>(mesh->bounds.min);
   view.bounds.max = pod_cast<ImpawsVec3>(mesh->bounds.max);
-  view.indices = ImpawsIndexSpan{mesh->indices.data, mesh->indices.count, mesh->indices.index_size};
+  view.indices = to_c(mesh->indices);
   view.positions = to_c_span<ImpawsVec3Span>(mesh->positions);
   view.normals = to_c_span<ImpawsVec3Span>(mesh->normals);
   view.tangents = to_c_span<ImpawsVec4Span>(mesh->tangents);
@@ -1001,7 +1021,7 @@ ImpawsStatus impaws_mesh_get_custom_attribute(const ImpawsScene *scene, uint32_t
   view.name = to_c(custom.name);
   view.type = static_cast<ImpawsScalarType>(custom.type);
   view.components = custom.components;
-  view.data = custom.data;
+  view.data = custom.bytes.data();
   view.vertex_count = m->vertex_count;
   return write_view(view, out_attribute);
 }
@@ -1357,7 +1377,7 @@ ImpawsStatus impaws_process(const ImpawsScene *scene, const ImpawsProcessOptions
     }
     else
     {
-      auto result = impw::process(scene->scene, request.options, sink.get());
+      auto result = impw::process(scene->scene, request.options, sink.get(), request.host);
       if (result.is_ok())
         *out_scene = wrap_scene(std::move(result.unwrap()));
       else
@@ -1400,7 +1420,8 @@ ImpawsStatus impaws_export_memory(const ImpawsScene *scene, ImpawsFormat format,
     }
     else
     {
-      auto result = impw::export_memory(scene->scene, static_cast<impw::EFormat>(format), request.options, sink.get());
+      auto result = impw::export_memory(scene->scene, static_cast<impw::EFormat>(format), request.options, sink.get(),
+                                        request.host);
       if (result.is_ok())
       {
         auto box = au::make_box<ImpawsExportResult>();
@@ -1443,7 +1464,7 @@ ImpawsStatus impaws_export_file(const ImpawsScene *scene, const char *path, cons
     }
     else
     {
-      auto result = impw::export_file(scene->scene, au::StringView(path), request.options, sink.get());
+      auto result = impw::export_file(scene->scene, au::StringView(path), request.options, sink.get(), request.host);
       if (result.is_err())
         status = static_cast<ImpawsStatus>(impw::status_of(result.unwrap_err()));
     }
@@ -1512,7 +1533,7 @@ ImpawsStatus impaws_image_decode(const ImpawsScene *scene, uint32_t image, const
     }
     else
     {
-      auto result = impw::decode_image(scene->scene, image, request.options, sink.get());
+      auto result = impw::decode_image(scene->scene, image, request.options, sink.get(), request.host);
       if (result.is_ok())
       {
         auto box = au::make_box<ImpawsDecodedImage>();
