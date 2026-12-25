@@ -21,7 +21,7 @@ jobs:
       - name: AI-Human-Map.md is up to date
         run: python3 tools/authorship_map.py --check
 
-  build-linux:
+  linux:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -62,6 +62,16 @@ jobs:
           cmake -S tests/consumer -B out/consumer -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ "-DCMAKE_PREFIX_PATH=$PWD/out/impaws"
           cmake --build out/consumer
           ctest --test-dir out/consumer --output-on-failure
+
+  # One result for all versions of Clang: the rules of the main branch ask for a check with this name.
+  build-linux:
+    needs: linux
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+
+    steps:
+      - run: test "${{ needs.linux.result }}" = success
 
   build-windows:
     runs-on: windows-latest
