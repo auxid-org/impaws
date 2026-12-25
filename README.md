@@ -16,11 +16,47 @@ Impaws is a C++20 library for importing 3D assets: meshes, materials, scenes, sk
 
 ## Use of AI in Impaws
 
-Impaws is built on top of [Auxid](https://github.com/auxid-org/libauxid), an effort by IASoft to build a platform for AI Agents which enables them to build safer and more stable codebases on their own. **Human engineers make the design and architectural decisions and direct the flow of agents that write the actual code**. As you can see from our [AI-Human Map](AI-Human-Map.md), **Impaws is written largely by agents led by IASoft engineers following this philosophy**. We're curiously watching how AI is shaping the industry while acknowledging that AI has already become a core part of SWE in 2027 and that we seem to be heading towards AI agents writing most of production code.
+Impaws is built on [Auxid](https://github.com/auxid-org/libauxid), IASoft's effort to build a platform that lets AI agents write safer and more stable code. **Human engineers make the design and architectural decisions and direct the agents that write the actual code.** As our [AI-Human Map](AI-Human-Map.md) shows, **most of Impaws was written this way: by agents, led by IASoft engineers.**
+
+We're watching with curiosity how AI is shaping our industry. It's already a core part of software engineering, and we seem to be heading towards a future where agents write most production code.
 
 ## Status
 
 Early development, without a stable API. glTF 2.0 (.gltf and .glb), FBX, OBJ (with its MTL materials), PLY and STL can be imported. Draco and meshopt compression in glTF, and subdivision, NURBS and geometry caches in FBX, are not supported yet. Processing, exporting and decoding images are declared, but return `Unsupported` for now.
+
+## Quick start
+
+Impaws is used through CMake. [Build it](#building-and-testing), then install it as one shared library with everything inside:
+
+```bash
+cmake --install out/build/impaws-x64-linux --config Release --component impaws --prefix /where/you/want/it
+```
+
+Your project then finds it like any other CMake package, and includes `<impaws/impaws.h>`:
+
+```cmake
+find_package(impaws 0.1 REQUIRED)
+target_link_libraries(MyProgram PRIVATE impaws::impaws)
+```
+
+[tests/consumer](tests/consumer) is a complete project that does this.
+
+## What's in it
+
+| Part | What it does |
+| --- | --- |
+| [`impaws`](src/modules/impaws.cppm) | The C++ API: importing from a file or from memory. Brings in the two modules below |
+| [`impaws.scene`](src/modules/impaws-scene.cppm) | `Scene`, which owns everything an import returns, and ways to read it |
+| [`impaws.definitions`](src/modules/impaws-definitions.cppm) | What a scene consists of, and options, reports and results |
+| [`impaws/impaws.h`](include/impaws/impaws.h) | The C API |
+
+glTF, FBX, OBJ, PLY and STL files all give the same kind of scene. Vectors, quaternions and matrices are those of [iamath](https://github.com/auxid-org/iamath).
+
+## Using it from another compiler
+
+The C++ API needs Clang. The C API doesn't: it comes as a shared library with everything inside, which works from GCC, Microsoft's `cl` and any language that can call C.
+
+CI builds [tests/consumer](tests/consumer) with GCC and with `cl`. The code behind the C API is the same checked code, but the compiler can't stop your side from using a scene after `impaws_scene_destroy()`.
 
 ## Building and testing
 
@@ -54,22 +90,7 @@ To run the Strict checks, install the [`auxid` command](https://github.com/auxid
 auxid validate
 ```
 
-## Using it from another compiler
-
-The C++ API needs Clang. The C API doesn't: it comes as a shared library with everything inside, which works from GCC, Microsoft's `cl` and any language that can call C.
-
-```bash
-cmake --install out/build/impaws-x64-linux --config Release --component impaws --prefix /where/you/want/it
-```
-
-Your project then finds it like any other CMake package, and includes `<impaws/impaws.h>`:
-
-```cmake
-find_package(impaws 0.1 REQUIRED)
-target_link_libraries(MyProgram PRIVATE impaws::impaws)
-```
-
-[tests/consumer](tests/consumer) is such a project. CI builds it with GCC and with `cl`. The code behind the C API is the same checked code, but the compiler can't stop your side from using a scene after `impaws_scene_destroy()`.
+After changing code, commit it and run `python3 tools/authorship_map.py` to update the [AI-Human Map](AI-Human-Map.md). CI checks that it is up to date.
 
 ## Dependencies
 
@@ -86,10 +107,6 @@ Auxid, iamath and the vendored libraries below are git submodules or files under
 | [iamath](https://github.com/auxid-org/iamath) | Apache-2.0 |
 | [meshoptimizer](https://github.com/zeux/meshoptimizer) | MIT |
 | [earcut.hpp](https://github.com/mapbox/earcut.hpp) | ISC |
-
-## Who wrote what
-
-[AI-Human-Map.md](AI-Human-Map.md) records how much of the code in each area of Impaws was written by AI and how much by IASoft engineers. Run `python3 tools/authorship_map.py` when you change the code. CI checks it.
 
 ## License
 
