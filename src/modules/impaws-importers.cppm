@@ -41,6 +41,12 @@ public:
     {
     }
 
+    /** @brief Lets the model refer to other files in this directory. "" is the current one. */
+    auto allow_files_in(StringView directory) -> void
+    {
+      m_directory = String(directory);
+    }
+
     /** @brief Records an error in the report, tells the host, and returns it. */
     [[nodiscard]] auto raise(EStatus status, String message, u64 byte_offset = 0, u32 line = 0) -> Error
     {
@@ -57,11 +63,12 @@ public:
       add(ESeverity::Warning, EStatus::Ok, std::move(message), byte_offset, line);
     }
 
-    /** @brief What the host has to say about a file that the model refers to. */
-    [[nodiscard]] auto read_file(StringView path, u64 max_bytes) -> Result<Option<Vec<u8>>>
-    {
-      return m_host.read_file(path, max_bytes);
-    }
+    /**
+     * @brief Reads a file that the model refers to: from the host, or else from the directory of the model.
+     * @param path What resolve_reference() returned.
+     * @return The contents. An empty Option, with a warning in the report, if it can't be read or isn't allowed.
+     */
+    [[nodiscard]] auto read_file(StringView path, const ImportOptions &options) -> Option<Vec<u8>>;
 
     /** @brief How many errors this context has reported. */
     [[nodiscard]] auto error_count() const -> u32
@@ -87,11 +94,24 @@ private:
 
     Report &AU_IN(call) m_report;
     Host &AU_IN(call) m_host;
+    Option<String> m_directory{};
     u32 m_errors{0};
+    u32 m_files{0};
   };
 
   /** @brief The status of an error, or Internal if it isn't one of Impaws'. */
   [[nodiscard]] auto status_of_error(const Error &error) -> EStatus;
+
+  /**
+   * @brief Where a path in a model file leads, relative to the main file.
+   *
+   * Models come from strangers, so a path may not leave the directory of the main file: nothing absolute, no drives or
+   * URLs, and no ".." beyond the start.
+   * @param from The file that has the path in it, also relative to the main file. "" is the main file itself.
+   * @param path The path. Both kinds of slashes separate directories.
+   * @return The path with single "/" between its parts, or an empty Option if it isn't allowed.
+   */
+  [[nodiscard]] auto resolve_reference(StringView from, StringView path) -> Option<String>;
 
   // -----------------------------------------------------------------------------
   // Bytes and numbers
@@ -323,6 +343,9 @@ private:
                                 Context &context) -> Result<SceneData AU_IN(arena)>;
 
   [[nodiscard]] auto import_ply(const Arena &AU_IN(arena) arena, Span<const u8> bytes, const ImportOptions &options,
+                                Context &context) -> Result<SceneData AU_IN(arena)>;
+
+  [[nodiscard]] auto import_obj(const Arena &AU_IN(arena) arena, Span<const u8> bytes, const ImportOptions &options,
                                 Context &context) -> Result<SceneData AU_IN(arena)>;
 
   // -----------------------------------------------------------------------------

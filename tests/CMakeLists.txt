@@ -1,6 +1,7 @@
 set(SRC_FILES
     "cpp/main.cpp"
     "cpp/api_tests.cpp"
+    "cpp/obj_tests.cpp"
     "cpp/ply_tests.cpp"
     "cpp/stl_tests.cpp"
 )
@@ -22,3 +23,11 @@ set_target_properties(CApiSmoke PROPERTIES
 )
 target_compile_options(CApiSmoke PRIVATE -Wall -Wextra -pedantic -Werror)
 add_test(NAME CApiSmoke COMMAND CApiSmoke)
+
+option(impaws_FUZZ "Build the fuzz test of the importers, with sanitizers" OFF)
+if(impaws_FUZZ)
+    add_executable(Fuzz "fuzz/fuzz.cpp")
+    target_link_libraries(Fuzz PRIVATE libauxid impaws)
+    set_target_properties(Fuzz PROPERTIES CXX_SCAN_FOR_MODULES ON)
+    target_link_options(Fuzz PRIVATE -fsanitize=fuzzer)
+endif()

@@ -107,6 +107,20 @@ namespace impw
       return StringView();
     }
 
+    /** @brief Everything up to the last slash of a path; empty if there is none. */
+    auto directory_of(StringView path) -> StringView
+    {
+      AU_EXAMPLE(directory_of("a/b.obj") == "a/");
+      AU_EXAMPLE(directory_of("/b.obj") == "/");
+      AU_EXAMPLE(directory_of("b.obj").empty());
+#if defined(_WIN32)
+      const usize slash = path.find_last_of("/\\");
+#else
+      const usize slash = path.find_last_of("/");
+#endif
+      return slash == StringView::npos ? StringView() : path.substr(0, slash + 1);
+    }
+
     /** @brief The answer of every operation that isn't built yet. */
     auto raise_not_implemented(Context &context, const Scene &scene, StringView what) -> Error
     {
@@ -155,13 +169,14 @@ namespace impw
       }
       if (format == EFormat::Unknown)
         return fail(context.raise(EStatus::Unsupported, String("import: unrecognised format")));
-      if (format != EFormat::Stl && format != EFormat::Ply)
+      if (format != EFormat::Stl && format != EFormat::Ply && format != EFormat::Obj)
         return fail(context.raise(EStatus::Unsupported, String::format("no importer for {} yet", format_name(format))));
 
       const auto arena = make_arc<Arena>(options.limits.max_arena_bytes);
       const u32 errors = context.error_count();
-      const auto data = format == EFormat::Stl ? internal::import_stl(*arena, bytes, options, context)
-                                               : internal::import_ply(*arena, bytes, options, context);
+      const auto data = format == EFormat::Stl   ? internal::import_stl(*arena, bytes, options, context)
+                        : format == EFormat::Ply ? internal::import_ply(*arena, bytes, options, context)
+                                                 : internal::import_obj(*arena, bytes, options, context);
       if (data.is_err())
       {
         // The importer has reported its own errors, but not those of the arena.
@@ -249,6 +264,7 @@ namespace impw
     if (path.empty())
       return fail(context.raise(EStatus::InvalidArgument, String("import_file: the path is empty")));
     const String text = AU_TRY(read_whole(path, options.limits.max_input_bytes, context));
+    context.allow_files_in(directory_of(path));
     return import_bytes(text.as_bytes(), extension_of(path), options, context);
   }
 

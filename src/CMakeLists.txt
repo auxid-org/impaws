@@ -1,6 +1,8 @@
 add_library(impaws STATIC
     cpp/impaws.cpp
     cpp/importers/common.cpp
+    cpp/importers/files.cpp
+    cpp/importers/obj.cpp
     cpp/importers/ply.cpp
     cpp/importers/stl.cpp
     cpp/importers/validate.cpp
