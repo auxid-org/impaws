@@ -44,6 +44,11 @@ if(TARGET impaws_shared)
             COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:impaws_shared> $<TARGET_FILE_DIR:CApiShared>)
     endif()
     add_test(NAME CApiShared COMMAND CApiShared)
+    if(CMAKE_NM AND NOT WIN32)
+        add_test(NAME CApiExports COMMAND ${CMAKE_COMMAND}
+            "-DNM=${CMAKE_NM}" "-DLIBRARY=$<TARGET_FILE:impaws_shared>" "-DDYNAMIC=$<$<PLATFORM_ID:Linux>:-D>"
+            "-DHEADER=${impaws_ROOT}/include/impaws/impaws.h" -P "${CMAKE_CURRENT_LIST_DIR}/c/exports.cmake")
+    endif()
 endif()
 
 option(impaws_FUZZ "Build the fuzz test of the importers, with sanitizers" OFF)

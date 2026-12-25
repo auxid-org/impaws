@@ -30,7 +30,7 @@ AU_PROFILE(trusted, "cgltf is a C library: its lists are a pointer and a count, 
                     "pointer between records is null or leads to one of the same file");
 
 // What cgltf reads numbers with, see vendor/cgltf.c.
-extern "C" auto impaws_parse_double(const char *text) -> double
+extern "C" auto number_for_cgltf_double(const char *text) -> double
 {
   return impw::internal::parse_f64(au::StringView(text)).value_or(0.0);
 }
