@@ -82,6 +82,16 @@ public:
       return Span<const T>(static_cast<const T *>(memory), values.size());
     }
 
+    /** @brief A copy of @p bytes in the arena that numbers of any size can be read from. Fails as keep() does. */
+    [[nodiscard]] auto keep_bytes(const Vec<u8> &bytes) const -> Result<Span<const u8>>
+    {
+      if (bytes.empty())
+        return Span<const u8>();
+      void *memory = AU_TRY(take(bytes.size(), ALIGNMENT));
+      std::memcpy(memory, bytes.data(), bytes.size());
+      return Span<const u8>(static_cast<const u8 *>(memory), bytes.size());
+    }
+
     /** @brief A copy of @p text in the arena, with a NUL after its end. Fails as keep() does. */
     [[nodiscard]] auto keep_text(StringView text) const -> Result<StringView>
     {

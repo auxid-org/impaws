@@ -117,62 +117,6 @@ namespace impw::internal
       return flat_scene(arena, meshes, EFormat::Stl);
     }
 
-    /** @brief The words of a text file, one after the other. */
-    class AU_LIFETIME(text) Words
-    {
-  public:
-      explicit Words(StringView AU_IN(text) text) : m_text(text)
-      {
-      }
-
-      /** @brief The next word, or an empty text at the end. */
-      auto next() -> StringView AU_IN(text)
-      {
-        AU_EXAMPLE(Words(" \n a b").next() == "a");
-        AU_EXAMPLE(Words(" \t").next().empty());
-        skip_space();
-        const usize start = m_at;
-        while (m_at < m_text.size() && !is_space(m_text[m_at]))
-          ++m_at;
-        return m_text.substr(start, m_at - start);
-      }
-
-      /** @brief What is left of this line, without the space around it. */
-      auto rest_of_line() -> StringView AU_IN(text)
-      {
-        AU_EXAMPLE(Words(" part one \r\nfacet").rest_of_line() == "part one");
-        const usize start = m_at;
-        while (m_at < m_text.size() && m_text[m_at] != '\n')
-          ++m_at;
-        return m_text.substr(start, m_at - start).trim();
-      }
-
-      [[nodiscard]] auto line() const -> u32
-      {
-        return m_line;
-      }
-
-  private:
-      static auto is_space(char c) -> bool
-      {
-        return c == ' ' || (c >= '\t' && c <= '\r');
-      }
-
-      auto skip_space() -> void
-      {
-        while (m_at < m_text.size() && is_space(m_text[m_at]))
-        {
-          if (m_text[m_at] == '\n' && m_line < INVALID_INDEX)
-            ++m_line;
-          ++m_at;
-        }
-      }
-
-      StringView AU_IN(text) m_text;
-      usize m_at{0};
-      u32 m_line{1};
-    };
-
     auto same_word(StringView word, StringView lower) -> bool
     {
       AU_EXAMPLE(same_word("SoLid", "solid"));

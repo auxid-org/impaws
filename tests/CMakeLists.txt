@@ -1,6 +1,7 @@
 set(SRC_FILES
     "cpp/main.cpp"
     "cpp/api_tests.cpp"
+    "cpp/ply_tests.cpp"
     "cpp/stl_tests.cpp"
 )
 

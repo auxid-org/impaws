@@ -121,6 +121,117 @@ namespace impw::internal
     return unit(math::vec3(static_cast<f32>(x / most), static_cast<f32>(y / most), static_cast<f32>(z / most)));
   }
 
+  auto linear_from_srgb(f32 x) -> f32
+  {
+    return x <= 0.04045f ? x / 12.92f : std::pow((x + 0.055f) / 1.055f, 2.4f);
+  }
+
+  auto Triangulator::flatten(const Vec<glm::vec3> &positions, const Vec<u32> &corners) -> void
+  {
+    // Newell's method: the normal of a polygon, also if it isn't quite flat.
+    const glm::vec3 &origin = positions[corners[0]];
+    f64 nx = 0.0, ny = 0.0, nz = 0.0;
+    for (usize i = 0; i < corners.size(); ++i)
+    {
+      const glm::vec3 &a = positions[corners[i]];
+      const glm::vec3 &b = positions[corners[(i + 1) % corners.size()]];
+      const f64 ax = f64{a.x} - origin.x, ay = f64{a.y} - origin.y, az = f64{a.z} - origin.z;
+      const f64 bx = f64{b.x} - origin.x, by = f64{b.y} - origin.y, bz = f64{b.z} - origin.z;
+      nx += ay * bz - az * by;
+      ny += az * bx - ax * bz;
+      nz += ax * by - ay * bx;
+    }
+    // Seen along the longest axis of the normal, so that the polygon isn't a line, and from the side where it goes
+    // counter-clockwise.
+    m_points.clear();
+    const f64 x = std::fabs(nx), y = std::fabs(ny), z = std::fabs(nz);
+    for (const u32 corner : corners)
+    {
+      const glm::vec3 &p = positions[corner];
+      Point flat{};
+      if (z >= x && z >= y)
+        flat = nz >= 0.0 ? Point{p.x, p.y} : Point{p.y, p.x};
+      else if (x >= y)
+        flat = nx >= 0.0 ? Point{p.y, p.z} : Point{p.z, p.y};
+      else
+        flat = ny >= 0.0 ? Point{p.z, p.x} : Point{p.x, p.z};
+      m_points.push_back(flat);
+    }
+  }
+
+  // True if the corner sticks out, and no other corner is in the triangle that it makes with its neighbours.
+  auto Triangulator::is_ear(usize at) -> bool
+  {
+    const usize count = m_left.size();
+    const Point a = m_points[m_left[(at + count - 1) % count]];
+    const Point b = m_points[m_left[at]];
+    const Point c = m_points[m_left[(at + 1) % count]];
+    take_steps(1);
+    if (!(area(a, b, c) > 0.0))
+      return false;
+    take_steps(count);
+    for (usize i = 2; i + 1 < count; ++i)
+    {
+      const Point &p = m_points[m_left[(at + i) % count]];
+      const bool is_corner = (p.x == a.x && p.y == a.y) || (p.x == b.x && p.y == b.y) || (p.x == c.x && p.y == c.y);
+      if (!is_corner && area(a, b, p) >= 0.0 && area(b, c, p) >= 0.0 && area(c, a, p) >= 0.0)
+        return false;
+    }
+    return true;
+  }
+
+  auto Triangulator::cut(const Vec<glm::vec3> &positions, const Vec<u32> &corners, Vec<u32> &out) -> void
+  {
+    const auto add = [&out](u32 a, u32 b, u32 c) -> void {
+      out.push_back(a);
+      out.push_back(b);
+      out.push_back(c);
+    };
+    const u32 count = static_cast<u32>(corners.size());
+    if (count == 3)
+      return add(0, 1, 2);
+
+    flatten(positions, corners);
+    bool convex = true;
+    for (usize i = 0; i < count; ++i)
+      convex = convex && area(m_points[i], m_points[(i + 1) % count], m_points[(i + 2) % count]) >= 0.0;
+    if (convex || m_steps == 0)
+    {
+      m_gave_up = m_gave_up || !convex;
+      for (u32 i = 1; i + 1 < count; ++i)
+        add(0, i, i + 1);
+      return;
+    }
+
+    m_left.clear();
+    for (u32 i = 0; i < count; ++i)
+      m_left.push_back(i);
+    usize at = 0;
+    usize tried = 0;
+    while (m_left.size() > 3 && m_steps != 0)
+    {
+      const usize left = m_left.size();
+      at %= left;
+      // If no corner is an ear, the polygon crosses itself. There is no right answer then, but there has to be an end.
+      if (tried < left && !is_ear(at))
+      {
+        ++at;
+        ++tried;
+        continue;
+      }
+      add(m_left[(at + left - 1) % left], m_left[at], m_left[(at + 1) % left]);
+      take_steps(left);
+      for (usize i = at; i + 1 < left; ++i)
+        m_left[i] = m_left[i + 1];
+      m_left.pop_back();
+      ++at; // Not the neighbour next, or the triangles become long and thin.
+      tried = 0;
+    }
+    m_gave_up = m_gave_up || m_left.size() > 3;
+    for (usize i = 1; i + 1 < m_left.size(); ++i)
+      add(m_left[0], m_left[i], m_left[i + 1]);
+  }
+
   auto keep_indices(const Arena &AU_IN(arena) arena, const Vec<u32> &indices, usize vertex_count)
       -> Result<IndexStream AU_IN(arena)>
   {

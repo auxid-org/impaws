@@ -138,6 +138,62 @@ private:
   /** @brief The direction that a counter-clockwise triangle faces, or an empty Option if it has no area. */
   [[nodiscard]] auto face_normal(const glm::vec3 &a, const glm::vec3 &b, const glm::vec3 &c) -> Option<glm::vec3>;
 
+  /** @brief The words of a text file, one after the other. */
+  class AU_LIFETIME(text) Words
+  {
+public:
+    explicit Words(StringView AU_IN(text) text) : m_text(text)
+    {
+    }
+
+    /** @brief The next word, or an empty text at the end. */
+    auto next() -> StringView AU_IN(text)
+    {
+      AU_EXAMPLE(Words(" \n a b").next() == "a");
+      AU_EXAMPLE(Words(" \t").next().empty());
+      skip_space();
+      const usize start = m_at;
+      while (m_at < m_text.size() && !is_space(m_text[m_at]))
+        ++m_at;
+      return m_text.substr(start, m_at - start);
+    }
+
+    /** @brief What is left of this line, without the space around it. */
+    auto rest_of_line() -> StringView AU_IN(text)
+    {
+      AU_EXAMPLE(Words(" part one \r\nfacet").rest_of_line() == "part one");
+      const usize start = m_at;
+      while (m_at < m_text.size() && m_text[m_at] != '\n')
+        ++m_at;
+      return m_text.substr(start, m_at - start).trim();
+    }
+
+    [[nodiscard]] auto line() const -> u32
+    {
+      return m_line;
+    }
+
+private:
+    static auto is_space(char c) -> bool
+    {
+      return c == ' ' || (c >= '\t' && c <= '\r');
+    }
+
+    auto skip_space() -> void
+    {
+      while (m_at < m_text.size() && is_space(m_text[m_at]))
+      {
+        if (m_text[m_at] == '\n' && m_line < INVALID_INDEX)
+          ++m_line;
+        ++m_at;
+      }
+    }
+
+    StringView AU_IN(text) m_text;
+    usize m_at{0};
+    u32 m_line{1};
+  };
+
   // -----------------------------------------------------------------------------
   // Building meshes
   // -----------------------------------------------------------------------------
@@ -196,6 +252,59 @@ private:
     return x == 0.0f ? 0u : std::bit_cast<u32>(x);
   }
 
+  /**
+   * @brief Cuts polygons into triangles that face the same way.
+   *
+   * Convex ones become a fan. Others are cut ear by ear, which takes long for a polygon with very many corners. A file
+   * could be made to take hours that way, so there is a limit for all polygons of a file together, and those after it
+   * become fans too.
+   */
+  class Triangulator
+  {
+public:
+    /**
+     * @brief Adds the triangles of one polygon to @p out.
+     * @param positions All positions.
+     * @param corners Which position each corner has. All exist, and there are at least 3.
+     * @param out Gets numbers of corners, from 0 to corners.size() - 1, three for each triangle.
+     */
+    auto cut(const Vec<glm::vec3> &positions, const Vec<u32> &corners, Vec<u32> &out) -> void;
+
+    /** @brief True if a polygon that isn't convex became a fan, because the limit was reached. */
+    [[nodiscard]] auto gave_up() const -> bool
+    {
+      return m_gave_up;
+    }
+
+private:
+    struct Point
+    {
+      f64 x{0.0};
+      f64 y{0.0};
+    };
+
+    static auto area(const Point &a, const Point &b, const Point &c) -> f64
+    {
+      return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    }
+
+    auto flatten(const Vec<glm::vec3> &positions, const Vec<u32> &corners) -> void;
+    [[nodiscard]] auto is_ear(usize at) -> bool;
+
+    auto take_steps(u64 count) -> void
+    {
+      m_steps -= m_steps < count ? m_steps : count;
+    }
+
+    Vec<Point> m_points{}; ///< The corners in the plane of the polygon, counter-clockwise.
+    Vec<u32> m_left{};     ///< The corners that are not cut off yet.
+    u64 m_steps{400'000'000};
+    bool m_gave_up{false};
+  };
+
+  /** @brief A colour channel from 0 to 1 as it is on screens (sRGB), made linear. */
+  [[nodiscard]] auto linear_from_srgb(f32 x) -> f32;
+
   /** @brief Puts @p indices in the arena, as u16 if @p vertex_count allows it. */
   [[nodiscard]] auto keep_indices(const Arena &AU_IN(arena) arena, const Vec<u32> &indices, usize vertex_count)
       -> Result<IndexStream AU_IN(arena)>;
@@ -211,6 +320,9 @@ private:
   // -----------------------------------------------------------------------------
 
   [[nodiscard]] auto import_stl(const Arena &AU_IN(arena) arena, Span<const u8> bytes, const ImportOptions &options,
+                                Context &context) -> Result<SceneData AU_IN(arena)>;
+
+  [[nodiscard]] auto import_ply(const Arena &AU_IN(arena) arena, Span<const u8> bytes, const ImportOptions &options,
                                 Context &context) -> Result<SceneData AU_IN(arena)>;
 
   // -----------------------------------------------------------------------------
