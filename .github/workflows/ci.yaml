@@ -25,6 +25,10 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        clang: [21, 23]
 
     steps:
       - uses: actions/checkout@v4
@@ -34,13 +38,13 @@ jobs:
       - name: Install Ninja
         run: sudo apt-get update && sudo apt-get install -y ninja-build
 
-      - name: Install Clang 23
+      - name: Install Clang ${{ matrix.clang }}
         run: |
           wget https://apt.llvm.org/llvm.sh
           chmod +x llvm.sh
-          sudo ./llvm.sh 23
-          sudo ln -sf /usr/bin/clang-23   /usr/bin/clang
-          sudo ln -sf /usr/bin/clang++-23 /usr/bin/clang++
+          sudo ./llvm.sh ${{ matrix.clang }}
+          sudo ln -sf /usr/bin/clang-${{ matrix.clang }}   /usr/bin/clang
+          sudo ln -sf /usr/bin/clang++-${{ matrix.clang }} /usr/bin/clang++
           clang++ --version
 
       - name: Configure
@@ -51,6 +55,47 @@ jobs:
 
       - name: Test
         run: ctest --preset impaws-x64-linux --output-on-failure
+
+      - name: Use the C library from GCC
+        run: |
+          cmake --install out/build/impaws-x64-linux --config Release --component impaws --prefix "$PWD/out/impaws"
+          cmake -S tests/consumer -B out/consumer -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ "-DCMAKE_PREFIX_PATH=$PWD/out/impaws"
+          cmake --build out/consumer
+          ctest --test-dir out/consumer --output-on-failure
+
+  build-windows:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install LLVM and Ninja
+        run: |
+          choco upgrade llvm ninja -y
+          echo "PATH=C:\Program Files\LLVM\bin;$env:PATH" >> $env:GITHUB_ENV
+
+      - name: Configure
+        run: cmake --preset impaws-x64-windows-clang
+
+      - name: Build
+        run: cmake --build --preset impaws-x64-windows-clang --config Release
+
+      - name: Test
+        run: ctest --test-dir out/build/impaws-x64-windows-clang -C Release --output-on-failure
+
+      - name: Use the C library from Microsoft's cl
+        run: |
+          cmake --install out/build/impaws-x64-windows-clang --config Release --component impaws --prefix "$PWD/out/impaws"
+          cmake -S tests/consumer -B out/consumer -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl "-DCMAKE_PREFIX_PATH=$PWD/out/impaws"
+          cmake --build out/consumer
+          ctest --test-dir out/consumer --output-on-failure
+          dumpbin /dependents /exports out/impaws/bin/impaws.dll
 
   build-macos:
     runs-on: macos-latest

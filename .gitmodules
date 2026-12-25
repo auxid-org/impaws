@@ -1,6 +1,6 @@
 [submodule "libauxid"]
 	path = libauxid
-	url = https://github.com/I-A-S/Auxid
+	url = https://github.com/auxid-org/libauxid
 [submodule "vendor/ufbx"]
 	path = vendor/ufbx
 	url = https://github.com/ufbx/ufbx

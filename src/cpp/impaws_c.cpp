@@ -21,6 +21,7 @@
 #include <utility>
 
 import auxid;
+import auxid.capi;
 import impaws;
 
 #include "impaws_c_handles.hpp"
@@ -34,10 +35,10 @@ AU_PROFILE(trusted, "the border to C: it checks every pointer for null, and beli
 
 namespace
 {
+  namespace capi = au::capi;
   using au::i32;
   using au::u32;
-
-  template<typename C, typename G> constexpr bool SAME_LAYOUT = sizeof(C) == sizeof(G) && alignof(C) == alignof(G);
+  using capi::SAME_LAYOUT;
 
   static_assert(SAME_LAYOUT<ImpawsVec2, decltype(impw::UvSet::uv)::element_type>);
   static_assert(SAME_LAYOUT<ImpawsVec3, decltype(impw::Mesh::positions)::element_type>);
@@ -207,36 +208,17 @@ namespace
   static_assert(impw::VERSION == IMPAWS_HEADER_VERSION);
 
   // -----------------------------------------------------------------------------
-  // Threads
-  // -----------------------------------------------------------------------------
-
-  /**
-   * @brief Makes sure the calling thread can use Auxid's heap for as long as the object lives.
-   *
-   * C callers can't hold an Auxid thread guard, and the C API may be called from any thread. A
-   * thread that is already set up (the caller's own guard) is left alone.
-   */
-  // -----------------------------------------------------------------------------
   // Small conversions
   // -----------------------------------------------------------------------------
 
-  template<typename C, typename G> auto pod_cast(const G &value) -> C
-  {
-    static_assert(sizeof(C) == sizeof(G));
-    C result;
-    // SAFETY: both are plain structs of the same size (checked above) with the same layout.
-    AU_UNSAFE std::memcpy(&result, &value, sizeof(C));
-    return result;
-  }
-
   auto to_c(au::StringView text) -> ImpawsStringView
   {
-    return ImpawsStringView{text.data(), static_cast<uint32_t>(text.size())};
+    return capi::to_c_text<ImpawsStringView>(text);
   }
 
   auto to_c(const au::String &text) -> ImpawsStringView
   {
-    return ImpawsStringView{text.data(), static_cast<uint32_t>(text.size())};
+    return capi::to_c_text<ImpawsStringView>(text);
   }
 
   auto to_c(au::Span<const au::u8> bytes) -> ImpawsBytes
@@ -246,31 +228,17 @@ namespace
 
   auto to_c(au::Span<const au::u32> span) -> ImpawsU32Span
   {
-    return ImpawsU32Span{span.data(), static_cast<uint32_t>(span.size())};
+    return capi::to_c_list<ImpawsU32Span>(span);
   }
 
   auto to_c(au::Span<const au::f32> span) -> ImpawsF32Span
   {
-    return ImpawsF32Span{span.data(), static_cast<uint32_t>(span.size())};
-  }
-
-  // SAFETY (the reinterpret_casts below): the layout checks above prove the glm and C types have the
-  // same size and alignment, and the C types are plain float and integer members.
-  template<typename C, typename G> auto to_c_ptr(const G *data) -> const C *
-  {
-    static_assert(SAME_LAYOUT<C, G>);
-    AU_UNSAFE return reinterpret_cast<const C *>(data);
-  }
-
-  template<typename S, typename G> auto to_c_span(au::Span<const G> span) -> S
-  {
-    using C = std::remove_cvref_t<decltype(*S{}.data)>;
-    return S{to_c_ptr<C>(span.data()), static_cast<uint32_t>(span.size())};
+    return capi::to_c_list<ImpawsF32Span>(span);
   }
 
   auto to_c(const impw::IndexStream &indices) -> ImpawsIndexSpan
   {
-    const auto count = static_cast<uint32_t>(indices.count());
+    const auto count = capi::to_count(indices.count());
     if (count == 0)
       return ImpawsIndexSpan{nullptr, 0, 0};
     return indices.narrow.empty() ? ImpawsIndexSpan{indices.wide.data(), count, 4}
@@ -288,9 +256,9 @@ namespace
     out.texture = ref.texture;
     out.uv_set = ref.uv_set;
     out.scale = ref.scale;
-    out.transform.offset = pod_cast<ImpawsVec2>(ref.transform.offset);
+    out.transform.offset = capi::to_c<ImpawsVec2>(ref.transform.offset);
     out.transform.rotation = ref.transform.rotation;
-    out.transform.scale = pod_cast<ImpawsVec2>(ref.transform.scale);
+    out.transform.scale = capi::to_c<ImpawsVec2>(ref.transform.scale);
     return out;
   }
 
@@ -298,43 +266,10 @@ namespace
   // Views and options
   // -----------------------------------------------------------------------------
 
-  /**
-   * @brief Copies a finished view to the caller, as far as the caller's struct_size reaches.
-   *
-   * The caller's struct_size is left as it was set. A struct_size that can't even hold itself is a
-   * mistake and fails.
-   */
+  /** @brief Copies a finished view to the caller, as far as the caller's struct_size reaches. */
   template<typename T> auto write_view(const T &view, T *out) -> ImpawsStatus
   {
-    const uint32_t size = out->struct_size;
-    if (size < sizeof(uint32_t))
-      return IMPAWS_STATUS_INVALID_ARGUMENT;
-
-    const size_t count = size < sizeof(T) ? size : sizeof(T);
-    // SAFETY: the caller promises that out points at struct_size writable bytes.
-    AU_UNSAFE std::memcpy(out, &view, count);
-    out->struct_size = size;
-    return IMPAWS_STATUS_OK;
-  }
-
-  /** @brief Reads the part of an options struct that the caller's struct_size covers; the rest stays zero. */
-  template<typename T> auto read_struct(const T *in, T &local) -> bool
-  {
-    local = T{};
-    if (in == nullptr)
-      return true;
-
-    uint32_t size = 0;
-    // SAFETY: every struct starts with its uint32_t struct_size, and the pointer is not null.
-    AU_UNSAFE std::memcpy(&size, in, sizeof(size));
-    if (size < sizeof(uint32_t))
-      return false;
-
-    const size_t count = size < sizeof(T) ? size : sizeof(T);
-    // SAFETY: the caller promises that in points at struct_size readable bytes.
-    AU_UNSAFE std::memcpy(&local, in, count);
-    local.struct_size = static_cast<uint32_t>(count);
-    return true;
+    return capi::write_struct(view, out) ? IMPAWS_STATUS_OK : IMPAWS_STATUS_INVALID_ARGUMENT;
   }
 
   auto convert_limits(const ImpawsLimits *limits, impw::Limits &out) -> bool
@@ -343,7 +278,7 @@ namespace
     if (limits == nullptr)
       return true;
     ImpawsLimits in{};
-    if (!read_struct(limits, in))
+    if (!capi::read_struct(limits, in))
       return false;
     if (in.max_input_bytes != 0)
       out.max_input_bytes = in.max_input_bytes;
@@ -455,7 +390,7 @@ private:
   {
     if (in == nullptr)
       return {};
-    if (!read_struct(in, host.files))
+    if (!capi::read_struct(in, host.files))
       return au::fail(bad_struct("file_system"));
     if (host.files.open == nullptr || host.files.size == nullptr || host.files.read == nullptr ||
         host.files.close == nullptr)
@@ -483,7 +418,7 @@ private:
   auto convert_import_options(const ImpawsImportOptions *in, ImportRequest &out) -> au::Result<void>
   {
     ImpawsImportOptions local{};
-    if (!read_struct(in, local))
+    if (!capi::read_struct(in, local))
       return au::fail(bad_struct("options"));
 
     out.options.flags = static_cast<impw::EImportFlags>(local.flags);
@@ -512,7 +447,7 @@ private:
   auto convert_process_options(const ImpawsProcessOptions *in, ProcessRequest &out) -> au::Result<void>
   {
     ImpawsProcessOptions local{};
-    if (!read_struct(in, local))
+    if (!capi::read_struct(in, local))
       return au::fail(bad_struct("options"));
 
     out.options.steps = static_cast<impw::EProcessSteps>(local.steps);
@@ -545,7 +480,7 @@ private:
   auto convert_export_options(const ImpawsExportOptions *in, ExportRequest &out) -> au::Result<void>
   {
     ImpawsExportOptions local{};
-    if (!read_struct(in, local))
+    if (!capi::read_struct(in, local))
       return au::fail(bad_struct("options"));
 
     out.options.flags = static_cast<impw::EExportFlags>(local.flags);
@@ -565,7 +500,7 @@ private:
   auto convert_decode_options(const ImpawsDecodeOptions *in, DecodeRequest &out) -> au::Result<void>
   {
     ImpawsDecodeOptions local{};
-    if (!read_struct(in, local))
+    if (!capi::read_struct(in, local))
       return au::fail(bad_struct("options"));
 
     out.options.format = static_cast<impw::EPixelFormat>(local.format);
@@ -669,19 +604,14 @@ uint32_t impaws_version(void)
   return impw::VERSION;
 }
 
+void impaws_set_panic_hook(ImpawsPanicHook hook)
+{
+  au::set_panic_hook(hook);
+}
+
 int32_t impaws_check_version(uint32_t header_version)
 {
-  const uint32_t header_major = header_version >> 22;
-  const uint32_t header_minor = (header_version >> 12) & 0x3FFu;
-
-  if (header_major != impw::VERSION_MAJOR)
-    return IMPAWS_STATUS_UNSUPPORTED;
-
-  // Before 1.0 every minor release may break the API. From 1.0 on, a library is compatible with
-  // headers of its own major version that are not newer than itself.
-  if (impw::VERSION_MAJOR == 0)
-    return header_minor == impw::VERSION_MINOR ? IMPAWS_STATUS_OK : IMPAWS_STATUS_UNSUPPORTED;
-  return header_minor <= impw::VERSION_MINOR ? IMPAWS_STATUS_OK : IMPAWS_STATUS_UNSUPPORTED;
+  return capi::is_compatible(header_version, impw::VERSION) ? IMPAWS_STATUS_OK : IMPAWS_STATUS_UNSUPPORTED;
 }
 
 // -----------------------------------------------------------------------------
@@ -714,11 +644,11 @@ ImpawsStatus impaws_report_get_entry(const ImpawsReport *report, uint32_t index,
   return write_view(to_c(entries[index]), out_entry);
 }
 
+AU_NEEDS_TRUSTED("report is null, or came from this library and is not used again")
+
 void impaws_report_destroy(ImpawsReport *report)
 {
-  if (report == nullptr)
-    return;
-  au::Box<ImpawsReport> owner(report);
+  capi::destroy_handle(report);
 }
 
 // -----------------------------------------------------------------------------
@@ -827,11 +757,11 @@ ImpawsStatus impaws_import_file(const char *path, const ImpawsImportOptions *opt
   return status;
 }
 
+AU_NEEDS_TRUSTED("scene is null, or came from this library and is not used again")
+
 void impaws_scene_destroy(ImpawsScene *scene)
 {
-  if (scene == nullptr)
-    return;
-  au::Box<ImpawsScene> owner(scene);
+  capi::destroy_handle(scene);
 }
 
 // -----------------------------------------------------------------------------
@@ -876,7 +806,7 @@ ImpawsStatus impaws_scene_get_info(const ImpawsScene *scene, ImpawsSceneInfo *ou
   view.source_up_axis = static_cast<ImpawsUpAxis>(data->info.source_up_axis);
   view.source_handedness = static_cast<ImpawsHandedness>(data->info.source_handedness);
   view.source_unit_to_metres = data->info.source_unit_to_metres;
-  view.origin = pod_cast<ImpawsDVec3>(data->origin);
+  view.origin = capi::to_c<ImpawsDVec3>(data->origin);
   view.root_nodes = to_c(data->root_nodes);
   view.metadata = to_c(data->scene_metadata);
   return write_view(view, out_info);
@@ -899,11 +829,11 @@ ImpawsStatus impaws_scene_get_node(const ImpawsScene *scene, uint32_t index, Imp
   view.meshes = to_c(node.meshes);
   view.camera = node.camera;
   view.light = node.light;
-  view.translation = pod_cast<ImpawsVec3>(node.translation);
-  view.rotation = pod_cast<ImpawsQuat>(node.rotation);
-  view.scale = pod_cast<ImpawsVec3>(node.scale);
-  view.local_matrix = pod_cast<ImpawsMat4>(node.local_matrix);
-  view.world_matrix = pod_cast<ImpawsMat4>(node.world_matrix);
+  view.translation = capi::to_c<ImpawsVec3>(node.translation);
+  view.rotation = capi::to_c<ImpawsQuat>(node.rotation);
+  view.scale = capi::to_c<ImpawsVec3>(node.scale);
+  view.local_matrix = capi::to_c<ImpawsMat4>(node.local_matrix);
+  view.world_matrix = capi::to_c<ImpawsMat4>(node.world_matrix);
   view.flags = static_cast<uint32_t>(node.flags);
   view.metadata = to_c(node.metadata);
   return write_view(view, out_node);
@@ -936,12 +866,12 @@ ImpawsStatus impaws_scene_get_mesh(const ImpawsScene *scene, uint32_t index, Imp
   view.vertex_count = mesh->vertex_count;
   view.material = mesh->material;
   view.skeleton = mesh->skeleton;
-  view.bounds.min = pod_cast<ImpawsVec3>(mesh->bounds.min);
-  view.bounds.max = pod_cast<ImpawsVec3>(mesh->bounds.max);
+  view.bounds.min = capi::to_c<ImpawsVec3>(mesh->bounds.min);
+  view.bounds.max = capi::to_c<ImpawsVec3>(mesh->bounds.max);
   view.indices = to_c(mesh->indices);
-  view.positions = to_c_span<ImpawsVec3Span>(mesh->positions);
-  view.normals = to_c_span<ImpawsVec3Span>(mesh->normals);
-  view.tangents = to_c_span<ImpawsVec4Span>(mesh->tangents);
+  view.positions = capi::to_c_list<ImpawsVec3Span>(mesh->positions);
+  view.normals = capi::to_c_list<ImpawsVec3Span>(mesh->normals);
+  view.tangents = capi::to_c_list<ImpawsVec4Span>(mesh->tangents);
   view.uv_set_count = static_cast<uint32_t>(mesh->uv_sets.size());
   view.color_set_count = static_cast<uint32_t>(mesh->color_sets.size());
   view.skin_set_count = static_cast<uint32_t>(mesh->skin.size());
@@ -961,7 +891,7 @@ ImpawsStatus impaws_mesh_get_uv_set(const ImpawsScene *scene, uint32_t mesh, uin
   ImpawsUvSet view{};
   view.struct_size = sizeof(view);
   view.name = to_c(m->uv_sets[set].name);
-  view.uv = to_c_span<ImpawsVec2Span>(m->uv_sets[set].uv);
+  view.uv = capi::to_c_list<ImpawsVec2Span>(m->uv_sets[set].uv);
   return write_view(view, out_set);
 }
 
@@ -974,7 +904,7 @@ ImpawsStatus impaws_mesh_get_color_set(const ImpawsScene *scene, uint32_t mesh, 
   ImpawsColorSet view{};
   view.struct_size = sizeof(view);
   view.name = to_c(m->color_sets[set].name);
-  view.rgba = to_c_span<ImpawsVec4Span>(m->color_sets[set].rgba);
+  view.rgba = capi::to_c_list<ImpawsVec4Span>(m->color_sets[set].rgba);
   return write_view(view, out_set);
 }
 
@@ -986,8 +916,8 @@ ImpawsStatus impaws_mesh_get_skin_set(const ImpawsScene *scene, uint32_t mesh, u
 
   ImpawsSkinSet view{};
   view.struct_size = sizeof(view);
-  view.joints = to_c_span<ImpawsU16Vec4Span>(m->skin[set].joints);
-  view.weights = to_c_span<ImpawsVec4Span>(m->skin[set].weights);
+  view.joints = capi::to_c_list<ImpawsU16Vec4Span>(m->skin[set].joints);
+  view.weights = capi::to_c_list<ImpawsVec4Span>(m->skin[set].weights);
   return write_view(view, out_set);
 }
 
@@ -1002,9 +932,9 @@ ImpawsStatus impaws_mesh_get_morph_target(const ImpawsScene *scene, uint32_t mes
   ImpawsMorphTarget view{};
   view.struct_size = sizeof(view);
   view.name = to_c(morph.name);
-  view.position_deltas = to_c_span<ImpawsVec3Span>(morph.position_deltas);
-  view.normal_deltas = to_c_span<ImpawsVec3Span>(morph.normal_deltas);
-  view.tangent_deltas = to_c_span<ImpawsVec3Span>(morph.tangent_deltas);
+  view.position_deltas = capi::to_c_list<ImpawsVec3Span>(morph.position_deltas);
+  view.normal_deltas = capi::to_c_list<ImpawsVec3Span>(morph.normal_deltas);
+  view.tangent_deltas = capi::to_c_list<ImpawsVec3Span>(morph.tangent_deltas);
   return write_view(view, out_target);
 }
 
@@ -1035,7 +965,7 @@ namespace
     ImpawsSpecularParams out{};
     out.factor = in.factor;
     out.texture = to_c(in.texture);
-    out.color_factor = pod_cast<ImpawsVec3>(in.color_factor);
+    out.color_factor = capi::to_c<ImpawsVec3>(in.color_factor);
     out.color_texture = to_c(in.color_texture);
     return out;
   }
@@ -1054,7 +984,7 @@ namespace
   auto to_c(const impw::SheenParams &in) -> ImpawsSheenParams
   {
     ImpawsSheenParams out{};
-    out.color_factor = pod_cast<ImpawsVec3>(in.color_factor);
+    out.color_factor = capi::to_c<ImpawsVec3>(in.color_factor);
     out.color_texture = to_c(in.color_texture);
     out.roughness_factor = in.roughness_factor;
     out.roughness_texture = to_c(in.roughness_texture);
@@ -1075,7 +1005,7 @@ namespace
     out.thickness_factor = in.thickness_factor;
     out.thickness_texture = to_c(in.thickness_texture);
     out.attenuation_distance = in.attenuation_distance;
-    out.attenuation_color = pod_cast<ImpawsVec3>(in.attenuation_color);
+    out.attenuation_color = capi::to_c<ImpawsVec3>(in.attenuation_color);
     return out;
   }
 
@@ -1104,10 +1034,10 @@ namespace
   {
     ImpawsLegacyParams out{};
     out.shading = static_cast<ImpawsLegacyShading>(in.shading);
-    out.diffuse = pod_cast<ImpawsVec3>(in.diffuse);
-    out.specular = pod_cast<ImpawsVec3>(in.specular);
-    out.ambient = pod_cast<ImpawsVec3>(in.ambient);
-    out.emissive = pod_cast<ImpawsVec3>(in.emissive);
+    out.diffuse = capi::to_c<ImpawsVec3>(in.diffuse);
+    out.specular = capi::to_c<ImpawsVec3>(in.specular);
+    out.ambient = capi::to_c<ImpawsVec3>(in.ambient);
+    out.emissive = capi::to_c<ImpawsVec3>(in.emissive);
     out.shininess = in.shininess;
     out.opacity = in.opacity;
     out.diffuse_texture = to_c(in.diffuse_texture);
@@ -1135,14 +1065,14 @@ ImpawsStatus impaws_scene_get_material(const ImpawsScene *scene, uint32_t index,
   view.alpha_cutoff = material.alpha_cutoff;
   view.flags = static_cast<uint32_t>(material.flags);
   view.extensions = static_cast<uint32_t>(material.extensions);
-  view.base_color_factor = pod_cast<ImpawsVec4>(material.base_color_factor);
+  view.base_color_factor = capi::to_c<ImpawsVec4>(material.base_color_factor);
   view.base_color_texture = to_c(material.base_color_texture);
   view.metallic_factor = material.metallic_factor;
   view.roughness_factor = material.roughness_factor;
   view.metallic_roughness_texture = to_c(material.metallic_roughness_texture);
   view.normal_texture = to_c(material.normal_texture);
   view.occlusion_texture = to_c(material.occlusion_texture);
-  view.emissive_factor = pod_cast<ImpawsVec3>(material.emissive_factor);
+  view.emissive_factor = capi::to_c<ImpawsVec3>(material.emissive_factor);
   view.emissive_strength = material.emissive_strength;
   view.emissive_texture = to_c(material.emissive_texture);
   view.ior = material.ior;
@@ -1215,7 +1145,7 @@ ImpawsStatus impaws_scene_get_skeleton(const ImpawsScene *scene, uint32_t index,
   view.root_node = skeleton.root_node;
   view.joint_nodes = to_c(skeleton.joint_nodes);
   view.joint_parents = to_c(skeleton.joint_parents);
-  view.inverse_bind = to_c_span<ImpawsMat4Span>(skeleton.inverse_bind);
+  view.inverse_bind = capi::to_c_list<ImpawsMat4Span>(skeleton.inverse_bind);
   view.metadata = to_c(skeleton.metadata);
   return write_view(view, out_skeleton);
 }
@@ -1315,7 +1245,7 @@ ImpawsStatus impaws_scene_get_light(const ImpawsScene *scene, uint32_t index, Im
   view.struct_size = sizeof(view);
   view.name = to_c(light.name);
   view.type = static_cast<ImpawsLightType>(light.type);
-  view.color = pod_cast<ImpawsVec3>(light.color);
+  view.color = capi::to_c<ImpawsVec3>(light.color);
   view.intensity = light.intensity;
   view.range = light.range;
   view.inner_cone = light.inner_cone;
@@ -1340,7 +1270,7 @@ ImpawsStatus impaws_scene_get_metadata(const ImpawsScene *scene, uint32_t index,
   view.b = entry.b ? 1 : 0;
   view.i = entry.i;
   view.f = entry.f;
-  view.v = pod_cast<ImpawsVec3>(entry.v);
+  view.v = capi::to_c<ImpawsVec3>(entry.v);
   view.string = to_c(entry.string);
   view.bytes = to_c(entry.bytes);
   return write_view(view, out_entry);
@@ -1495,11 +1425,11 @@ ImpawsStatus impaws_export_result_get_file(const ImpawsExportResult *result, uin
   return write_view(view, out_file);
 }
 
+AU_NEEDS_TRUSTED("result is null, or came from this library and is not used again")
+
 void impaws_export_result_destroy(ImpawsExportResult *result)
 {
-  if (result == nullptr)
-    return;
-  au::Box<ImpawsExportResult> owner(result);
+  capi::destroy_handle(result);
 }
 
 // -----------------------------------------------------------------------------
@@ -1565,9 +1495,9 @@ ImpawsStatus impaws_decoded_image_get_view(const ImpawsDecodedImage *image, Impa
   return write_view(view, out_view);
 }
 
+AU_NEEDS_TRUSTED("image is null, or came from this library and is not used again")
+
 void impaws_decoded_image_destroy(ImpawsDecodedImage *image)
 {
-  if (image == nullptr)
-    return;
-  au::Box<ImpawsDecodedImage> owner(image);
+  capi::destroy_handle(image);
 }

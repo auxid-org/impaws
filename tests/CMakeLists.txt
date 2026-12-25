@@ -35,6 +35,17 @@ set_target_properties(CApiSmoke PROPERTIES
 target_compile_options(CApiSmoke PRIVATE -Wall -Wextra -pedantic -Werror)
 add_test(NAME CApiSmoke COMMAND CApiSmoke)
 
+# The same against the shared library. tests/consumer does it with other compilers.
+if(TARGET impaws_shared)
+    add_executable(CApiShared "c/c_api_import.c")
+    target_link_libraries(CApiShared PRIVATE impaws_shared)
+    if(WIN32)
+        add_custom_command(TARGET CApiShared POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:impaws_shared> $<TARGET_FILE_DIR:CApiShared>)
+    endif()
+    add_test(NAME CApiShared COMMAND CApiShared)
+endif()
+
 option(impaws_FUZZ "Build the fuzz test of the importers, with sanitizers" OFF)
 if(impaws_FUZZ)
     add_executable(Fuzz "fuzz/fuzz.cpp")

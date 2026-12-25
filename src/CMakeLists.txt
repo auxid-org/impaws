@@ -52,3 +52,22 @@ set_target_properties(impaws_c PROPERTIES
     VISIBILITY_INLINES_HIDDEN ON
     CXX_SCAN_FOR_MODULES ON
 )
+
+# The C API as a shared library, with everything it needs inside. Programs of any C or C++ compiler can use it.
+if(impaws_BUILD_SHARED_C)
+    file(STRINGS "${impaws_ROOT}/include/impaws/impaws.h" impaws_VERSION_LINES
+        REGEX "#define IMPAWS_VERSION_(MAJOR|MINOR|PATCH) [0-9]+")
+    string(REGEX MATCHALL "[0-9]+" impaws_VERSION "${impaws_VERSION_LINES}")
+    list(JOIN impaws_VERSION "." impaws_VERSION)
+
+    auxid_add_c_library(impaws_shared
+        NAME impaws
+        PREFIX impaws_
+        VERSION ${impaws_VERSION}
+        SOURCES cpp/impaws_c.cpp
+        INCLUDE_DIR "${impaws_ROOT}/include"
+        HEADERS impaws/impaws.h
+        LINK impaws libauxid
+    )
+    target_include_directories(impaws_shared PRIVATE "${CMAKE_CURRENT_LIST_DIR}/hpp")
+endif()

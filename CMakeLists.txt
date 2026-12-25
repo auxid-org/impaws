@@ -24,6 +24,13 @@ endif()
 auxid_setup_project()
 
 option(impaws_BUILD_TESTS "Build unit tests" ${impaws_IS_TOP_LEVEL})
+if(impaws_IS_TOP_LEVEL AND NOT EMSCRIPTEN AND NOT Auxid_BUILD_SHARED)
+    set(impaws_BUILD_SHARED_C_DEFAULT ON)
+else()
+    set(impaws_BUILD_SHARED_C_DEFAULT OFF)
+endif()
+option(impaws_BUILD_SHARED_C "Build the C API as a shared library, for programs of any compiler"
+    ${impaws_BUILD_SHARED_C_DEFAULT})
 
 include(cmake/find_deps.cmake)
 
