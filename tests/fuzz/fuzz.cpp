@@ -21,7 +21,7 @@ AU_FUZZ_TARGET(input)
 {
   if (input.empty())
     return;
-  const u8 pick = input[0] % 4;
+  const u8 pick = input[0] % 5;
   impw::ImportOptions options;
   // Small enough that a slow file is a mistake, and not just a large one.
   options.limits.max_arena_bytes = u64{64} << 20;
@@ -29,6 +29,7 @@ AU_FUZZ_TARGET(input)
                                 pick == 0   ? "stl"
                                 : pick == 1 ? "ply"
                                 : pick == 2 ? "obj"
-                                            : "gltf",
+                                : pick == 3 ? "gltf"
+                                            : "fbx",
                                 options));
 }

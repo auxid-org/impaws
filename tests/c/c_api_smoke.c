@@ -60,7 +60,7 @@ int main(void)
   ImpawsDecodedImageView decoded_view = IMPAWS_DECODED_IMAGE_VIEW_INIT;
   ImpawsReportEntry entry = IMPAWS_REPORT_ENTRY_INIT;
 
-  const unsigned char bytes[] = {'s', 'o', 'm', 'e', ' ', 'f', 'b', 'x'};
+  const unsigned char bytes[] = {'n', 'o', 'n', 's', 'e', 'n', 's', 'e'};
   ImpawsScene *scene = NULL;
   ImpawsReport *report = NULL;
   ImpawsStatus status;
@@ -111,7 +111,7 @@ int main(void)
   CHECK(impaws_report_entry_count(NULL) == 0);
   CHECK(impaws_scene_get_counts(NULL, &counts) == IMPAWS_STATUS_INVALID_ARGUMENT);
 
-  /* An import that the library can't do yet fails cleanly, with a report. */
+  /* A file that isn't a model fails cleanly, with a report. */
   status = impaws_import_memory(bytes, sizeof(bytes), NULL, NULL, &scene, &report);
   CHECK(status == IMPAWS_STATUS_UNSUPPORTED);
   CHECK(scene == NULL);
@@ -128,7 +128,7 @@ int main(void)
 
   /* Without a report. */
   scene = NULL;
-  CHECK(impaws_import_memory(bytes, sizeof(bytes), "fbx", &import_options, &scene, NULL) == IMPAWS_STATUS_UNSUPPORTED);
+  CHECK(impaws_import_memory(bytes, sizeof(bytes), "xyz", &import_options, &scene, NULL) == IMPAWS_STATUS_UNSUPPORTED);
 
   if (g_failures != 0)
   {

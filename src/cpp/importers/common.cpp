@@ -121,6 +121,30 @@ namespace impw::internal
     return unit(math::vec3(static_cast<f32>(x / most), static_cast<f32>(y / most), static_cast<f32>(z / most)));
   }
 
+  auto unit_quat(const glm::vec4 &q) -> glm::quat
+  {
+    const f64 length = std::sqrt(f64{q.x} * q.x + f64{q.y} * q.y + f64{q.z} * q.z + f64{q.w} * q.w);
+    if (!(length > 0.0) || !std::isfinite(length))
+      return math::NO_ROTATION;
+    return math::quat(static_cast<f32>(q.x / length), static_cast<f32>(q.y / length), static_cast<f32>(q.z / length),
+                      static_cast<f32>(q.w / length));
+  }
+
+  auto dot(const glm::vec3 &a, const glm::vec3 &b) -> f32
+  {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+  }
+
+  auto cross(const glm::vec3 &a, const glm::vec3 &b) -> glm::vec3
+  {
+    return math::vec3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+  }
+
+  auto length_of(const glm::vec3 &v) -> f32
+  {
+    return static_cast<f32>(std::sqrt(f64{v.x} * v.x + f64{v.y} * v.y + f64{v.z} * v.z));
+  }
+
   auto linear_from_srgb(f32 x) -> f32
   {
     return x <= 0.04045f ? x / 12.92f : std::pow((x + 0.055f) / 1.055f, 2.4f);
@@ -247,6 +271,86 @@ namespace impw::internal
       narrow.push_back(static_cast<u16>(i));
     stream.narrow = AU_TRY(arena.keep(narrow));
     return stream;
+  }
+
+  auto order_joints(const Vec<u32> &joints, const Vec<u32> &node_parents) -> JointOrder
+  {
+    struct Place
+    {
+      u32 node{0};
+      u32 joint{0};
+    };
+
+    Vec<Place> places;
+    for (usize i = 0; i < joints.size(); ++i)
+      places.push_back(Place{joints[i], static_cast<u32>(i)});
+    std::ranges::sort(places, [](const Place &a, const Place &b) -> bool {
+      return a.node != b.node ? a.node < b.node : a.joint < b.joint;
+    });
+
+    JointOrder out;
+    out.new_index.resize(joints.size(), 0);
+    HashMap<u32, u32> joint_at; // By node.
+    for (usize i = 0; i < places.size(); ++i)
+    {
+      const Place place = places[i];
+      out.new_index[place.joint] = static_cast<u32>(i);
+      out.nodes.push_back(place.node);
+
+      u32 parent = INVALID_INDEX;
+      u32 above = node_parents[place.node];
+      while (above != INVALID_INDEX && parent == INVALID_INDEX)
+      {
+        if (const auto joint = joint_at.get(above))
+          parent = joint->get();
+        above = node_parents[above];
+      }
+      out.parents.push_back(parent);
+      joint_at.insert_or_assign(place.node, static_cast<u32>(i));
+
+      // The nearest node above both. Parents have smaller numbers, so the larger one has to go up.
+      if (i == 0)
+        out.root = place.node;
+      u32 other = place.node;
+      while (out.root != other && out.root != INVALID_INDEX && other != INVALID_INDEX)
+      {
+        if (out.root > other)
+          out.root = node_parents[out.root];
+        else
+          other = node_parents[other];
+      }
+      if (other == INVALID_INDEX)
+        out.root = INVALID_INDEX;
+    }
+    return out;
+  }
+
+  auto keep_influences(const Arena &AU_IN(arena) arena, const Vec<Vec<u32>> &joints, const Vec<Vec<f32>> &weights)
+      -> Result<Span<const SkinInfluences AU_IN(arena)> AU_IN(arena)>
+  {
+    Vec<SkinInfluences> sets;
+    for (usize set = 0; set < joints.size() && set < weights.size(); ++set)
+    {
+      const Vec<u32> &joint = joints[set];
+      const Vec<f32> &weight = weights[set];
+      Vec<glm::u16vec4> packed_joints;
+      Vec<glm::vec4> packed_weights;
+      for (usize i = 0; i + 3 < joint.size() && i + 3 < weight.size(); i += 4)
+      {
+        glm::u16vec4 four{};
+        four.x = static_cast<u16>(joint[i]);
+        four.y = static_cast<u16>(joint[i + 1]);
+        four.z = static_cast<u16>(joint[i + 2]);
+        four.w = static_cast<u16>(joint[i + 3]);
+        packed_joints.push_back(four);
+        packed_weights.push_back(math::vec4(weight[i], weight[i + 1], weight[i + 2], weight[i + 3]));
+      }
+      SkinInfluences influences{};
+      influences.joints = AU_TRY(arena.keep(packed_joints));
+      influences.weights = AU_TRY(arena.keep(packed_weights));
+      sets.push_back(influences);
+    }
+    return arena.keep(sets);
   }
 
   auto bounds_of(Span<const glm::vec3> positions) -> Aabb

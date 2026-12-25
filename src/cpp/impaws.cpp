@@ -169,14 +169,13 @@ namespace impw
       }
       if (format == EFormat::Unknown)
         return fail(context.raise(EStatus::Unsupported, String("import: unrecognised format")));
-      if (format == EFormat::Fbx)
-        return fail(context.raise(EStatus::Unsupported, String::format("no importer for {} yet", format_name(format))));
 
       const auto arena = make_arc<Arena>(options.limits.max_arena_bytes);
       const u32 errors = context.error_count();
       const auto data = format == EFormat::Stl   ? internal::import_stl(*arena, bytes, options, context)
                         : format == EFormat::Ply ? internal::import_ply(*arena, bytes, options, context)
                         : format == EFormat::Obj ? internal::import_obj(*arena, bytes, options, context)
+                        : format == EFormat::Fbx ? internal::import_fbx(*arena, bytes, options, context)
                                                  : internal::import_gltf(*arena, bytes, options, context);
       if (data.is_err())
       {

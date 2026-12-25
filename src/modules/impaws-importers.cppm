@@ -167,6 +167,13 @@ private:
     return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
   }
 
+  [[nodiscard]] auto dot(const glm::vec3 &a, const glm::vec3 &b) -> f32;
+  [[nodiscard]] auto cross(const glm::vec3 &a, const glm::vec3 &b) -> glm::vec3;
+  [[nodiscard]] auto length_of(const glm::vec3 &v) -> f32;
+
+  /** @brief The rotation x, y, z, w with length 1, or no rotation if it has none. */
+  [[nodiscard]] auto unit_quat(const glm::vec4 &q) -> glm::quat;
+
   /** @brief @p v with length 1, or an empty Option if it has no direction. */
   [[nodiscard]] auto unit(const glm::vec3 &v) -> Option<glm::vec3>;
 
@@ -344,6 +351,26 @@ private:
   [[nodiscard]] auto keep_indices(const Arena &AU_IN(arena) arena, const Vec<u32> &indices, usize vertex_count)
       -> Result<IndexStream AU_IN(arena)>;
 
+  /** @brief The joints of a skeleton in the order of their nodes, so that a parent always comes before its children. */
+  struct JointOrder
+  {
+    Vec<u32> new_index{}; ///< For each joint as it was given.
+    Vec<u32> nodes{};
+    Vec<u32> parents{};      ///< Joints, or INVALID_INDEX.
+    u32 root{INVALID_INDEX}; ///< The nearest node above all of them, if there is one.
+  };
+
+  /**
+   * @param joints The node of each joint.
+   * @param node_parents The parent of each node, which comes before it.
+   */
+  [[nodiscard]] auto order_joints(const Vec<u32> &joints, const Vec<u32> &node_parents) -> JointOrder;
+
+  /** @brief Puts weights in the arena. Each set has four joints and weights for each vertex; joints fit into a u16. */
+  [[nodiscard]] auto keep_influences(const Arena &AU_IN(arena) arena, const Vec<Vec<u32>> &joints,
+                                     const Vec<Vec<f32>> &weights)
+      -> Result<Span<const SkinInfluences AU_IN(arena)> AU_IN(arena)>;
+
   [[nodiscard]] auto bounds_of(Span<const glm::vec3> positions) -> Aabb;
 
   /** @brief A scene for a format that has no hierarchy: one node for each mesh, and the default material. */
@@ -366,6 +393,9 @@ private:
   /** @brief Imports .gltf and .glb. */
   [[nodiscard]] auto import_gltf(const Arena &AU_IN(arena) arena, Span<const u8> bytes, const ImportOptions &options,
                                  Context &context) -> Result<SceneData AU_IN(arena)>;
+
+  [[nodiscard]] auto import_fbx(const Arena &AU_IN(arena) arena, Span<const u8> bytes, const ImportOptions &options,
+                                Context &context) -> Result<SceneData AU_IN(arena)>;
 
   // -----------------------------------------------------------------------------
   // Validator

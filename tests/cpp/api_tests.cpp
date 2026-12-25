@@ -309,8 +309,8 @@ namespace
       bool ok = true;
       {
         impw::Report report;
-        auto result = impw::import_memory(bytes_of("Kaydara FBX Binary"), "", {}, report, silent());
-        ok &= check(result.is_err(), "fbx fails");
+        auto result = impw::import_memory(bytes_of("some unknown bytes"), "", {}, report, silent());
+        ok &= check(result.is_err(), "unknown bytes fail");
         if (result.is_err())
         {
           ok &= check(impw::status_of(result.unwrap_err()) == impw::EStatus::Unsupported, "Unsupported");
@@ -324,7 +324,7 @@ namespace
           ok &= check(entry.status == impw::EStatus::Unsupported, "status");
           ok &= check(entry.domain == ErrorDomain::App, "domain");
           ok &= eq(static_cast<u64>(entry.code), static_cast<u64>(impw::EStatus::Unsupported), "code");
-          ok &= check(contains(entry.message, "fbx"), "the message names the format");
+          ok &= check(contains(entry.message, "unrecognised format"), "the message says why");
         }
       }
       {
@@ -350,20 +350,21 @@ namespace
       ok &= check(hinted.is_err(), "fails");
       ok &= eq(report.entries().size(), 1, "one entry");
       if (report.entries().size() == 1)
-        ok &= check(contains(report.entries()[0].message, "fbx"), "the hint picks the format");
+        ok &= check(contains(report.entries()[0].message, "FBX"), "the hint picks the format");
       ok &= eq(static_cast<u64>(counter.calls), 1, "the log callback ran once");
-      ok &= check(counter.last_status == impw::EStatus::Unsupported, "the log callback saw the status");
+      ok &= check(counter.last_status == impw::status_of(hinted.unwrap_err()), "the log callback saw the status");
 
       // A hint that isn't a known extension falls back to detecting the format.
       impw::Report fallback_report;
-      auto fallback = impw::import_memory(bytes_of("Kaydara FBX Binary"), "tmp", {}, fallback_report, silent());
+      auto fallback = impw::import_memory(bytes_of("some unknown bytes"), "tmp", {}, fallback_report, silent());
       ok &= check(fallback.is_err(), "fails with an unknown hint");
       ok &= eq(fallback_report.entries().size(), 2, "a warning and an error");
       if (fallback_report.entries().size() == 2)
       {
         ok &= check(fallback_report.entries()[0].severity == impw::ESeverity::Warning, "the hint is warned about");
         ok &= check(contains(fallback_report.entries()[0].message, "tmp"), "the warning names the hint");
-        ok &= check(contains(fallback_report.entries()[1].message, "fbx"), "unknown hint falls back to detection");
+        ok &= check(contains(fallback_report.entries()[1].message, "unrecognised format"),
+                    "unknown hint falls back to detection");
       }
       return ok;
     }
@@ -769,7 +770,7 @@ namespace
     auto c_import_options() -> bool
     {
       bool ok = true;
-      const char data[] = "Kaydara FBX Binary";
+      const char data[] = "some unknown bytes";
       ImpawsScene *scene = nullptr;
       ImpawsReport *report = nullptr;
 
@@ -839,7 +840,7 @@ namespace
     auto c_import_reports_and_log() -> bool
     {
       bool ok = true;
-      const char data[] = "Kaydara FBX Binary";
+      const char data[] = "some unknown bytes";
       ImpawsScene *scene = nullptr;
       ImpawsReport *report = nullptr;
       CLogCounter counter;
@@ -862,7 +863,7 @@ namespace
       ok &= eq(static_cast<u64>(entry.domain), 5, "domain is App");
       ok &= eq(static_cast<u64>(entry.code), IMPAWS_STATUS_UNSUPPORTED, "code");
       ok &= check(entry.message.size > 0 && entry.message.data != nullptr, "message");
-      ok &= check(view_equals(entry.message, "no importer for fbx yet"), "message text");
+      ok &= check(view_equals(entry.message, "import: unrecognised format"), "message text");
       ok &= eq(entry.source_file.size, 0, "no source file");
       ok &= eq(entry.line, 0, "no line");
       ok &= eq(static_cast<u64>(impaws_report_get_entry(report, 1, &entry)), IMPAWS_STATUS_INVALID_ARGUMENT,

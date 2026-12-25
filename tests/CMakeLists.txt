@@ -1,6 +1,7 @@
 set(SRC_FILES
     "cpp/main.cpp"
     "cpp/api_tests.cpp"
+    "cpp/fbx_tests.cpp"
     "cpp/gltf_tests.cpp"
     "cpp/obj_tests.cpp"
     "cpp/ply_tests.cpp"
@@ -10,7 +11,11 @@ set(SRC_FILES
 add_executable(TestSuite ${SRC_FILES})
 target_link_libraries(TestSuite PRIVATE libauxid libauxid-test impaws impaws_c)
 target_include_directories(TestSuite PRIVATE "${impaws_ROOT}/src/hpp")
-target_compile_definitions(TestSuite PRIVATE IMPAWS_MODELS="${impaws_ROOT}/vendor/cgltf/fuzz/data")
+target_compile_definitions(TestSuite PRIVATE
+    IMPAWS_MODELS="${impaws_ROOT}/vendor/cgltf/fuzz/data"
+    IMPAWS_FBX_MODELS="${impaws_ROOT}/vendor/ufbx/data"
+    IMPAWS_FBX_LIST="${CMAKE_CURRENT_LIST_DIR}/fbx_models.txt"
+)
 set_target_properties(TestSuite PROPERTIES CXX_SCAN_FOR_MODULES ON)
 add_test(NAME TestSuite COMMAND TestSuite)
 

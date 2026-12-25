@@ -354,31 +354,6 @@ namespace impw::internal
       return out;
     }
 
-    /** @brief The rotation with length 1, or no rotation if it has none. */
-    auto unit_quat(const glm::vec4 &q) -> glm::quat
-    {
-      const f64 length = std::sqrt(f64{q.x} * q.x + f64{q.y} * q.y + f64{q.z} * q.z + f64{q.w} * q.w);
-      if (!(length > 0.0) || !std::isfinite(length))
-        return math::NO_ROTATION;
-      return math::quat(static_cast<f32>(q.x / length), static_cast<f32>(q.y / length), static_cast<f32>(q.z / length),
-                        static_cast<f32>(q.w / length));
-    }
-
-    auto dot(const glm::vec3 &a, const glm::vec3 &b) -> f32
-    {
-      return a.x * b.x + a.y * b.y + a.z * b.z;
-    }
-
-    auto cross(const glm::vec3 &a, const glm::vec3 &b) -> glm::vec3
-    {
-      return math::vec3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
-    }
-
-    auto length_of(const glm::vec3 &v) -> f32
-    {
-      return static_cast<f32>(std::sqrt(f64{v.x} * v.x + f64{v.y} * v.y + f64{v.z} * v.z));
-    }
-
     /** @brief Splits the matrix of a node into its translation, rotation and scale, as far as that is possible. */
     auto split_matrix(const std::array<f32, 16> &m, Node &node) -> void
     {
@@ -976,23 +951,14 @@ namespace impw::internal
       if (from.joints.size() > 65535)
         return fail(make_error(EStatus::LimitExceeded, String::format("glTF: skin {} has too many joints", skin)));
 
-      struct Place
+      Vec<u32> joint_nodes;
+      for (const u32 joint : from.joints)
       {
-        u32 node{0};
-        u32 joint{0};
-      };
-
-      Vec<Place> places;
-      for (usize i = 0; i < from.joints.size(); ++i)
-      {
-        const u32 node = m_place[from.joints[i]];
-        if (node == INVALID_INDEX)
+        joint_nodes.push_back(m_place[joint]);
+        if (m_place[joint] == INVALID_INDEX)
           return fail(broken(String::format("a joint of skin {} is not in the scene", skin)));
-        places.push_back(Place{node, static_cast<u32>(i)});
       }
-      std::ranges::sort(places, [](const Place &a, const Place &b) -> bool {
-        return a.node != b.node ? a.node < b.node : a.joint < b.joint;
-      });
+      const JointOrder order = order_joints(joint_nodes, m_parents);
 
       Vec<glm::mat4> given;
       if (from.inverse_bind != INVALID_INDEX)
@@ -1000,52 +966,21 @@ namespace impw::internal
       if (from.inverse_bind != INVALID_INDEX && given.size() < from.joints.size())
         return fail(broken(String::format("skin {} does not have a matrix for each joint", skin)));
 
-      Joints joints;
-      joints.skeleton = static_cast<u32>(m_skeletons.size());
-      joints.new_index.resize(from.joints.size(), 0);
-      HashMap<u32, u32> joint_at; // By node.
-      Vec<u32> nodes;
-      Vec<u32> parents;
       Vec<glm::mat4> inverse_bind;
-      u32 root = places[0].node;
-      for (usize i = 0; i < places.size(); ++i)
-      {
-        const Place place = places[i];
-        joints.new_index[place.joint] = static_cast<u32>(i);
-        nodes.push_back(place.node);
-        inverse_bind.push_back(given.empty() ? math::IDENTITY : given[place.joint]);
-
-        u32 parent = INVALID_INDEX;
-        u32 above = m_parents[place.node];
-        while (above != INVALID_INDEX && parent == INVALID_INDEX)
-        {
-          if (const auto joint = joint_at.get(above))
-            parent = joint->get();
-          above = m_parents[above];
-        }
-        parents.push_back(parent);
-        joint_at.insert_or_assign(place.node, static_cast<u32>(i));
-
-        // The nearest node above both. Parents have smaller numbers, so the larger one has to go up.
-        u32 other = place.node;
-        while (root != other && root != INVALID_INDEX && other != INVALID_INDEX)
-        {
-          if (root > other)
-            root = m_parents[root];
-          else
-            other = m_parents[other];
-        }
-        if (other == INVALID_INDEX)
-          root = INVALID_INDEX;
-      }
+      inverse_bind.resize(from.joints.size(), math::IDENTITY);
+      for (usize i = 0; i < given.size() && i < order.new_index.size(); ++i)
+        inverse_bind[order.new_index[i]] = given[i];
 
       Skeleton skeleton{};
       skeleton.name = AU_TRY(m_arena.keep_text(from.name));
       skeleton.metadata = AU_TRY(metadata_of(from.extras));
-      skeleton.root_node = root;
-      skeleton.joint_nodes = AU_TRY(m_arena.keep(nodes));
-      skeleton.joint_parents = AU_TRY(m_arena.keep(parents));
+      skeleton.root_node = order.root;
+      skeleton.joint_nodes = AU_TRY(m_arena.keep(order.nodes));
+      skeleton.joint_parents = AU_TRY(m_arena.keep(order.parents));
       skeleton.inverse_bind = AU_TRY(m_arena.keep(inverse_bind));
+      Joints joints;
+      joints.skeleton = static_cast<u32>(m_skeletons.size());
+      joints.new_index = order.new_index;
       m_skeletons.push_back(skeleton);
       m_joints.insert_or_assign(skin, std::move(joints));
       return {};
@@ -1107,25 +1042,7 @@ namespace impw::internal
       if (without != 0)
         context.warn(String::format("glTF: {} vertices have no weights, so they follow the first joint", without));
 
-      Vec<SkinInfluences> sets;
-      for (usize set = 0; set < joints.size(); ++set)
-      {
-        Vec<glm::u16vec4> packed;
-        for (usize i = 0; i + 3 < joints[set].size(); i += 4)
-        {
-          glm::u16vec4 four{};
-          four.x = static_cast<u16>(joints[set][i]);
-          four.y = static_cast<u16>(joints[set][i + 1]);
-          four.z = static_cast<u16>(joints[set][i + 2]);
-          four.w = static_cast<u16>(joints[set][i + 3]);
-          packed.push_back(four);
-        }
-        SkinInfluences influences{};
-        influences.joints = AU_TRY(m_arena.keep(packed));
-        influences.weights = AU_TRY(m_arena.keep(to_vec4(weights[set], 4)));
-        sets.push_back(influences);
-      }
-      mesh.skin = AU_TRY(m_arena.keep(sets));
+      mesh.skin = AU_TRY(keep_influences(m_arena, joints, weights));
       mesh.skeleton = numbering.skeleton;
       return {};
     }
