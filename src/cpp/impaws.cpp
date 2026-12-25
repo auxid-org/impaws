@@ -141,7 +141,7 @@ namespace impw
       if (*size > max_bytes)
         return fail(context.raise(EStatus::LimitExceeded,
                                   String::format("'{}' is {} bytes, the limit is {}", path, u64{*size}, max_bytes)));
-      auto text = filesystem::read_file(file, static_cast<usize>(max_bytes));
+      auto text = filesystem::read_file(file, internal::as_size(max_bytes));
       if (text.is_err())
         return fail(context.raise(EStatus::IoError,
                                   String::format("cannot read '{}': {}", path, text.unwrap_err().describe())));

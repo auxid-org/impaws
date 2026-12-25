@@ -51,7 +51,7 @@ namespace impw::internal
       const auto size = std::filesystem::file_size(file, error);
       if (error || size > max_bytes)
         return fail(make_error(EStatus::LimitExceeded, String("it is too large")));
-      const String text = AU_TRY(filesystem::read_file(file, static_cast<usize>(max_bytes)));
+      const String text = AU_TRY(filesystem::read_file(file, as_size(max_bytes)));
       const auto bytes = text.as_bytes();
       return Vec<u8>(bytes.begin(), bytes.end());
     }

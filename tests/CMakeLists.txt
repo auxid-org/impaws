@@ -17,6 +17,10 @@ target_compile_definitions(TestSuite PRIVATE
     IMPAWS_FBX_LIST="${CMAKE_CURRENT_LIST_DIR}/fbx_models.txt"
 )
 set_target_properties(TestSuite PROPERTIES CXX_SCAN_FOR_MODULES ON)
+if(EMSCRIPTEN)
+    # The tests read files, and some models are larger than the memory and the stack that a program gets by default.
+    target_link_options(TestSuite PRIVATE -sNODERAWFS=1 -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1MB)
+endif()
 add_test(NAME TestSuite COMMAND TestSuite)
 
 # A plain C99 program: proves that impaws.h compiles as C and that the C API links and runs.
@@ -37,4 +41,12 @@ if(impaws_FUZZ)
     target_link_libraries(Fuzz PRIVATE libauxid impaws)
     set_target_properties(Fuzz PROPERTIES CXX_SCAN_FOR_MODULES ON)
     target_link_options(Fuzz PRIVATE -fsanitize=fuzzer)
+endif()
+
+option(impaws_COMPARE "Build the program that compares Impaws with an installed assimp" OFF)
+if(impaws_COMPARE)
+    find_package(assimp REQUIRED)
+    add_executable(CompareAssimp "compare/assimp.cpp")
+    target_link_libraries(CompareAssimp PRIVATE libauxid impaws assimp::assimp)
+    set_target_properties(CompareAssimp PROPERTIES CXX_SCAN_FOR_MODULES ON)
 endif()

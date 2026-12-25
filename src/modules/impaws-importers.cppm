@@ -33,6 +33,15 @@ export namespace impw::internal
 {
   using namespace au;
 
+  /** @brief A limit as a size of memory. On a 32-bit computer, one that is larger than all of its memory is the most.
+   */
+  [[nodiscard]] constexpr auto as_size(u64 bytes) -> usize
+  {
+    AU_EXAMPLE(as_size(5) == 5);
+    constexpr u64 MOST = static_cast<usize>(-1);
+    return static_cast<usize>(bytes < MOST ? bytes : MOST);
+  }
+
   /** @brief What one operation reports to. */
   class AU_LIFETIME(call) Context
   {

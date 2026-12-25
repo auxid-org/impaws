@@ -23,6 +23,7 @@ module;
 
 module impaws.fbx;
 
+import impaws.importers;
 import impaws.scene;
 
 AU_PROFILE(trusted, "ufbx is a C library: its lists are a pointer and a count, and every pointer in a scene is null or "
@@ -502,8 +503,8 @@ namespace impw::internal::fbx
       for (const ufbx_anim_stack *stack : scene.anim_stacks)
       {
         ufbx_bake_opts options{};
-        options.temp_allocator.memory_limit = static_cast<usize>(std::max<u64>(left, 1));
-        options.result_allocator.memory_limit = static_cast<usize>(std::max<u64>(left, 1));
+        options.temp_allocator.memory_limit = as_size(std::max<u64>(left, 1));
+        options.result_allocator.memory_limit = as_size(std::max<u64>(left, 1));
         options.resample_rate = rate;
         options.max_keyframe_segments = 100000; // Otherwise 32, however far apart two keys are.
         options.key_reduction_enabled = true;
@@ -594,8 +595,8 @@ namespace impw::internal::fbx
   auto parse(Span<const u8> bytes, const Limits &limits, f64 tolerance) -> Result<Document>
   {
     ufbx_load_opts options{};
-    options.temp_allocator.memory_limit = static_cast<usize>(std::max<u64>(limits.max_arena_bytes, 1));
-    options.result_allocator.memory_limit = static_cast<usize>(std::max<u64>(limits.max_arena_bytes, 1));
+    options.temp_allocator.memory_limit = as_size(std::max<u64>(limits.max_arena_bytes, 1));
+    options.result_allocator.memory_limit = as_size(std::max<u64>(limits.max_arena_bytes, 1));
     options.node_depth_limit = limits.max_node_depth;
     options.file_format = UFBX_FILE_FORMAT_FBX;
     options.target_axes = ufbx_axes_right_handed_y_up;
