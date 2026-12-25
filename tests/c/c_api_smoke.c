@@ -60,7 +60,7 @@ int main(void)
   ImpawsDecodedImageView decoded_view = IMPAWS_DECODED_IMAGE_VIEW_INIT;
   ImpawsReportEntry entry = IMPAWS_REPORT_ENTRY_INIT;
 
-  const unsigned char bytes[] = {'g', 'l', 'T', 'F', 2, 0, 0, 0};
+  const unsigned char bytes[] = {'s', 'o', 'm', 'e', ' ', 'f', 'b', 'x'};
   ImpawsScene *scene = NULL;
   ImpawsReport *report = NULL;
   ImpawsStatus status;
@@ -128,7 +128,7 @@ int main(void)
 
   /* Without a report. */
   scene = NULL;
-  CHECK(impaws_import_memory(bytes, sizeof(bytes), "glb", &import_options, &scene, NULL) == IMPAWS_STATUS_UNSUPPORTED);
+  CHECK(impaws_import_memory(bytes, sizeof(bytes), "fbx", &import_options, &scene, NULL) == IMPAWS_STATUS_UNSUPPORTED);
 
   if (g_failures != 0)
   {

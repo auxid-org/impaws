@@ -249,7 +249,7 @@ namespace impw::internal
     return stream;
   }
 
-  auto bounds_of(const Vec<glm::vec3> &positions) -> Aabb
+  auto bounds_of(Span<const glm::vec3> positions) -> Aabb
   {
     Aabb box{};
     if (positions.empty())

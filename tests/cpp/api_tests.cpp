@@ -299,7 +299,7 @@ namespace
 
       // Exactly at the limit is allowed (and then fails for another reason).
       auto at_limit = impw::import_memory(bytes_of("glTF"), "", options);
-      ok &= check(at_limit.is_err() && impw::status_of(at_limit.unwrap_err()) == impw::EStatus::Unsupported,
+      ok &= check(at_limit.is_err() && impw::status_of(at_limit.unwrap_err()) == impw::EStatus::ParseError,
                   "an input at the limit is not a limit error");
       return ok;
     }
@@ -309,8 +309,8 @@ namespace
       bool ok = true;
       {
         impw::Report report;
-        auto result = impw::import_memory(bytes_of("glTF\x02\x00\x00\x00"), "", {}, report, silent());
-        ok &= check(result.is_err(), "glb fails");
+        auto result = impw::import_memory(bytes_of("Kaydara FBX Binary"), "", {}, report, silent());
+        ok &= check(result.is_err(), "fbx fails");
         if (result.is_err())
         {
           ok &= check(impw::status_of(result.unwrap_err()) == impw::EStatus::Unsupported, "Unsupported");
@@ -324,7 +324,7 @@ namespace
           ok &= check(entry.status == impw::EStatus::Unsupported, "status");
           ok &= check(entry.domain == ErrorDomain::App, "domain");
           ok &= eq(static_cast<u64>(entry.code), static_cast<u64>(impw::EStatus::Unsupported), "code");
-          ok &= check(contains(entry.message, "glb"), "the message names the format");
+          ok &= check(contains(entry.message, "fbx"), "the message names the format");
         }
       }
       {
@@ -356,14 +356,14 @@ namespace
 
       // A hint that isn't a known extension falls back to detecting the format.
       impw::Report fallback_report;
-      auto fallback = impw::import_memory(bytes_of("glTF\x02\x00\x00\x00"), "tmp", {}, fallback_report, silent());
+      auto fallback = impw::import_memory(bytes_of("Kaydara FBX Binary"), "tmp", {}, fallback_report, silent());
       ok &= check(fallback.is_err(), "fails with an unknown hint");
       ok &= eq(fallback_report.entries().size(), 2, "a warning and an error");
       if (fallback_report.entries().size() == 2)
       {
         ok &= check(fallback_report.entries()[0].severity == impw::ESeverity::Warning, "the hint is warned about");
         ok &= check(contains(fallback_report.entries()[0].message, "tmp"), "the warning names the hint");
-        ok &= check(contains(fallback_report.entries()[1].message, "glb"), "unknown hint falls back to detection");
+        ok &= check(contains(fallback_report.entries()[1].message, "fbx"), "unknown hint falls back to detection");
       }
       return ok;
     }
@@ -769,28 +769,28 @@ namespace
     auto c_import_options() -> bool
     {
       bool ok = true;
-      const char data[] = "glTF\x02\x00\x00\x00";
+      const char data[] = "Kaydara FBX Binary";
       ImpawsScene *scene = nullptr;
       ImpawsReport *report = nullptr;
 
       // Defaults: NULL options and zeroed options work, and reach the unsupported importer.
-      ok &= eq(static_cast<u64>(impaws_import_memory(data, 8, nullptr, nullptr, &scene, &report)),
+      ok &= eq(static_cast<u64>(impaws_import_memory(data, 18, nullptr, nullptr, &scene, &report)),
                IMPAWS_STATUS_UNSUPPORTED, "NULL options");
       impaws_report_destroy(report);
       ImpawsImportOptions options = IMPAWS_IMPORT_OPTIONS_INIT;
-      ok &= eq(static_cast<u64>(impaws_import_memory(data, 8, "", &options, &scene, nullptr)),
+      ok &= eq(static_cast<u64>(impaws_import_memory(data, 18, "", &options, &scene, nullptr)),
                IMPAWS_STATUS_UNSUPPORTED, "zeroed options");
 
       // A zero limit means the default; a set one is applied.
       ImpawsLimits limits = IMPAWS_LIMITS_INIT;
       limits.max_input_bytes = 4;
       options.limits = &limits;
-      ok &= eq(static_cast<u64>(impaws_import_memory(data, 8, nullptr, &options, &scene, nullptr)),
+      ok &= eq(static_cast<u64>(impaws_import_memory(data, 18, nullptr, &options, &scene, nullptr)),
                IMPAWS_STATUS_LIMIT_EXCEEDED, "max_input_bytes");
 
       // Fields beyond struct_size are not read, even when they are set.
       options.struct_size = static_cast<uint32_t>(offsetof(ImpawsImportOptions, limits));
-      ok &= eq(static_cast<u64>(impaws_import_memory(data, 8, nullptr, &options, &scene, nullptr)),
+      ok &= eq(static_cast<u64>(impaws_import_memory(data, 18, nullptr, &options, &scene, nullptr)),
                IMPAWS_STATUS_UNSUPPORTED, "limits beyond struct_size are ignored");
 
       // A larger struct_size (a newer header) only has sizeof read.
@@ -803,17 +803,17 @@ namespace
       std::memset(&bigger, 0, sizeof(bigger));
       bigger.options.struct_size = sizeof(Bigger);
       bigger.options.limits = &limits;
-      ok &= eq(static_cast<u64>(impaws_import_memory(data, 8, nullptr, &bigger.options, &scene, nullptr)),
+      ok &= eq(static_cast<u64>(impaws_import_memory(data, 18, nullptr, &bigger.options, &scene, nullptr)),
                IMPAWS_STATUS_LIMIT_EXCEEDED, "larger struct_size");
 
       // A struct_size that can't hold itself is an invalid argument, and the report says so.
       options.struct_size = 2;
-      ok &= eq(static_cast<u64>(impaws_import_memory(data, 8, nullptr, &options, &scene, &report)),
+      ok &= eq(static_cast<u64>(impaws_import_memory(data, 18, nullptr, &options, &scene, &report)),
                IMPAWS_STATUS_INVALID_ARGUMENT, "struct_size too small");
       ok &= eq(impaws_report_entry_count(report), 1, "report for a bad struct_size");
       impaws_report_destroy(report);
       options.struct_size = 0;
-      ok &= eq(static_cast<u64>(impaws_import_memory(data, 8, nullptr, &options, &scene, nullptr)),
+      ok &= eq(static_cast<u64>(impaws_import_memory(data, 18, nullptr, &options, &scene, nullptr)),
                IMPAWS_STATUS_INVALID_ARGUMENT, "struct_size zero");
 
       // scene_index and curve_tolerance conversions are not observable yet, but must be accepted.
@@ -821,7 +821,7 @@ namespace
       options.scene_index = 3;
       options.curve_tolerance = 0.01f;
       options.flags = IMPAWS_IMPORT_NO_EXTERNAL_FILES;
-      ok &= eq(static_cast<u64>(impaws_import_memory(data, 8, nullptr, &options, &scene, nullptr)),
+      ok &= eq(static_cast<u64>(impaws_import_memory(data, 18, nullptr, &options, &scene, nullptr)),
                IMPAWS_STATUS_UNSUPPORTED, "scene_index and curve_tolerance");
       ok &= check(scene == nullptr, "no scene on failure");
       return ok;
@@ -839,7 +839,7 @@ namespace
     auto c_import_reports_and_log() -> bool
     {
       bool ok = true;
-      const char data[] = "glTF\x02\x00\x00\x00";
+      const char data[] = "Kaydara FBX Binary";
       ImpawsScene *scene = nullptr;
       ImpawsReport *report = nullptr;
       CLogCounter counter;
@@ -847,7 +847,7 @@ namespace
       ImpawsImportOptions options = IMPAWS_IMPORT_OPTIONS_INIT;
       options.log = &ApiBlock::c_log;
       options.log_user_data = &counter;
-      ok &= eq(static_cast<u64>(impaws_import_memory(data, 8, nullptr, &options, &scene, &report)),
+      ok &= eq(static_cast<u64>(impaws_import_memory(data, 18, nullptr, &options, &scene, &report)),
                IMPAWS_STATUS_UNSUPPORTED, "import");
       ok &= eq(static_cast<u64>(counter.calls), 1, "the C log callback ran once");
       ok &= eq(static_cast<u64>(counter.last_status), IMPAWS_STATUS_UNSUPPORTED, "log status");
@@ -862,7 +862,7 @@ namespace
       ok &= eq(static_cast<u64>(entry.domain), 5, "domain is App");
       ok &= eq(static_cast<u64>(entry.code), IMPAWS_STATUS_UNSUPPORTED, "code");
       ok &= check(entry.message.size > 0 && entry.message.data != nullptr, "message");
-      ok &= check(view_equals(entry.message, "no importer for glb yet"), "message text");
+      ok &= check(view_equals(entry.message, "no importer for fbx yet"), "message text");
       ok &= eq(entry.source_file.size, 0, "no source file");
       ok &= eq(entry.line, 0, "no line");
       ok &= eq(static_cast<u64>(impaws_report_get_entry(report, 1, &entry)), IMPAWS_STATUS_INVALID_ARGUMENT,

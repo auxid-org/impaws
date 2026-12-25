@@ -144,6 +144,10 @@ namespace impw::internal
         faults.check(refers(node.light, scene.lights.size()), kind, i, "its light does not exist");
         faults.check(in_range(node.metadata, scene.metadata.size()), kind, i, "its metadata is out of range");
         faults.check(finite(node.translation) && finite(node.scale), kind, i, "its transform is not finite");
+        for (const f32 x : math::numbers(node.local_matrix))
+          faults.check(finite(x), kind, i, "its matrix is not finite");
+        for (const f32 x : math::numbers(node.world_matrix))
+          faults.check(finite(x), kind, i, "its place in the world is not finite");
         const glm::quat &q = node.rotation;
         const f64 length = f64{q.x} * q.x + f64{q.y} * q.y + f64{q.z} * q.z + f64{q.w} * q.w;
         faults.check(std::fabs(length - 1.0) <= TOLERANCE, kind, i, "its rotation is not a unit quaternion");
@@ -351,11 +355,21 @@ namespace impw::internal
     }
     check_clips(scene, faults);
     for (usize i = 0; i < scene.cameras.size(); ++i)
-      faults.check(in_range(scene.cameras[i].metadata, scene.metadata.size()), "camera", i,
-                   "its metadata is out of range");
+    {
+      const Camera &c = scene.cameras[i];
+      faults.check(finite(c.yfov) && finite(c.aspect_ratio) && finite(c.xmag) && finite(c.ymag) && finite(c.znear) &&
+                       !std::isnan(c.zfar),
+                   "camera", i, "a number of it is not finite");
+      faults.check(in_range(c.metadata, scene.metadata.size()), "camera", i, "its metadata is out of range");
+    }
     for (usize i = 0; i < scene.lights.size(); ++i)
-      faults.check(in_range(scene.lights[i].metadata, scene.metadata.size()), "light", i,
-                   "its metadata is out of range");
+    {
+      const Light &l = scene.lights[i];
+      faults.check(finite(l.color) && finite(l.intensity) && finite(l.range) && finite(l.inner_cone) &&
+                       finite(l.outer_cone),
+                   "light", i, "a number of it is not finite");
+      faults.check(in_range(l.metadata, scene.metadata.size()), "light", i, "its metadata is out of range");
+    }
     return faults.first();
   }
 } // namespace impw::internal

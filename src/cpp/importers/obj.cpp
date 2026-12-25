@@ -367,32 +367,6 @@ namespace impw::internal
         context.warn(String::format("MTL: {} lines of '{}' make no sense and are left out", bad, path));
     }
 
-    auto encoding_of(StringView path) -> EImageEncoding
-    {
-      AU_EXAMPLE(encoding_of("a.b/c.JPG") == EImageEncoding::Jpeg);
-      AU_EXAMPLE(encoding_of("png") == EImageEncoding::Unknown);
-      const auto ends = [path](StringView lower) -> bool {
-        if (path.size() < lower.size())
-          return false;
-        const StringView end = path.substr(path.size() - lower.size());
-        for (usize i = 0; i < lower.size(); ++i)
-          if ((end[i] >= 'A' && end[i] <= 'Z' ? static_cast<char>(end[i] - 'A' + 'a') : end[i]) != lower[i])
-            return false;
-        return true;
-      };
-      if (ends(".png"))
-        return EImageEncoding::Png;
-      if (ends(".jpg") || ends(".jpeg"))
-        return EImageEncoding::Jpeg;
-      if (ends(".ktx2"))
-        return EImageEncoding::Ktx2;
-      if (ends(".dds"))
-        return EImageEncoding::Dds;
-      if (ends(".webp"))
-        return EImageEncoding::Webp;
-      return EImageEncoding::Unknown;
-    }
-
     /** @brief Turns the materials of MTL files into those of a scene. */
     class AU_LIFETIME(arena) MaterialBuilder
     {

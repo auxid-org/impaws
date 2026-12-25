@@ -29,6 +29,8 @@
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtc/type_precision.hpp>
 
+#include <array>
+
 static_assert(sizeof(glm::vec2) == 2 * sizeof(float));
 static_assert(sizeof(glm::vec3) == 3 * sizeof(float));
 static_assert(sizeof(glm::vec4) == 4 * sizeof(float));
@@ -63,5 +65,57 @@ namespace impw::math
   [[nodiscard]] inline auto vec4(float x, float y, float z, float w) -> glm::vec4
   {
     return {x, y, z, w};
+  }
+
+  /** @brief The rotation with these x, y, z and w. */
+  AU_TRUSTED("GLM only stores the numbers")
+
+  [[nodiscard]] inline auto quat(float x, float y, float z, float w) -> glm::quat
+  {
+    return {w, x, y, z}; // The constructor takes w first.
+  }
+
+  /** @brief A matrix from its 16 numbers, column by column. */
+  AU_TRUSTED("4 columns of 4 numbers")
+
+  [[nodiscard]] inline auto mat4(const std::array<float, 16> &m) -> glm::mat4
+  {
+    return {m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15]};
+  }
+
+  /** @brief The 16 numbers of a matrix, column by column. */
+  AU_TRUSTED("4 columns of 4 numbers")
+
+  [[nodiscard]] inline auto numbers(const glm::mat4 &m) -> std::array<float, 16>
+  {
+    return {m[0].x, m[0].y, m[0].z, m[0].w, m[1].x, m[1].y, m[1].z, m[1].w,
+            m[2].x, m[2].y, m[2].z, m[2].w, m[3].x, m[3].y, m[3].z, m[3].w};
+  }
+
+  /** @brief a * b: what applies b first, and then a. */
+  AU_TRUSTED("only arithmetic")
+
+  [[nodiscard]] inline auto multiply(const glm::mat4 &a, const glm::mat4 &b) -> glm::mat4
+  {
+    return a * b;
+  }
+
+  /** @brief The matrix that scales first, then rotates, and then moves. @p rotation has length 1. */
+  AU_TRUSTED("only arithmetic")
+
+  [[nodiscard]] inline auto compose(const glm::vec3 &translation, const glm::quat &rotation, const glm::vec3 &scale)
+      -> glm::mat4
+  {
+    const glm::mat3 r = glm::mat3_cast(rotation);
+    return {glm::vec4(r[0] * scale.x, 0.0f), glm::vec4(r[1] * scale.y, 0.0f), glm::vec4(r[2] * scale.z, 0.0f),
+            glm::vec4(translation, 1.0f)};
+  }
+
+  /** @brief The rotation that turns the axes into these three, which have length 1 and right angles between them. */
+  AU_TRUSTED("only arithmetic")
+
+  [[nodiscard]] inline auto quat_from_axes(const glm::vec3 &x, const glm::vec3 &y, const glm::vec3 &z) -> glm::quat
+  {
+    return glm::normalize(glm::quat_cast(glm::mat3(x, y, z)));
   }
 } // namespace impw::math

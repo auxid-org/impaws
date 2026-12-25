@@ -146,6 +146,21 @@ private:
   [[nodiscard]] auto parse_f64(StringView text) -> Option<f64>;
   [[nodiscard]] auto parse_f32(StringView text) -> Option<f32>;
 
+  /** @brief The text that a JSON string, without its quotes, stands for. What isn't right in it becomes U+FFFD. */
+  [[nodiscard]] auto unescape_json(StringView text) -> String;
+
+  /** @brief @p text with "%20" and the like as the bytes that they stand for. */
+  [[nodiscard]] auto unescape_uri(StringView text) -> String;
+
+  /** @brief The bytes that Base64 text stands for, or an empty Option if it isn't valid. "=" may be missing. */
+  [[nodiscard]] auto decode_base64(StringView text) -> Option<Vec<u8>>;
+
+  /** @brief The kind of an image, by the end of its file name. */
+  [[nodiscard]] auto encoding_of(StringView path) -> EImageEncoding;
+
+  /** @brief The kind of an image, by its first bytes. */
+  [[nodiscard]] auto encoding_of(Span<const u8> bytes) -> EImageEncoding;
+
   /** @brief True if the three numbers are finite. */
   [[nodiscard]] inline auto is_finite(const glm::vec3 &v) -> bool
   {
@@ -329,7 +344,7 @@ private:
   [[nodiscard]] auto keep_indices(const Arena &AU_IN(arena) arena, const Vec<u32> &indices, usize vertex_count)
       -> Result<IndexStream AU_IN(arena)>;
 
-  [[nodiscard]] auto bounds_of(const Vec<glm::vec3> &positions) -> Aabb;
+  [[nodiscard]] auto bounds_of(Span<const glm::vec3> positions) -> Aabb;
 
   /** @brief A scene for a format that has no hierarchy: one node for each mesh, and the default material. */
   [[nodiscard]] auto flat_scene(const Arena &AU_IN(arena) arena, const Vec<Mesh AU_IN(arena)> &meshes, EFormat format)
@@ -347,6 +362,10 @@ private:
 
   [[nodiscard]] auto import_obj(const Arena &AU_IN(arena) arena, Span<const u8> bytes, const ImportOptions &options,
                                 Context &context) -> Result<SceneData AU_IN(arena)>;
+
+  /** @brief Imports .gltf and .glb. */
+  [[nodiscard]] auto import_gltf(const Arena &AU_IN(arena) arena, Span<const u8> bytes, const ImportOptions &options,
+                                 Context &context) -> Result<SceneData AU_IN(arena)>;
 
   // -----------------------------------------------------------------------------
   // Validator
