@@ -12,11 +12,11 @@
   </p>
 </div>
 
-Impaws is a C++20 library for importing 3D assets: meshes, materials, scenes, skeletons and animations. It is written the [Rigid C++](https://github.com/I-A-S/Rigid-Cpp) way, with no exceptions, no RTTI and explicit allocators, and is built on [Auxid](https://github.com/auxid-org/Auxid).
+Impaws is a C++20 library for importing 3D assets: meshes, materials, scenes, skeletons and animations. It is written the [Rigid C++](https://github.com/I-A-S/Rigid-Cpp) way, with no exceptions, no RTTI and explicit allocators, and is built on [Auxid](https://github.com/auxid-org/libauxid).
 
 ## Use of AI in Impaws
 
-Impaws is built on top of [Auxid](https://github.com/auxid-org/Auxid), an effort by IASoft to build a platform for AI Agents which enables them to build safer and more stable codebases on their own. **Human engineers make the design and architectural decisions and direct the flow of agents that write the actual code**. As you can see from our [AI-Human Map](AI-Human-Map.md), **Impaws is written largely by agents led by IASoft engineers following this philosophy**. We're curiously watching how AI is shaping the industry while acknowledging that AI has already become a core part of SWE in 2027 and that we seem to be heading towards AI agents writing most of production code.
+Impaws is built on top of [Auxid](https://github.com/auxid-org/libauxid), an effort by IASoft to build a platform for AI Agents which enables them to build safer and more stable codebases on their own. **Human engineers make the design and architectural decisions and direct the flow of agents that write the actual code**. As you can see from our [AI-Human Map](AI-Human-Map.md), **Impaws is written largely by agents led by IASoft engineers following this philosophy**. We're curiously watching how AI is shaping the industry while acknowledging that AI has already become a core part of SWE in 2027 and that we seem to be heading towards AI agents writing most of production code.
 
 ## Status
 
@@ -27,7 +27,7 @@ Early development, without a stable API. glTF 2.0 (.gltf and .glb), FBX, OBJ (wi
 You need CMake 3.28 or newer, Ninja, and Clang 21 or newer (22 or newer on Windows, because of Microsoft's C++ library). Clone with submodules:
 
 ```bash
-git clone --recursive https://github.com/auxid-org/Impaws.git
+git clone --recursive https://github.com/auxid-org/impaws.git
 ```
 
 Then build and run the tests:
@@ -77,7 +77,7 @@ Auxid, iamath and the vendored libraries below are git submodules or files under
 
 | Library | License |
 | --- | --- |
-| [Auxid](https://github.com/auxid-org/Auxid) | Apache-2.0 or MIT |
+| [Auxid](https://github.com/auxid-org/libauxid) | Apache-2.0 or MIT |
 | [ufbx](https://github.com/ufbx/ufbx) | MIT or public domain |
 | [cgltf](https://github.com/jkuhlmann/cgltf) | MIT |
 | [Wuffs](https://github.com/google/wuffs) | Apache-2.0 |
