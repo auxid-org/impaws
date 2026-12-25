@@ -4,7 +4,7 @@ set(SRC_FILES
 )
 
 add_executable(TestSuite ${SRC_FILES})
-target_link_libraries(TestSuite PRIVATE libauxid impaws impaws_c)
+target_link_libraries(TestSuite PRIVATE libauxid libauxid-test impaws impaws_c)
 target_include_directories(TestSuite PRIVATE "${impaws_ROOT}/src/hpp")
 set_target_properties(TestSuite PROPERTIES CXX_SCAN_FOR_MODULES ON)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND WIN32)

@@ -26,3 +26,7 @@ set(EARCUT_BUILD_BENCH OFF CACHE BOOL "" FORCE)
 set(EARCUT_BUILD_VIZ OFF CACHE BOOL "" FORCE)
 
 FetchContent_MakeAvailable(glm meshoptimizer earcut)
+
+# Plain members x, y, z and w instead of unions, which Strict code may not read. The layout stays the same.
+# Everything that uses Impaws has to see the same definition, so it is attached to the target.
+target_compile_definitions(glm-header-only INTERFACE GLM_FORCE_XYZW_ONLY)

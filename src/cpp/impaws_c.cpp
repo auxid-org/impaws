@@ -458,8 +458,8 @@ namespace
     if (!convert_limits(local.limits, out.options.limits))
       return au::fail(bad_struct("limits"));
 
-    AU_TRY(out.options.file_system, convert_file_system(local.file_system, out));
-    AU_TRY(out.options.allocator, convert_allocator(local.allocator, out));
+    out.options.file_system = AU_TRY(convert_file_system(local.file_system, out));
+    out.options.allocator = AU_TRY(convert_allocator(local.allocator, out));
 
     out.bridge = CallbackBridge{local.progress, local.progress_user_data, local.log, local.log_user_data};
     if (local.progress != nullptr)
@@ -498,7 +498,7 @@ namespace
     if (!convert_limits(local.limits, out.options.limits))
       return au::fail(bad_struct("limits"));
 
-    AU_TRY(out.options.allocator, convert_allocator(local.allocator, out));
+    out.options.allocator = AU_TRY(convert_allocator(local.allocator, out));
 
     out.bridge = CallbackBridge{local.progress, local.progress_user_data, local.log, local.log_user_data};
     if (local.progress != nullptr)
@@ -526,7 +526,7 @@ namespace
       return au::fail(bad_struct("options"));
 
     out.options.flags = static_cast<impw::EExportFlags>(local.flags);
-    AU_TRY(out.options.allocator, convert_allocator(local.allocator, out));
+    out.options.allocator = AU_TRY(convert_allocator(local.allocator, out));
 
     out.bridge = CallbackBridge{nullptr, nullptr, local.log, local.log_user_data};
     if (local.log != nullptr)
@@ -553,7 +553,7 @@ namespace
     out.options.resize_height = local.resize_height;
     if (!convert_limits(local.limits, out.options.limits))
       return au::fail(bad_struct("limits"));
-    AU_TRY(out.options.file_system, convert_file_system(local.file_system, out));
+    out.options.file_system = AU_TRY(convert_file_system(local.file_system, out));
     return {};
   }
 
