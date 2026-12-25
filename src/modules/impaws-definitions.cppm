@@ -9,7 +9,7 @@
 
 module;
 
-#include <impaws/math.hpp>
+#include <auxid/macros.hpp>
 
 #include <type_traits>
 #include <utility>
@@ -23,6 +23,7 @@ module;
 export module impaws.definitions;
 
 import auxid;
+export import iamath;
 
 export namespace impw
 {
@@ -329,7 +330,7 @@ private:
     bool b{false};
     i64 i{0};
     f64 f{0.0};
-    glm::vec3 v{};
+    iamath::vec3 v{};
     StringView AU_IN(arena) string{};
     Span<const u8> AU_IN(arena) bytes{};
   };
@@ -341,8 +342,8 @@ private:
   /** @brief An axis-aligned bounding box. */
   struct Aabb
   {
-    glm::vec3 min{};
-    glm::vec3 max{};
+    iamath::vec3 min{};
+    iamath::vec3 max{};
   };
 
   /**
@@ -368,12 +369,12 @@ private:
     u32 camera{INVALID_INDEX};
     u32 light{INVALID_INDEX};
 
-    glm::vec3 translation{};
-    glm::quat rotation{math::NO_ROTATION};
-    glm::vec3 scale{math::ONE3};
+    iamath::vec3 translation{};
+    iamath::quat rotation{};
+    iamath::vec3 scale{1.0f, 1.0f, 1.0f};
 
-    glm::mat4 local_matrix{math::IDENTITY};
-    glm::mat4 world_matrix{math::IDENTITY};
+    iamath::mat4 local_matrix{};
+    iamath::mat4 world_matrix{};
 
     ENodeFlags flags{ENodeFlags::None};
     MetaRange metadata{};
@@ -435,14 +436,14 @@ private:
   struct AU_LIFETIME(arena) UvSet
   {
     StringView AU_IN(arena) name{};
-    Span<const glm::vec2> AU_IN(arena) uv{};
+    Span<const iamath::vec2> AU_IN(arena) uv{};
   };
 
   /** @brief A named vertex colour set, in linear RGBA. */
   struct AU_LIFETIME(arena) ColorSet
   {
     StringView AU_IN(arena) name{};
-    Span<const glm::vec4> AU_IN(arena) rgba{};
+    Span<const iamath::vec4> AU_IN(arena) rgba{};
   };
 
   /**
@@ -452,17 +453,17 @@ private:
    */
   struct AU_LIFETIME(arena) SkinInfluences
   {
-    Span<const glm::u16vec4> AU_IN(arena) joints{};
-    Span<const glm::vec4> AU_IN(arena) weights{};
+    Span<const iamath::u16vec4> AU_IN(arena) joints{};
+    Span<const iamath::vec4> AU_IN(arena) weights{};
   };
 
   /** @brief A morph target (blend shape). Each delta stream is empty or has one element per vertex. */
   struct AU_LIFETIME(arena) MorphTarget
   {
     StringView AU_IN(arena) name{};
-    Span<const glm::vec3> AU_IN(arena) position_deltas{};
-    Span<const glm::vec3> AU_IN(arena) normal_deltas{};
-    Span<const glm::vec3> AU_IN(arena) tangent_deltas{};
+    Span<const iamath::vec3> AU_IN(arena) position_deltas{};
+    Span<const iamath::vec3> AU_IN(arena) normal_deltas{};
+    Span<const iamath::vec3> AU_IN(arena) tangent_deltas{};
   };
 
   /**
@@ -513,9 +514,9 @@ private:
 
     IndexStream AU_IN(arena) indices{};
 
-    Span<const glm::vec3> AU_IN(arena) positions{};
-    Span<const glm::vec3> AU_IN(arena) normals{};
-    Span<const glm::vec4> AU_IN(arena) tangents{};
+    Span<const iamath::vec3> AU_IN(arena) positions{};
+    Span<const iamath::vec3> AU_IN(arena) normals{};
+    Span<const iamath::vec4> AU_IN(arena) tangents{};
     Span<const UvSet AU_IN(arena)> AU_IN(arena) uv_sets{};
     Span<const ColorSet AU_IN(arena)> AU_IN(arena) color_sets{};
 
@@ -558,9 +559,9 @@ private:
    */
   struct TextureTransform
   {
-    glm::vec2 offset{};
+    iamath::vec2 offset{};
     f32 rotation{0.0f};
-    glm::vec2 scale{math::ONE2};
+    iamath::vec2 scale{1.0f, 1.0f};
   };
 
   /**
@@ -583,7 +584,7 @@ private:
   {
     f32 factor{1.0f};
     TextureRef texture{}; ///< Alpha channel.
-    glm::vec3 color_factor{math::ONE3};
+    iamath::vec3 color_factor{1.0f, 1.0f, 1.0f};
     TextureRef color_texture{};
   };
 
@@ -600,7 +601,7 @@ private:
   /** @brief KHR_materials_sheen. */
   struct SheenParams
   {
-    glm::vec3 color_factor{};
+    iamath::vec3 color_factor{};
     TextureRef color_texture{};
     f32 roughness_factor{0.0f};
     TextureRef roughness_texture{};
@@ -619,7 +620,7 @@ private:
     f32 thickness_factor{0.0f};
     TextureRef thickness_texture{};
     f32 attenuation_distance{0.0f}; ///< 0 means infinite.
-    glm::vec3 attenuation_color{math::ONE3};
+    iamath::vec3 attenuation_color{1.0f, 1.0f, 1.0f};
   };
 
   /** @brief KHR_materials_anisotropy. */
@@ -648,10 +649,10 @@ private:
   struct LegacyParams
   {
     ELegacyShading shading{ELegacyShading::Unknown};
-    glm::vec3 diffuse{};
-    glm::vec3 specular{};
-    glm::vec3 ambient{};
-    glm::vec3 emissive{};
+    iamath::vec3 diffuse{};
+    iamath::vec3 specular{};
+    iamath::vec3 ambient{};
+    iamath::vec3 emissive{};
     f32 shininess{0.0f};
     f32 opacity{1.0f};
     TextureRef diffuse_texture{};
@@ -675,14 +676,14 @@ private:
     EMaterialFlags flags{EMaterialFlags::None};
     EMaterialExtensions extensions{EMaterialExtensions::None};
 
-    glm::vec4 base_color_factor{math::ONE4};
+    iamath::vec4 base_color_factor{1.0f, 1.0f, 1.0f, 1.0f};
     TextureRef base_color_texture{};
     f32 metallic_factor{1.0f};
     f32 roughness_factor{1.0f};
     TextureRef metallic_roughness_texture{}; ///< G = roughness, B = metallic.
     TextureRef normal_texture{};
     TextureRef occlusion_texture{};
-    glm::vec3 emissive_factor{};
+    iamath::vec3 emissive_factor{};
     f32 emissive_strength{1.0f};
     TextureRef emissive_texture{};
 
@@ -813,7 +814,7 @@ private:
     u32 root_node{INVALID_INDEX};
     Span<const u32> AU_IN(arena) joint_nodes{};
     Span<const u32> AU_IN(arena) joint_parents{};
-    Span<const glm::mat4> AU_IN(arena) inverse_bind{};
+    Span<const iamath::mat4> AU_IN(arena) inverse_bind{};
     MetaRange metadata{};
   };
 
@@ -961,7 +962,7 @@ private:
   {
     StringView AU_IN(arena) name{};
     ELightType type{ELightType::Point};
-    glm::vec3 color{math::ONE3};
+    iamath::vec3 color{1.0f, 1.0f, 1.0f};
     f32 intensity{1.0f};
     f32 range{0.0f};
     f32 inner_cone{0.0f};
@@ -996,7 +997,7 @@ private:
   struct AU_LIFETIME(arena) SceneData
   {
     SceneInfo AU_IN(arena) info{};
-    glm::dvec3 origin{}; ///< Offset removed by EImportFlags::RebaseLargeCoordinates.
+    iamath::dvec3 origin{}; ///< Offset removed by EImportFlags::RebaseLargeCoordinates.
 
     Span<const Node AU_IN(arena)> AU_IN(arena) nodes{}; ///< Depth-first pre-order.
     Span<const u32> AU_IN(arena) root_nodes{};          ///< Several roots allowed.

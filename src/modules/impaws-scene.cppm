@@ -9,7 +9,7 @@
 
 module;
 
-#include <impaws/math.hpp>
+#include <auxid/macros.hpp>
 
 #include <algorithm>
 #include <cstring>
@@ -26,6 +26,7 @@ module;
 export module impaws.scene;
 
 import auxid;
+import iamath;
 import impaws.definitions;
 
 AU_PROFILE(trusted,

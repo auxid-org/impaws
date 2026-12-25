@@ -35,7 +35,7 @@ target_sources(impaws PRIVATE ${impaws_VENDOR})
 set_source_files_properties(${impaws_VENDOR} PROPERTIES COMPILE_OPTIONS "-w")
 target_include_directories(impaws SYSTEM PRIVATE "${impaws_ROOT}/vendor/cgltf" "${impaws_ROOT}/vendor/ufbx")
 
-target_link_libraries(impaws PUBLIC libauxid glm::glm-header-only)
+target_link_libraries(impaws PUBLIC libauxid iamath)
 set_target_properties(impaws PROPERTIES CXX_SCAN_FOR_MODULES ON)
 
 # The C API: a thin shim over the C++ API, with every symbol hidden except IMPAWS_API ones.

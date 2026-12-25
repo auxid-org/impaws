@@ -11,7 +11,7 @@
 // animation, as OBJ. The OBJ file says where every vertex has to be, so these tests put the imported scene into that
 // pose, as a program that uses Impaws would, and compare.
 
-#include <impaws/math.hpp>
+#include <auxid/macros.hpp>
 
 #include <algorithm>
 #include <array>
@@ -61,25 +61,25 @@ namespace
     return out;
   }
 
-  auto transform(const glm::mat4 &matrix, const glm::vec3 &p) -> glm::vec3
+  auto transform(const iamath::mat4 &matrix, const iamath::vec3 &p) -> iamath::vec3
   {
-    const std::array<float, 16> m = impw::math::numbers(matrix);
-    return impw::math::vec3(m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12], m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13],
-                            m[2] * p.x + m[6] * p.y + m[10] * p.z + m[14]);
+    const std::array<float, 16> m = iamath::to_numbers(matrix);
+    return iamath::vec3{m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12], m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13],
+                        m[2] * p.x + m[6] * p.y + m[10] * p.z + m[14]};
   }
 
   /** @brief A scene at one moment. */
   struct Pose
   {
-    Vec<glm::mat4> world{};
+    Vec<iamath::mat4> world{};
     Vec<Vec<f32>> weights{}; ///< Of the morph targets, for each node. Empty for the default ones.
   };
 
   auto pose_of(const impw::SceneData &scene, StringView clip_name, f32 time) -> Pose
   {
-    Vec<glm::vec3> translation;
-    Vec<glm::quat> rotation;
-    Vec<glm::vec3> scale;
+    Vec<iamath::vec3> translation;
+    Vec<iamath::quat> rotation;
+    Vec<iamath::vec3> scale;
     Pose pose;
     for (const impw::Node &node : scene.nodes)
     {
@@ -98,65 +98,65 @@ namespace
       {
         const Vec<f32> v = sample(channel, time);
         if (channel.path == impw::EChannelPath::Translation)
-          translation[channel.node] = impw::math::vec3(v[0], v[1], v[2]);
+          translation[channel.node] = iamath::vec3{v[0], v[1], v[2]};
         else if (channel.path == impw::EChannelPath::Rotation)
-          rotation[channel.node] = impw::math::quat(v[0], v[1], v[2], v[3]);
+          rotation[channel.node] = iamath::quat{v[0], v[1], v[2], v[3]};
         else if (channel.path == impw::EChannelPath::Scale)
-          scale[channel.node] = impw::math::vec3(v[0], v[1], v[2]);
+          scale[channel.node] = iamath::vec3{v[0], v[1], v[2]};
         else
           pose.weights[channel.node] = v;
       }
     }
     for (usize i = 0; i < scene.nodes.size(); ++i)
     {
-      const glm::mat4 local = impw::math::compose(translation[i], rotation[i], scale[i]);
+      const iamath::mat4 local = iamath::compose(translation[i], rotation[i], scale[i]);
       const u32 parent = scene.nodes[i].parent;
-      pose.world.push_back(parent == impw::INVALID_INDEX ? local : impw::math::multiply(pose.world[parent], local));
+      pose.world.push_back(parent == impw::INVALID_INDEX ? local : pose.world[parent] * local);
     }
     return pose;
   }
 
   /** @brief Where all vertices of the triangles are. */
-  auto vertices_of(const impw::SceneData &scene, const Pose &pose) -> Vec<glm::vec3>
+  auto vertices_of(const impw::SceneData &scene, const Pose &pose) -> Vec<iamath::vec3>
   {
-    Vec<glm::vec3> out;
+    Vec<iamath::vec3> out;
     for (usize n = 0; n < scene.nodes.size(); ++n)
       for (const u32 index : scene.nodes[n].meshes)
       {
         const impw::Mesh &mesh = scene.meshes[index];
         if (mesh.primitive != impw::EPrimitive::Triangles)
           continue;
-        Vec<glm::mat4> joints;
+        Vec<iamath::mat4> joints;
         if (!mesh.skin.empty())
         {
           const impw::Skeleton &skeleton = scene.skeletons[mesh.skeleton];
           for (usize j = 0; j < skeleton.joint_nodes.size(); ++j)
-            joints.push_back(impw::math::multiply(pose.world[skeleton.joint_nodes[j]], skeleton.inverse_bind[j]));
+            joints.push_back(pose.world[skeleton.joint_nodes[j]] * skeleton.inverse_bind[j]);
         }
         for (usize v = 0; v < mesh.vertex_count; ++v)
         {
-          glm::vec3 p = mesh.positions[v];
+          iamath::vec3 p = mesh.positions[v];
           for (usize t = 0; t < mesh.morph_targets.size(); ++t)
           {
             const f32 weight = pose.weights[n].empty() ? mesh.morph_default_weights[t] : pose.weights[n][t];
-            const glm::vec3 d = mesh.morph_targets[t].position_deltas[v];
-            p = impw::math::vec3(p.x + d.x * weight, p.y + d.y * weight, p.z + d.z * weight);
+            const iamath::vec3 d = mesh.morph_targets[t].position_deltas[v];
+            p = iamath::vec3{p.x + d.x * weight, p.y + d.y * weight, p.z + d.z * weight};
           }
           if (joints.empty())
           {
             out.push_back(transform(pose.world[n], p));
             continue;
           }
-          glm::vec3 sum{};
+          iamath::vec3 sum{};
           for (const impw::SkinInfluences &set : mesh.skin)
           {
-            const glm::u16vec4 j = set.joints[v];
-            const glm::vec4 w = set.weights[v];
+            const iamath::u16vec4 j = set.joints[v];
+            const iamath::vec4 w = set.weights[v];
             for (const auto &[joint, weight] : {std::pair<u32, f32>{j.x, w.x}, std::pair<u32, f32>{j.y, w.y},
                                                 std::pair<u32, f32>{j.z, w.z}, std::pair<u32, f32>{j.w, w.w}})
             {
-              const glm::vec3 at = transform(joints[joint], p);
-              sum = impw::math::vec3(sum.x + at.x * weight, sum.y + at.y * weight, sum.z + at.z * weight);
+              const iamath::vec3 at = transform(joints[joint], p);
+              sum = iamath::vec3{sum.x + at.x * weight, sum.y + at.y * weight, sum.z + at.z * weight};
             }
           }
           out.push_back(sum);
@@ -166,7 +166,7 @@ namespace
   }
 
   /** @brief How far the point of @p from that is worst off is from the nearest one of @p to, up to @p most. */
-  auto distance(const Vec<glm::vec3> &from, const Vec<glm::vec3> &to, f32 most) -> f32
+  auto distance(const Vec<iamath::vec3> &from, const Vec<iamath::vec3> &to, f32 most) -> f32
   {
     // Sorted by x, as whole steps in the upper half of the number, and the index of the point in the lower half.
     Vec<u64> by_x;
@@ -175,7 +175,7 @@ namespace
       by_x.push_back((step(to[i].x) << 32) | i);
     std::ranges::sort(by_x);
     f32 worst = 0.0f;
-    for (const glm::vec3 &p : from)
+    for (const iamath::vec3 &p : from)
     {
       const u64 here = step(p.x);
       usize low = 0;
@@ -191,7 +191,7 @@ namespace
       f32 best = most;
       for (usize i = low; i < by_x.size() && (by_x[i] >> 32) <= here + 1; ++i)
       {
-        const glm::vec3 &q = to[by_x[i] & 0xFFFFFFFFu];
+        const iamath::vec3 &q = to[by_x[i] & 0xFFFFFFFFu];
         const f64 x = f64{p.x} - q.x, y = f64{p.y} - q.y, z = f64{p.z} - q.z;
         best = std::min(best, static_cast<f32>(std::sqrt(x * x + y * y + z * z)));
       }
@@ -276,15 +276,15 @@ namespace
       if (model.clip.empty() ? &clip == &scene.clips[0] : clip.name == StringView(model.clip))
         start = number_in(scene, clip.metadata, "start_time");
     const f32 time = model.time < 0.0f ? -1.0f : static_cast<f32>(std::max(f64{model.time} - start, 0.0));
-    const Vec<glm::vec3> found = vertices_of(scene, pose_of(scene, model.clip, time));
-    Vec<glm::vec3> expected = vertices_of(obj->data(), pose_of(obj->data(), "", -1.0f));
+    const Vec<iamath::vec3> found = vertices_of(scene, pose_of(scene, model.clip, time));
+    Vec<iamath::vec3> expected = vertices_of(obj->data(), pose_of(obj->data(), "", -1.0f));
     const f32 unit = static_cast<f32>(scene.info.source_unit_to_metres) / model.scale;
     f32 size = 1.0e-6f;
-    for (glm::vec3 &p : expected)
+    for (iamath::vec3 &p : expected)
     {
-      p = impw::math::vec3(p.x * unit, p.y * unit, p.z * unit);
+      p = iamath::vec3{p.x * unit, p.y * unit, p.z * unit};
       if (scene.info.source_up_axis == impw::EUpAxis::PositiveZ)
-        p = impw::math::vec3(p.x, p.z, -p.y);
+        p = iamath::vec3{p.x, p.z, -p.y};
       if (scene.info.source_handedness == impw::EHandedness::Left)
         p.x = -p.x;
       size = std::max(size, std::max(std::max(std::fabs(p.x), std::fabs(p.y)), std::fabs(p.z)));

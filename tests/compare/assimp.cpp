@@ -10,7 +10,7 @@
 // Imports models with Impaws and with assimp, and compares sums that don't depend on the order of vertices or meshes.
 // Not part of the normal build: configure with -Dimpaws_COMPARE=ON, and run `CompareAssimp MODEL...`.
 
-#include <impaws/math.hpp>
+#include <auxid/macros.hpp>
 
 #include <algorithm>
 #include <array>
@@ -119,7 +119,7 @@ namespace
         const impw::Mesh &mesh = scene.meshes[index];
         if (mesh.primitive != impw::EPrimitive::Triangles)
           continue;
-        const std::array<float, 16> m = impw::math::numbers(node.world_matrix);
+        const std::array<float, 16> m = iamath::to_numbers(node.world_matrix);
         const impw::Material &material = scene.materials[mesh.material];
         const std::array<f64, 5> values{material.base_color_factor.x, material.base_color_factor.y,
                                         material.base_color_factor.z, material.metallic_factor,
@@ -131,14 +131,14 @@ namespace
           for (usize k = 0; k < 3; ++k)
           {
             const usize v = mesh.indices.count() == 0 ? i + k : usize{mesh.indices.at(i + k)};
-            const glm::vec3 p = mesh.positions[v];
+            const iamath::vec3 p = mesh.positions[v];
             for (usize r = 0; r < 3; ++r)
               corners[k].position[r] = f64{m[r]} * p.x + f64{m[4 + r]} * p.y + f64{m[8 + r]} * p.z + m[12 + r];
             if (!mesh.uv_sets.empty())
               corners[k].uv = {mesh.uv_sets[0].uv[v].x, mesh.uv_sets[0].uv[v].y};
             if (!mesh.color_sets.empty())
             {
-              const glm::vec4 c = mesh.color_sets[0].rgba[v];
+              const iamath::vec4 c = mesh.color_sets[0].rgba[v];
               corners[k].color = {c.x, c.y, c.z, c.w};
             }
           }

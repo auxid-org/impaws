@@ -9,7 +9,7 @@
 
 module;
 
-#include <impaws/math.hpp>
+#include <auxid/macros.hpp>
 
 #include <array>
 
@@ -22,6 +22,7 @@ module;
 export module impaws.gltf;
 
 import auxid;
+import iamath;
 import impaws.definitions;
 
 export namespace impw::internal::gltf
@@ -145,9 +146,9 @@ export namespace impw::internal::gltf
     u32 camera{INVALID_INDEX};
     u32 light{INVALID_INDEX};
     Vec<f32> weights{};
-    glm::vec3 translation{};
-    glm::vec4 rotation{math::vec4(0.0f, 0.0f, 0.0f, 1.0f)}; ///< x, y, z, w, of any length.
-    glm::vec3 scale{math::ONE3};
+    iamath::vec3 translation{};
+    iamath::vec4 rotation{iamath::vec4{0.0f, 0.0f, 0.0f, 1.0f}}; ///< x, y, z, w, of any length.
+    iamath::vec3 scale{1.0f, 1.0f, 1.0f};
     Option<std::array<f32, 16>> matrix{}; ///< Instead of the three above. Column by column.
     bool is_child{false};
     String extras{};

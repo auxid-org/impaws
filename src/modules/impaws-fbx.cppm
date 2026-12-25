@@ -9,7 +9,7 @@
 
 module;
 
-#include <impaws/math.hpp>
+#include <auxid/macros.hpp>
 
 #include <array>
 
@@ -22,6 +22,7 @@ module;
 export module impaws.fbx;
 
 import auxid;
+import iamath;
 import impaws.definitions;
 
 export namespace impw::internal::fbx
@@ -38,7 +39,7 @@ export namespace impw::internal::fbx
     EMetaType type{EMetaType::Bool}; ///< Never Bytes.
     i64 i{0};                        ///< Also for Bool.
     f64 f{0.0};
-    glm::vec3 v{};
+    iamath::vec3 v{};
     String string{};
   };
 
@@ -50,9 +51,9 @@ export namespace impw::internal::fbx
     u32 mesh{INVALID_INDEX};
     u32 camera{INVALID_INDEX};
     u32 light{INVALID_INDEX};
-    glm::vec3 translation{};
-    glm::vec4 rotation{math::vec4(0.0f, 0.0f, 0.0f, 1.0f)}; ///< x, y, z, w.
-    glm::vec3 scale{math::ONE3};
+    iamath::vec3 translation{};
+    iamath::vec4 rotation{iamath::vec4{0.0f, 0.0f, 0.0f, 1.0f}}; ///< x, y, z, w.
+    iamath::vec3 scale{1.0f, 1.0f, 1.0f};
     Vec<u32> materials{}; ///< What Mesh::face_materials refers to when this node draws it.
     Vec<PropRecord> props{};
   };
@@ -71,8 +72,8 @@ export namespace impw::internal::fbx
   {
     ELayer kind{ELayer::Normal};
     String name{};
-    Vec<glm::vec4> values{}; ///< With 0 for the components that it doesn't have.
-    Vec<u32> indices{};      ///< One for each corner.
+    Vec<iamath::vec4> values{}; ///< With 0 for the components that it doesn't have.
+    Vec<u32> indices{};         ///< One for each corner.
   };
 
   /** @brief A polygon: some corners after each other. */
@@ -86,7 +87,7 @@ export namespace impw::internal::fbx
   struct MeshRecord
   {
     String name{};
-    Vec<glm::vec3> positions{};
+    Vec<iamath::vec3> positions{};
     Vec<u32> corners{}; ///< Which position each has.
     Vec<Face> faces{};
     Vec<Layer> layers{};
@@ -122,8 +123,8 @@ export namespace impw::internal::fbx
   {
     String name{};
     Vec<u32> places{}; ///< The positions that it moves. Those that don't exist in a mesh are to be ignored.
-    Vec<glm::vec3> positions{};
-    Vec<glm::vec3> normals{}; ///< Empty, or as many as positions.
+    Vec<iamath::vec3> positions{};
+    Vec<iamath::vec3> normals{}; ///< Empty, or as many as positions.
   };
 
   /** @brief The weight at which a shape is there as a whole. In between, the two next to each other are mixed. */
@@ -162,7 +163,7 @@ export namespace impw::internal::fbx
   struct Map
   {
     bool is_set{false};
-    glm::vec3 value{}; ///< The same three times if it is one number.
+    iamath::vec3 value{}; ///< The same three times if it is one number.
     u32 texture{INVALID_INDEX};
   };
 
@@ -229,7 +230,7 @@ export namespace impw::internal::fbx
   struct Keys
   {
     Vec<f64> times{}; ///< In seconds. They don't go back.
-    Vec<glm::vec4> values{};
+    Vec<iamath::vec4> values{};
   };
 
   struct NodeKeys

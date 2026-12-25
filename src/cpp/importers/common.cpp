@@ -9,7 +9,7 @@
 
 module;
 
-#include <impaws/math.hpp>
+#include <auxid/macros.hpp>
 
 #include <algorithm>
 #include <charconv>
@@ -170,19 +170,7 @@ namespace impw::internal
     return static_cast<f32>(*value);
   }
 
-  auto unit(const glm::vec3 &v) -> Option<glm::vec3>
-  {
-    const f64 x = v.x;
-    const f64 y = v.y;
-    const f64 z = v.z;
-    // The squares of all f32 fit into an f64, so only a vector without a direction ends here.
-    const f64 length = std::sqrt(x * x + y * y + z * z);
-    if (!(length > 0.0) || !std::isfinite(length))
-      return nullopt;
-    return math::vec3(static_cast<f32>(x / length), static_cast<f32>(y / length), static_cast<f32>(z / length));
-  }
-
-  auto face_normal(const glm::vec3 &a, const glm::vec3 &b, const glm::vec3 &c) -> Option<glm::vec3>
+  auto face_normal(const iamath::vec3 &a, const iamath::vec3 &b, const iamath::vec3 &c) -> Option<iamath::vec3>
   {
     const f64 ux = f64{b.x} - a.x, uy = f64{b.y} - a.y, uz = f64{b.z} - a.z;
     const f64 vx = f64{c.x} - a.x, vy = f64{c.y} - a.y, vz = f64{c.z} - a.z;
@@ -193,31 +181,13 @@ namespace impw::internal
     const f64 most = std::max(std::max(std::fabs(x), std::fabs(y)), std::fabs(z));
     if (!(most > 0.0) || !std::isfinite(most))
       return nullopt;
-    return unit(math::vec3(static_cast<f32>(x / most), static_cast<f32>(y / most), static_cast<f32>(z / most)));
+    return iamath::normalize(
+        iamath::vec3{static_cast<f32>(x / most), static_cast<f32>(y / most), static_cast<f32>(z / most)});
   }
 
-  auto unit_quat(const glm::vec4 &q) -> glm::quat
+  auto unit_quat(const iamath::vec4 &q) -> iamath::quat
   {
-    const f64 length = std::sqrt(f64{q.x} * q.x + f64{q.y} * q.y + f64{q.z} * q.z + f64{q.w} * q.w);
-    if (!(length > 0.0) || !std::isfinite(length))
-      return math::NO_ROTATION;
-    return math::quat(static_cast<f32>(q.x / length), static_cast<f32>(q.y / length), static_cast<f32>(q.z / length),
-                      static_cast<f32>(q.w / length));
-  }
-
-  auto dot(const glm::vec3 &a, const glm::vec3 &b) -> f32
-  {
-    return a.x * b.x + a.y * b.y + a.z * b.z;
-  }
-
-  auto cross(const glm::vec3 &a, const glm::vec3 &b) -> glm::vec3
-  {
-    return math::vec3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
-  }
-
-  auto length_of(const glm::vec3 &v) -> f32
-  {
-    return static_cast<f32>(std::sqrt(f64{v.x} * v.x + f64{v.y} * v.y + f64{v.z} * v.z));
+    return iamath::normalize(iamath::quat{q.x, q.y, q.z, q.w}).value_or(iamath::quat{});
   }
 
   auto linear_from_srgb(f32 x) -> f32
@@ -225,15 +195,15 @@ namespace impw::internal
     return x <= 0.04045f ? x / 12.92f : std::pow((x + 0.055f) / 1.055f, 2.4f);
   }
 
-  auto Triangulator::flatten(const Vec<glm::vec3> &positions, const Vec<u32> &corners) -> void
+  auto Triangulator::flatten(const Vec<iamath::vec3> &positions, const Vec<u32> &corners) -> void
   {
     // Newell's method: the normal of a polygon, also if it isn't quite flat.
-    const glm::vec3 &origin = positions[corners[0]];
+    const iamath::vec3 &origin = positions[corners[0]];
     f64 nx = 0.0, ny = 0.0, nz = 0.0;
     for (usize i = 0; i < corners.size(); ++i)
     {
-      const glm::vec3 &a = positions[corners[i]];
-      const glm::vec3 &b = positions[corners[(i + 1) % corners.size()]];
+      const iamath::vec3 &a = positions[corners[i]];
+      const iamath::vec3 &b = positions[corners[(i + 1) % corners.size()]];
       const f64 ax = f64{a.x} - origin.x, ay = f64{a.y} - origin.y, az = f64{a.z} - origin.z;
       const f64 bx = f64{b.x} - origin.x, by = f64{b.y} - origin.y, bz = f64{b.z} - origin.z;
       nx += ay * bz - az * by;
@@ -246,7 +216,7 @@ namespace impw::internal
     const f64 x = std::fabs(nx), y = std::fabs(ny), z = std::fabs(nz);
     for (const u32 corner : corners)
     {
-      const glm::vec3 &p = positions[corner];
+      const iamath::vec3 &p = positions[corner];
       Point flat{};
       if (z >= x && z >= y)
         flat = nz >= 0.0 ? Point{p.x, p.y} : Point{p.y, p.x};
@@ -279,7 +249,7 @@ namespace impw::internal
     return true;
   }
 
-  auto Triangulator::cut(const Vec<glm::vec3> &positions, const Vec<u32> &corners, Vec<u32> &out) -> void
+  auto Triangulator::cut(const Vec<iamath::vec3> &positions, const Vec<u32> &corners, Vec<u32> &out) -> void
   {
     const auto add = [&out](u32 a, u32 b, u32 c) -> void {
       out.push_back(a);
@@ -408,17 +378,17 @@ namespace impw::internal
     {
       const Vec<u32> &joint = joints[set];
       const Vec<f32> &weight = weights[set];
-      Vec<glm::u16vec4> packed_joints;
-      Vec<glm::vec4> packed_weights;
+      Vec<iamath::u16vec4> packed_joints;
+      Vec<iamath::vec4> packed_weights;
       for (usize i = 0; i + 3 < joint.size() && i + 3 < weight.size(); i += 4)
       {
-        glm::u16vec4 four{};
+        iamath::u16vec4 four{};
         four.x = static_cast<u16>(joint[i]);
         four.y = static_cast<u16>(joint[i + 1]);
         four.z = static_cast<u16>(joint[i + 2]);
         four.w = static_cast<u16>(joint[i + 3]);
         packed_joints.push_back(four);
-        packed_weights.push_back(math::vec4(weight[i], weight[i + 1], weight[i + 2], weight[i + 3]));
+        packed_weights.push_back(iamath::vec4{weight[i], weight[i + 1], weight[i + 2], weight[i + 3]});
       }
       SkinInfluences influences{};
       influences.joints = AU_TRY(arena.keep(packed_joints));
@@ -428,13 +398,13 @@ namespace impw::internal
     return arena.keep(sets);
   }
 
-  auto bounds_of(Span<const glm::vec3> positions) -> Aabb
+  auto bounds_of(Span<const iamath::vec3> positions) -> Aabb
   {
     Aabb box{};
     if (positions.empty())
       return box;
     box = Aabb{positions[0], positions[0]};
-    for (const glm::vec3 &p : positions)
+    for (const iamath::vec3 &p : positions)
     {
       box.min.x = std::min(box.min.x, p.x);
       box.min.y = std::min(box.min.y, p.y);

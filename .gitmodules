@@ -13,3 +13,6 @@
 [submodule "vendor/MikkTSpace"]
 	path = vendor/MikkTSpace
 	url = https://github.com/mmikk/MikkTSpace
+[submodule "iamath"]
+	path = iamath
+	url = https://github.com/auxid-org/iamath.git

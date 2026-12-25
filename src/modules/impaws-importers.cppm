@@ -9,7 +9,7 @@
 
 module;
 
-#include <impaws/math.hpp>
+#include <auxid/macros.hpp>
 
 #include <array>
 #include <bit>
@@ -26,6 +26,7 @@ module;
 export module impaws.importers;
 
 import auxid;
+import iamath;
 import impaws.definitions;
 import impaws.scene;
 
@@ -171,23 +172,17 @@ private:
   [[nodiscard]] auto encoding_of(Span<const u8> bytes) -> EImageEncoding;
 
   /** @brief True if the three numbers are finite. */
-  [[nodiscard]] inline auto is_finite(const glm::vec3 &v) -> bool
+  [[nodiscard]] inline auto is_finite(const iamath::vec3 &v) -> bool
   {
     return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
   }
 
-  [[nodiscard]] auto dot(const glm::vec3 &a, const glm::vec3 &b) -> f32;
-  [[nodiscard]] auto cross(const glm::vec3 &a, const glm::vec3 &b) -> glm::vec3;
-  [[nodiscard]] auto length_of(const glm::vec3 &v) -> f32;
-
   /** @brief The rotation x, y, z, w with length 1, or no rotation if it has none. */
-  [[nodiscard]] auto unit_quat(const glm::vec4 &q) -> glm::quat;
-
-  /** @brief @p v with length 1, or an empty Option if it has no direction. */
-  [[nodiscard]] auto unit(const glm::vec3 &v) -> Option<glm::vec3>;
+  [[nodiscard]] auto unit_quat(const iamath::vec4 &q) -> iamath::quat;
 
   /** @brief The direction that a counter-clockwise triangle faces, or an empty Option if it has no area. */
-  [[nodiscard]] auto face_normal(const glm::vec3 &a, const glm::vec3 &b, const glm::vec3 &c) -> Option<glm::vec3>;
+  [[nodiscard]] auto face_normal(const iamath::vec3 &a, const iamath::vec3 &b, const iamath::vec3 &c)
+      -> Option<iamath::vec3>;
 
   /** @brief The words of a text file, one after the other. */
   class AU_LIFETIME(text) Words
@@ -319,7 +314,7 @@ public:
      * @param corners Which position each corner has. All exist, and there are at least 3.
      * @param out Gets numbers of corners, from 0 to corners.size() - 1, three for each triangle.
      */
-    auto cut(const Vec<glm::vec3> &positions, const Vec<u32> &corners, Vec<u32> &out) -> void;
+    auto cut(const Vec<iamath::vec3> &positions, const Vec<u32> &corners, Vec<u32> &out) -> void;
 
     /** @brief True if a polygon that isn't convex became a fan, because the limit was reached. */
     [[nodiscard]] auto gave_up() const -> bool
@@ -339,7 +334,7 @@ private:
       return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
     }
 
-    auto flatten(const Vec<glm::vec3> &positions, const Vec<u32> &corners) -> void;
+    auto flatten(const Vec<iamath::vec3> &positions, const Vec<u32> &corners) -> void;
     [[nodiscard]] auto is_ear(usize at) -> bool;
 
     auto take_steps(u64 count) -> void
@@ -380,7 +375,7 @@ private:
                                      const Vec<Vec<f32>> &weights)
       -> Result<Span<const SkinInfluences AU_IN(arena)> AU_IN(arena)>;
 
-  [[nodiscard]] auto bounds_of(Span<const glm::vec3> positions) -> Aabb;
+  [[nodiscard]] auto bounds_of(Span<const iamath::vec3> positions) -> Aabb;
 
   /** @brief A scene for a format that has no hierarchy: one node for each mesh, and the default material. */
   [[nodiscard]] auto flat_scene(const Arena &AU_IN(arena) arena, const Vec<Mesh AU_IN(arena)> &meshes, EFormat format)

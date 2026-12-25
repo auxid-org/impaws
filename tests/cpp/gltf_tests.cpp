@@ -7,7 +7,7 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
 
-#include <impaws/math.hpp>
+#include <auxid/macros.hpp>
 
 #include <array>
 #include <bit>
@@ -107,16 +107,16 @@ private:
     return std::fabs(a - b) < 1e-5f;
   }
 
-  auto near(const glm::vec3 &v, f32 x, f32 y, f32 z) -> bool
+  auto near(const iamath::vec3 &v, f32 x, f32 y, f32 z) -> bool
   {
     return near(v.x, x) && near(v.y, y) && near(v.z, z);
   }
 
   /** @brief Where a matrix takes the point 0, 0, 0. */
-  auto origin_of(const glm::mat4 &m) -> glm::vec3
+  auto origin_of(const iamath::mat4 &m) -> iamath::vec3
   {
-    const std::array<f32, 16> n = impw::math::numbers(m);
-    return impw::math::vec3(n[12], n[13], n[14]);
+    const std::array<f32, 16> n = iamath::to_numbers(m);
+    return iamath::vec3{n[12], n[13], n[14]};
   }
 
   // Four corners of a square (48 bytes), and the indices of a strip (8 bytes).

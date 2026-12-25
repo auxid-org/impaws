@@ -13,7 +13,7 @@
 
 module;
 
-#include <impaws/math.hpp>
+#include <auxid/macros.hpp>
 
 #include <algorithm>
 #include <array>
@@ -421,10 +421,10 @@ namespace impw::internal
     /** @brief The vertices of a file. */
     struct Vertices
     {
-      Vec<glm::vec3> positions{};
-      Vec<glm::vec3> normals{};
-      Vec<glm::vec2> uvs{};
-      Vec<glm::vec4> colors{};
+      Vec<iamath::vec3> positions{};
+      Vec<iamath::vec3> normals{};
+      Vec<iamath::vec2> uvs{};
+      Vec<iamath::vec4> colors{};
       Vec<Custom> custom{};
     };
 
@@ -504,18 +504,18 @@ namespace impw::internal
             value[slots[p]] = *number;
         }
         const auto real = [&value](ESlot slot) -> f32 { return static_cast<f32>(value[slot]); };
-        out.positions.push_back(math::vec3(real(SLOT_X), real(SLOT_Y), real(SLOT_Z)));
+        out.positions.push_back(iamath::vec3{real(SLOT_X), real(SLOT_Y), real(SLOT_Z)});
         if (has_normals)
         {
-          const glm::vec3 given = math::vec3(real(SLOT_NX), real(SLOT_NY), real(SLOT_NZ));
-          out.normals.push_back(unit(given).value_or(given));
+          const iamath::vec3 given = iamath::vec3{real(SLOT_NX), real(SLOT_NY), real(SLOT_NZ)};
+          out.normals.push_back(iamath::normalize(given).value_or(given));
         }
         if (has_uvs)
-          out.uvs.push_back(math::vec2(real(SLOT_U), 1.0f - real(SLOT_V))); // PLY starts at the bottom.
+          out.uvs.push_back(iamath::vec2{real(SLOT_U), 1.0f - real(SLOT_V)}); // PLY starts at the bottom.
         if (has_colors)
-          out.colors.push_back(math::vec4(channel(value[SLOT_RED], SLOT_RED), channel(value[SLOT_GREEN], SLOT_GREEN),
-                                          channel(value[SLOT_BLUE], SLOT_BLUE),
-                                          has[SLOT_ALPHA] ? channel(value[SLOT_ALPHA], SLOT_ALPHA) : 1.0f));
+          out.colors.push_back(iamath::vec4{channel(value[SLOT_RED], SLOT_RED), channel(value[SLOT_GREEN], SLOT_GREEN),
+                                            channel(value[SLOT_BLUE], SLOT_BLUE),
+                                            has[SLOT_ALPHA] ? channel(value[SLOT_ALPHA], SLOT_ALPHA) : 1.0f});
       }
       return out;
     }
@@ -575,7 +575,7 @@ namespace impw::internal
       return out;
     }
 
-    auto triangles_of(const Faces &faces, const Vec<glm::vec3> &positions, const ImportOptions &options,
+    auto triangles_of(const Faces &faces, const Vec<iamath::vec3> &positions, const ImportOptions &options,
                       Context &context) -> Result<Vec<u32>>
     {
       Vec<u32> out;

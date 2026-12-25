@@ -12,7 +12,7 @@
 
 module;
 
-#include <impaws/math.hpp>
+#include <auxid/macros.hpp>
 
 #include <algorithm>
 #include <array>
@@ -313,43 +313,43 @@ namespace impw::internal
 
     // ---- Small conversions ----
 
-    auto to_vec3(const Vec<f32> &from) -> Vec<glm::vec3>
+    auto to_vec3(const Vec<f32> &from) -> Vec<iamath::vec3>
     {
-      Vec<glm::vec3> out;
+      Vec<iamath::vec3> out;
       out.reserve(from.size() / 3);
       for (usize i = 0; i + 2 < from.size(); i += 3)
-        out.push_back(math::vec3(from[i], from[i + 1], from[i + 2]));
+        out.push_back(iamath::vec3{from[i], from[i + 1], from[i + 2]});
       return out;
     }
 
-    auto to_vec2(const Vec<f32> &from) -> Vec<glm::vec2>
+    auto to_vec2(const Vec<f32> &from) -> Vec<iamath::vec2>
     {
-      Vec<glm::vec2> out;
+      Vec<iamath::vec2> out;
       out.reserve(from.size() / 2);
       for (usize i = 0; i + 1 < from.size(); i += 2)
-        out.push_back(math::vec2(from[i], from[i + 1]));
+        out.push_back(iamath::vec2{from[i], from[i + 1]});
       return out;
     }
 
     /** @brief From three or four numbers for each element. The fourth is 1 if it isn't there. */
-    auto to_vec4(const Vec<f32> &from, u32 components) -> Vec<glm::vec4>
+    auto to_vec4(const Vec<f32> &from, u32 components) -> Vec<iamath::vec4>
     {
-      Vec<glm::vec4> out;
+      Vec<iamath::vec4> out;
       out.reserve(from.size() / components);
       for (usize i = 0; i + components <= from.size(); i += components)
-        out.push_back(math::vec4(from[i], from[i + 1], from[i + 2], components == 4 ? from[i + 3] : 1.0f));
+        out.push_back(iamath::vec4{from[i], from[i + 1], from[i + 2], components == 4 ? from[i + 3] : 1.0f});
       return out;
     }
 
-    auto to_mat4(const Vec<f32> &from) -> Vec<glm::mat4>
+    auto to_mat4(const Vec<f32> &from) -> Vec<iamath::mat4>
     {
-      Vec<glm::mat4> out;
+      Vec<iamath::mat4> out;
       for (usize i = 0; i + 15 < from.size(); i += 16)
       {
         std::array<f32, 16> m{};
         for (usize k = 0; k < 16; ++k)
           m[k] = from[i + k];
-        out.push_back(math::mat4(m));
+        out.push_back(iamath::from_numbers(m));
       }
       return out;
     }
@@ -357,15 +357,15 @@ namespace impw::internal
     /** @brief Splits the matrix of a node into its translation, rotation and scale, as far as that is possible. */
     auto split_matrix(const std::array<f32, 16> &m, Node &node) -> void
     {
-      const glm::vec3 x = math::vec3(m[0], m[1], m[2]);
-      const glm::vec3 y = math::vec3(m[4], m[5], m[6]);
-      const glm::vec3 z = math::vec3(m[8], m[9], m[10]);
-      node.local_matrix = math::mat4(m);
-      node.translation = math::vec3(m[12], m[13], m[14]);
-      node.scale = math::vec3(length_of(x), length_of(y), length_of(z));
-      const auto ux = unit(x);
-      const auto uy = unit(y);
-      const auto uz = unit(z);
+      const iamath::vec3 x = iamath::vec3{m[0], m[1], m[2]};
+      const iamath::vec3 y = iamath::vec3{m[4], m[5], m[6]};
+      const iamath::vec3 z = iamath::vec3{m[8], m[9], m[10]};
+      node.local_matrix = iamath::from_numbers(m);
+      node.translation = iamath::vec3{m[12], m[13], m[14]};
+      node.scale = iamath::vec3{iamath::length(x), iamath::length(y), iamath::length(z)};
+      const auto ux = iamath::normalize(x);
+      const auto uy = iamath::normalize(y);
+      const auto uz = iamath::normalize(z);
       if (!ux || !uy || !uz)
       {
         // Flat: which way the axis without a length points can't be known.
@@ -376,19 +376,20 @@ namespace impw::internal
         node.flags = node.flags | ENodeFlags::NonTrs;
 
       // The closest right angles, starting from x. A mirror is one negative scale.
-      glm::vec3 a = *ux;
-      const auto c = unit(cross(a, *uy));
+      iamath::vec3 a = *ux;
+      const auto c = iamath::normalize(cross(a, *uy));
       if (!c)
         return; // x and y are the same direction.
-      const glm::vec3 b = cross(*c, a);
+      const iamath::vec3 b = cross(*c, a);
       if (dot(*c, *uz) < 0.0f)
       {
-        a = math::vec3(-a.x, -a.y, -a.z);
+        a = iamath::vec3{-a.x, -a.y, -a.z};
         node.scale.x = -node.scale.x;
-        node.rotation = math::quat_from_axes(a, b, math::vec3(-c->x, -c->y, -c->z));
+        node.rotation =
+            iamath::rotation_of(iamath::mat3{a, b, iamath::vec3{-c->x, -c->y, -c->z}}).value_or(iamath::quat{});
         return;
       }
-      node.rotation = math::quat_from_axes(a, b, *c);
+      node.rotation = iamath::rotation_of(iamath::mat3{a, b, *c}).value_or(iamath::quat{});
     }
 
     /** @brief The corners of single triangles, lines or points, from those of strips, fans and loops. */
@@ -527,35 +528,35 @@ namespace impw::internal
       auto metadata_of(StringView extras) -> Result<MetaRange>;
 
       /** @brief The vectors of an accessor. Many meshes can share them, so they are only read once. */
-      auto vectors3(const Source &in, u32 accessor) -> Result<Span<const glm::vec3> AU_IN(arena)>
+      auto vectors3(const Source &in, u32 accessor) -> Result<Span<const iamath::vec3> AU_IN(arena)>
       {
         if (const auto known = m_vectors3_of.get(accessor))
           return m_vectors3[known->get()];
         const Vec<f32> numbers = AU_TRY(in.buffers.floats(accessor, 3));
-        const Span<const glm::vec3> kept = AU_TRY(m_arena.keep(to_vec3(numbers)));
+        const Span<const iamath::vec3> kept = AU_TRY(m_arena.keep(to_vec3(numbers)));
         m_vectors3_of.insert_or_assign(accessor, static_cast<u32>(m_vectors3.size()));
         m_vectors3.push_back(kept);
         return kept;
       }
 
-      auto vectors2(const Source &in, u32 accessor) -> Result<Span<const glm::vec2> AU_IN(arena)>
+      auto vectors2(const Source &in, u32 accessor) -> Result<Span<const iamath::vec2> AU_IN(arena)>
       {
         if (const auto known = m_vectors2_of.get(accessor))
           return m_vectors2[known->get()];
         const Vec<f32> numbers = AU_TRY(in.buffers.floats(accessor, 2));
-        const Span<const glm::vec2> kept = AU_TRY(m_arena.keep(to_vec2(numbers)));
+        const Span<const iamath::vec2> kept = AU_TRY(m_arena.keep(to_vec2(numbers)));
         m_vectors2_of.insert_or_assign(accessor, static_cast<u32>(m_vectors2.size()));
         m_vectors2.push_back(kept);
         return kept;
       }
 
-      auto vectors4(const Source &in, u32 accessor) -> Result<Span<const glm::vec4> AU_IN(arena)>
+      auto vectors4(const Source &in, u32 accessor) -> Result<Span<const iamath::vec4> AU_IN(arena)>
       {
         if (const auto known = m_vectors4_of.get(accessor))
           return m_vectors4[known->get()];
         const u32 components = in.document.accessors[accessor].components == 3 ? 3 : 4;
         const Vec<f32> numbers = AU_TRY(in.buffers.floats(accessor, components));
-        const Span<const glm::vec4> kept = AU_TRY(m_arena.keep(to_vec4(numbers, components)));
+        const Span<const iamath::vec4> kept = AU_TRY(m_arena.keep(to_vec4(numbers, components)));
         m_vectors4_of.insert_or_assign(accessor, static_cast<u32>(m_vectors4.size()));
         m_vectors4.push_back(kept);
         return kept;
@@ -574,11 +575,11 @@ namespace impw::internal
       }
 
       const Arena &AU_IN(arena) m_arena;
-      Vec<Span<const glm::vec2> AU_IN(arena)> m_vectors2{};
+      Vec<Span<const iamath::vec2> AU_IN(arena)> m_vectors2{};
       HashMap<u32, u32> m_vectors2_of{}; ///< By accessor.
-      Vec<Span<const glm::vec3> AU_IN(arena)> m_vectors3{};
+      Vec<Span<const iamath::vec3> AU_IN(arena)> m_vectors3{};
       HashMap<u32, u32> m_vectors3_of{}; ///< By accessor.
-      Vec<Span<const glm::vec4> AU_IN(arena)> m_vectors4{};
+      Vec<Span<const iamath::vec4> AU_IN(arena)> m_vectors4{};
       HashMap<u32, u32> m_vectors4_of{}; ///< By accessor.
 
       Vec<u32> m_order{};   ///< The nodes of the file, in the order of the scene.
@@ -775,11 +776,10 @@ namespace impw::internal
         node.translation = from.translation;
         node.rotation = unit_quat(from.rotation);
         node.scale = from.scale;
-        node.local_matrix = math::compose(node.translation, node.rotation, node.scale);
+        node.local_matrix = iamath::compose(node.translation, node.rotation, node.scale);
       }
-      node.world_matrix = node.parent == INVALID_INDEX
-                              ? node.local_matrix
-                              : math::multiply(m_nodes[node.parent].world_matrix, node.local_matrix);
+      node.world_matrix =
+          node.parent == INVALID_INDEX ? node.local_matrix : m_nodes[node.parent].world_matrix * node.local_matrix;
       if (from.mesh != INVALID_INDEX)
         node.meshes = AU_TRY(add_meshes(in, m_order[index], context));
       m_nodes.push_back(node);
@@ -888,7 +888,7 @@ namespace impw::internal
           set.uv = AU_TRY(vectors2(in, accessor));
         else
         {
-          Vec<glm::vec2> zeros;
+          Vec<iamath::vec2> zeros;
           zeros.resize(static_cast<usize>(count));
           set.uv = AU_TRY(m_arena.keep(zeros));
         }
@@ -960,14 +960,14 @@ namespace impw::internal
       }
       const JointOrder order = order_joints(joint_nodes, m_parents);
 
-      Vec<glm::mat4> given;
+      Vec<iamath::mat4> given;
       if (from.inverse_bind != INVALID_INDEX)
         given = to_mat4(AU_TRY(in.buffers.floats(from.inverse_bind, 16)));
       if (from.inverse_bind != INVALID_INDEX && given.size() < from.joints.size())
         return fail(broken(String::format("skin {} does not have a matrix for each joint", skin)));
 
-      Vec<glm::mat4> inverse_bind;
-      inverse_bind.resize(from.joints.size(), math::IDENTITY);
+      Vec<iamath::mat4> inverse_bind;
+      inverse_bind.resize(from.joints.size(), iamath::mat4{});
       for (usize i = 0; i < given.size() && i < order.new_index.size(); ++i)
         inverse_bind[order.new_index[i]] = given[i];
 
@@ -1195,7 +1195,8 @@ namespace impw::internal
         f32 sign = 1.0f;
         if (from.path == EChannelPath::Rotation)
         {
-          const glm::quat q = unit_quat(math::vec4(given[value], given[value + 1], given[value + 2], given[value + 3]));
+          const iamath::quat q =
+              unit_quat(iamath::vec4{given[value], given[value + 1], given[value + 2], given[value + 3]});
           // q and -q are the same rotation, and the one that is closer to the last key gives the shorter way.
           if (const usize last = values.size(); last >= 4)
             if (values[last - 4] * q.x + values[last - 3] * q.y + values[last - 2] * q.z + values[last - 1] * q.w < 0)

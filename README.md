@@ -73,7 +73,7 @@ target_link_libraries(MyProgram PRIVATE impaws::impaws)
 
 ## Dependencies
 
-Auxid and the vendored libraries below are git submodules or files under `vendor/`. GLM, meshoptimizer and earcut.hpp are fetched by CMake at configure time, pinned to release tags.
+Auxid, iamath and the vendored libraries below are git submodules or files under `vendor/`. meshoptimizer and earcut.hpp are fetched by CMake at configure time, pinned to release tags.
 
 | Library | License |
 | --- | --- |
@@ -83,7 +83,7 @@ Auxid and the vendored libraries below are git submodules or files under `vendor
 | [Wuffs](https://github.com/google/wuffs) | Apache-2.0 |
 | [MikkTSpace](https://github.com/mmikk/MikkTSpace) | zlib |
 | [stb_image_resize2](https://github.com/nothings/stb) | MIT or public domain |
-| [GLM](https://github.com/g-truc/glm) | MIT or Happy Bunny |
+| [iamath](https://github.com/auxid-org/iamath) | Apache-2.0 |
 | [meshoptimizer](https://github.com/zeux/meshoptimizer) | MIT |
 | [earcut.hpp](https://github.com/mapbox/earcut.hpp) | ISC |
 

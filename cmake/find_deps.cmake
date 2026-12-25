@@ -1,13 +1,6 @@
 include(FetchContent)
 
 FetchContent_Declare(
-  glm
-  GIT_REPOSITORY https://github.com/g-truc/glm
-  GIT_TAG        1.0.3
-  OVERRIDE_FIND_PACKAGE
-)
-
-FetchContent_Declare(
   meshoptimizer
   GIT_REPOSITORY https://github.com/zeux/meshoptimizer
   GIT_TAG        v1.3
@@ -25,8 +18,11 @@ set(EARCUT_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(EARCUT_BUILD_BENCH OFF CACHE BOOL "" FORCE)
 set(EARCUT_BUILD_VIZ OFF CACHE BOOL "" FORCE)
 
-FetchContent_MakeAvailable(glm meshoptimizer earcut)
+FetchContent_MakeAvailable(meshoptimizer earcut)
 
-# Plain members x, y, z and w instead of unions, which Strict code may not read. The layout stays the same.
-# Everything that uses Impaws has to see the same definition, so it is attached to the target.
-target_compile_definitions(glm-header-only INTERFACE GLM_FORCE_XYZW_ONLY)
+if(NOT TARGET iamath)
+    if(NOT EXISTS "${impaws_ROOT}/iamath/CMakeLists.txt")
+        message(FATAL_ERROR "iamath submodule missing! Run: git submodule update --init")
+    endif()
+    add_subdirectory("${impaws_ROOT}/iamath" "${CMAKE_CURRENT_BINARY_DIR}/iamath")
+endif()

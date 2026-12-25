@@ -7,7 +7,7 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
 
-#include <impaws/math.hpp>
+#include <auxid/macros.hpp>
 
 #include <bit>
 #include <cmath>
@@ -105,7 +105,7 @@ namespace
                              "  endfacet\n"
                              "endsolid part one\n";
 
-  auto same(const glm::vec3 &v, f32 x, f32 y, f32 z) -> bool
+  auto same(const iamath::vec3 &v, f32 x, f32 y, f32 z) -> bool
   {
     return std::fabs(v.x - x) < 1e-6f && std::fabs(v.y - y) < 1e-6f && std::fabs(v.z - z) < 1e-6f;
   }

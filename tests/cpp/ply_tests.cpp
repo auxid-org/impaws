@@ -7,7 +7,7 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
 
-#include <impaws/math.hpp>
+#include <auxid/macros.hpp>
 
 #include <array>
 #include <bit>
@@ -96,7 +96,7 @@ private:
     return std::fabs(a - b) < 1e-5f;
   }
 
-  auto same(const glm::vec3 &v, f32 x, f32 y, f32 z) -> bool
+  auto same(const iamath::vec3 &v, f32 x, f32 y, f32 z) -> bool
   {
     return near(v.x, x) && near(v.y, y) && near(v.z, z);
   }
@@ -127,9 +127,9 @@ private:
     Areas out;
     for (usize i = 0; i + 2 < mesh.indices.count(); i += 3)
     {
-      const glm::vec3 &a = mesh.positions[mesh.indices.at(i)];
-      const glm::vec3 &b = mesh.positions[mesh.indices.at(i + 1)];
-      const glm::vec3 &c = mesh.positions[mesh.indices.at(i + 2)];
+      const iamath::vec3 &a = mesh.positions[mesh.indices.at(i)];
+      const iamath::vec3 &b = mesh.positions[mesh.indices.at(i + 1)];
+      const iamath::vec3 &c = mesh.positions[mesh.indices.at(i + 2)];
       const f64 area = 0.5 * ((f64{b.x} - a.x) * (f64{c.y} - a.y) - (f64{b.y} - a.y) * (f64{c.x} - a.x));
       out.sum += area;
       out.all_positive = out.all_positive && area >= 0.0;
@@ -161,7 +161,7 @@ private:
       ok &= check(same(mesh.positions[1], -1.0f, -2.0f, -3.0f), "the position");
       if (!check(mesh.color_sets.size() == 1 && mesh.custom.size() == 2, "one colour set, two custom attributes"))
         return false;
-      const glm::vec4 &color = mesh.color_sets[0].rgba[1];
+      const iamath::vec4 &color = mesh.color_sets[0].rgba[1];
       // 128 / 255 in sRGB is 0.215861 in linear light.
       ok &= check(near(color.x, 0.0f) && near(color.y, 0.215861f) && near(color.z, 1.0f) && near(color.w, 1.0f),
                   "colours are linear, and opaque without alpha");

@@ -11,7 +11,7 @@
 
 module;
 
-#include <impaws/math.hpp>
+#include <auxid/macros.hpp>
 
 #include <array>
 #include <utility>
@@ -30,14 +30,14 @@ namespace impw::internal
     {
   public:
       /** @brief Adds a triangle. A normal that has no direction is worked out from the corners. */
-      auto add(const glm::vec3 &given, const std::array<glm::vec3, 3> &corners) -> void
+      auto add(const iamath::vec3 &given, const std::array<iamath::vec3, 3> &corners) -> void
       {
-        glm::vec3 normal = math::vec3(0.0f, 0.0f, 1.0f);
-        if (const auto n = unit(given))
+        iamath::vec3 normal = iamath::vec3{0.0f, 0.0f, 1.0f};
+        if (const auto n = iamath::normalize(given))
           normal = *n;
         else if (const auto worked_out = face_normal(corners[0], corners[1], corners[2]))
           normal = *worked_out;
-        for (const glm::vec3 &p : corners)
+        for (const iamath::vec3 &p : corners)
         {
           const auto [index, is_new] = m_welder.add({weld_bits(p.x), weld_bits(p.y), weld_bits(p.z),
                                                      weld_bits(normal.x), weld_bits(normal.y), weld_bits(normal.z)});
@@ -70,14 +70,14 @@ namespace impw::internal
 
   private:
       Welder<6> m_welder{};
-      Vec<glm::vec3> m_positions{};
-      Vec<glm::vec3> m_normals{};
+      Vec<iamath::vec3> m_positions{};
+      Vec<iamath::vec3> m_normals{};
       Vec<u32> m_indices{};
     };
 
-    auto read_vec3(Span<const u8> bytes, usize at) -> glm::vec3
+    auto read_vec3(Span<const u8> bytes, usize at) -> iamath::vec3
     {
-      return math::vec3(read_f32(bytes, at), read_f32(bytes, at + 4), read_f32(bytes, at + 8));
+      return iamath::vec3{read_f32(bytes, at), read_f32(bytes, at + 4), read_f32(bytes, at + 8)};
     }
 
     auto too_many(const ImportOptions &options, Context &context) -> Error
@@ -103,8 +103,8 @@ namespace impw::internal
       for (u32 i = 0; i < count; ++i)
       {
         const usize at = HEADER_SIZE + usize{i} * RECORD_SIZE;
-        const std::array<glm::vec3, 3> corners{read_vec3(bytes, at + 12), read_vec3(bytes, at + 24),
-                                               read_vec3(bytes, at + 36)};
+        const std::array<iamath::vec3, 3> corners{read_vec3(bytes, at + 12), read_vec3(bytes, at + 24),
+                                                  read_vec3(bytes, at + 36)};
         solid.add(read_vec3(bytes, at), corners);
         has_attributes = has_attributes || bytes[at + 48] != 0 || bytes[at + 49] != 0;
       }
@@ -144,7 +144,7 @@ namespace impw::internal
                                 0, words.line()));
     }
 
-    auto read_numbers(Words &words, Context &context) -> Result<glm::vec3>
+    auto read_numbers(Words &words, Context &context) -> Result<iamath::vec3>
     {
       std::array<f32, 3> v{};
       for (f32 &x : v)
@@ -156,7 +156,7 @@ namespace impw::internal
                                     String::format("STL: '{}' is not a number", word.substr(0, 40)), 0, words.line()));
         x = *number;
       }
-      return math::vec3(v[0], v[1], v[2]);
+      return iamath::vec3{v[0], v[1], v[2]};
     }
 
     auto import_text(const Arena &AU_IN(arena) arena, StringView text, const ImportOptions &options, Context &context)
@@ -180,11 +180,11 @@ namespace impw::internal
                              : String::format("STL: '{}' is not 'facet' or 'endsolid'", word.substr(0, 40)),
                 0, words.line()));
           AU_TRY(expect(words, "normal", context));
-          const glm::vec3 normal = AU_TRY(read_numbers(words, context));
+          const iamath::vec3 normal = AU_TRY(read_numbers(words, context));
           AU_TRY(expect(words, "outer", context));
           AU_TRY(expect(words, "loop", context));
-          std::array<glm::vec3, 3> corners{};
-          for (glm::vec3 &corner : corners)
+          std::array<iamath::vec3, 3> corners{};
+          for (iamath::vec3 &corner : corners)
           {
             AU_TRY(expect(words, "vertex", context));
             corner = AU_TRY(read_numbers(words, context));

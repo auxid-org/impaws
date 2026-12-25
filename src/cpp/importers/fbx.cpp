@@ -11,7 +11,7 @@
 
 module;
 
-#include <impaws/math.hpp>
+#include <auxid/macros.hpp>
 
 #include <algorithm>
 #include <array>
@@ -96,10 +96,10 @@ namespace impw::internal
       return out;
     }
 
-    auto mix(const glm::vec4 &a, const glm::vec4 &b, f64 share) -> glm::vec4
+    auto mix(const iamath::vec4 &a, const iamath::vec4 &b, f64 share) -> iamath::vec4
     {
       const auto between = [share](f32 x, f32 y) -> f32 { return static_cast<f32>(x + (f64{y} - x) * share); };
-      return math::vec4(between(a.x, b.x), between(a.y, b.y), between(a.z, b.z), between(a.w, b.w));
+      return iamath::vec4{between(a.x, b.x), between(a.y, b.y), between(a.z, b.z), between(a.w, b.w)};
     }
 
     /** @brief The keys with their times from @p begin on. What is before that is cut off. */
@@ -165,9 +165,9 @@ namespace impw::internal
       TextureTransform out{};
       const f64 scale = std::sqrt(a * a + c * c);
       const f64 angle = scale > 0.0 ? std::atan2(-c, a) : 0.0;
-      out.offset = math::vec2(m[1] + m[2], 1.0f - m[4] - m[5]);
+      out.offset = iamath::vec2{m[1] + m[2], 1.0f - m[4] - m[5]};
       out.rotation = static_cast<f32>(angle);
-      out.scale = math::vec2(static_cast<f32>(scale), static_cast<f32>(b * std::sin(angle) + d * std::cos(angle)));
+      out.scale = iamath::vec2{static_cast<f32>(scale), static_cast<f32>(b * std::sin(angle) + d * std::cos(angle))};
       const f64 shear = d * std::sin(angle) - b * std::cos(angle);
       if (!std::isfinite(scale) || !std::isfinite(out.scale.y) || !std::isfinite(out.offset.x) ||
           !std::isfinite(out.offset.y) || !(std::fabs(shear) <= 1.0e-4 * (std::fabs(b) + std::fabs(d) + 1.0)))
@@ -176,11 +176,13 @@ namespace impw::internal
     }
 
     /** @brief The colour of a map times the number of another. A texture replaces the colour. */
-    auto color_of(const Map &color, const Map &factor, const glm::vec3 &otherwise) -> glm::vec3
+    auto color_of(const Map &color, const Map &factor, const iamath::vec3 &otherwise) -> iamath::vec3
     {
       const f32 strength = factor.is_set ? factor.value.x : 1.0f;
-      const glm::vec3 base = color.texture != INVALID_INDEX ? math::ONE3 : color.is_set ? color.value : otherwise;
-      return math::vec3(base.x * strength, base.y * strength, base.z * strength);
+      const iamath::vec3 base = color.texture != INVALID_INDEX ? iamath::vec3{1.0f, 1.0f, 1.0f}
+                                : color.is_set                 ? color.value
+                                                               : otherwise;
+      return iamath::vec3{base.x * strength, base.y * strength, base.z * strength};
     }
 
     auto number_of(const Map &map, f32 otherwise) -> f32
@@ -188,12 +190,12 @@ namespace impw::internal
       return map.texture != INVALID_INDEX ? 1.0f : map.is_set ? map.value.x : otherwise;
     }
 
-    auto is_same(const glm::vec3 &a, const glm::vec3 &b) -> bool
+    auto is_same(const iamath::vec3 &a, const iamath::vec3 &b) -> bool
     {
       return a.x == b.x && a.y == b.y && a.z == b.z;
     }
 
-    auto average(const glm::vec3 &v) -> f32
+    auto average(const iamath::vec3 &v) -> f32
     {
       return (v.x + v.y + v.z) / 3.0f;
     }
@@ -253,7 +255,7 @@ namespace impw::internal
       auto add_morph_targets(const Document &in, const MeshRecord &from, const Vec<u32> &places,
                              Mesh AU_IN(arena) & mesh) -> Result<void>;
       auto add_clip(const Document &in, const AnimationRecord &from, const Limits &limits) -> Result<void>;
-      auto add_channel(u32 node, EChannelPath path, const Keys &keys, const glm::vec4 &rest,
+      auto add_channel(u32 node, EChannelPath path, const Keys &keys, const iamath::vec4 &rest,
                        Vec<Channel AU_IN(arena)> &out) -> Result<void>;
       auto morph_channel(const Document &in, const MeshRecord &mesh, const AnimationRecord &from,
                          const HashMap<u32, u32> &animated, const Limits &limits) -> Result<Channel AU_IN(arena)>;
@@ -342,8 +344,8 @@ namespace impw::internal
       // The root of FBX is only there to hold the others, and says nothing unless something is attached to it.
       const NodeRecord &top = in.nodes[0];
       bool keep_top = top.mesh != INVALID_INDEX || top.camera != INVALID_INDEX || top.light != INVALID_INDEX ||
-                      !is_same(top.translation, glm::vec3{}) || !is_same(top.scale, math::ONE3) ||
-                      std::fabs(top.rotation.w) != 1.0f;
+                      !is_same(top.translation, iamath::vec3{}) ||
+                      !is_same(top.scale, iamath::vec3{1.0f, 1.0f, 1.0f}) || std::fabs(top.rotation.w) != 1.0f;
       for (const SkinRecord &skin : in.skins)
         for (const Cluster &cluster : skin.clusters)
           keep_top = keep_top || cluster.node == 0;
@@ -467,13 +469,13 @@ namespace impw::internal
       if (from.is_unlit)
         m.flags = m.flags | EMaterialFlags::Unlit;
 
-      glm::vec3 base{};
-      glm::vec3 glow{};
+      iamath::vec3 base{};
+      iamath::vec3 glow{};
       f32 opacity = 1.0f;
       TextureRef opacity_texture{};
       if (from.is_pbr)
       {
-        base = color_of(from.base_color, from.base_factor, math::ONE3);
+        base = color_of(from.base_color, from.base_factor, iamath::vec3{1.0f, 1.0f, 1.0f});
         m.base_color_texture = ref(from.base_color);
         m.metallic_factor = from.has_metalness ? number_of(from.metalness, 0.0f) : 0.0f;
         const bool is_glossy = from.glossiness.is_set && !from.roughness.is_set;
@@ -507,7 +509,7 @@ namespace impw::internal
         }
         m.normal_texture = ref(from.pbr_normal);
         m.occlusion_texture = ref(from.occlusion);
-        glow = color_of(from.pbr_emission_color, from.pbr_emission_factor, glm::vec3{});
+        glow = color_of(from.pbr_emission_color, from.pbr_emission_factor, iamath::vec3{});
         m.emissive_texture = ref(from.pbr_emission_color);
         opacity = from.opacity.is_set && from.opacity.texture == INVALID_INDEX ? average(from.opacity.value) : 1.0f;
         opacity_texture = ref(from.opacity);
@@ -521,7 +523,7 @@ namespace impw::internal
         {
           m.extensions = m.extensions | EMaterialExtensions::Specular;
           m.specular.factor = number_of(from.specular_strength, 1.0f);
-          m.specular.color_factor = color_of(from.specular_tint, Map{}, math::ONE3);
+          m.specular.color_factor = color_of(from.specular_tint, Map{}, iamath::vec3{1.0f, 1.0f, 1.0f});
           m.specular.color_texture = ref(from.specular_tint);
         }
         if (number_of(from.transmission, 0.0f) > 0.0f)
@@ -542,7 +544,7 @@ namespace impw::internal
         if (number_of(from.sheen, 0.0f) > 0.0f)
         {
           m.extensions = m.extensions | EMaterialExtensions::Sheen;
-          m.sheen.color_factor = color_of(from.sheen_color, from.sheen, math::ONE3);
+          m.sheen.color_factor = color_of(from.sheen_color, from.sheen, iamath::vec3{1.0f, 1.0f, 1.0f});
           m.sheen.color_texture = ref(from.sheen_color);
           m.sheen.roughness_factor = number_of(from.sheen_roughness, 0.3f);
           m.sheen.roughness_texture = ref(from.sheen_roughness);
@@ -550,7 +552,7 @@ namespace impw::internal
       }
       else
       {
-        base = color_of(from.diffuse_color, from.diffuse_factor, math::ONE3);
+        base = color_of(from.diffuse_color, from.diffuse_factor, iamath::vec3{1.0f, 1.0f, 1.0f});
         m.base_color_texture = ref(from.diffuse_color);
         m.metallic_factor = 0.0f;
         const f32 shininess = from.shininess.is_set ? std::max(from.shininess.value.x, 0.0f) : 0.0f;
@@ -558,7 +560,7 @@ namespace impw::internal
         // How wide a Phong highlight is, as roughness.
         m.roughness_factor = is_phong ? std::sqrt(2.0f / (shininess + 2.0f)) : 1.0f;
         m.normal_texture = ref(from.normal);
-        glow = color_of(from.emission_color, from.emission_factor, glm::vec3{});
+        glow = color_of(from.emission_color, from.emission_factor, iamath::vec3{});
         m.emissive_texture = ref(from.emission_color);
         if (from.transparency_color.is_set || from.transparency_factor.is_set)
         {
@@ -576,8 +578,8 @@ namespace impw::internal
         m.extensions = EMaterialExtensions::Legacy;
         LegacyParams &old = m.legacy;
         old.shading = from.shading;
-        const auto plain = [](const Map &color, const Map &factor) -> glm::vec3 {
-          return color_of(Map{color.is_set, color.value, INVALID_INDEX}, factor, glm::vec3{});
+        const auto plain = [](const Map &color, const Map &factor) -> iamath::vec3 {
+          return color_of(Map{color.is_set, color.value, INVALID_INDEX}, factor, iamath::vec3{});
         };
         old.diffuse = plain(from.diffuse_color, from.diffuse_factor);
         old.specular = plain(from.specular_color, from.specular_factor);
@@ -594,13 +596,13 @@ namespace impw::internal
         old.bump_texture = ref(from.bump);
       }
 
-      m.base_color_factor = math::vec4(base.x, base.y, base.z, opacity);
+      m.base_color_factor = iamath::vec4{base.x, base.y, base.z, opacity};
       const f32 strongest = std::max(std::max(glow.x, glow.y), glow.z);
       if (strongest > 1.0f && std::isfinite(strongest))
       {
         m.extensions = m.extensions | EMaterialExtensions::EmissiveStrength;
         m.emissive_strength = strongest;
-        glow = math::vec3(glow.x / strongest, glow.y / strongest, glow.z / strongest);
+        glow = iamath::vec3{glow.x / strongest, glow.y / strongest, glow.z / strongest};
       }
       m.emissive_factor = glow;
       if (opacity < 1.0f || opacity_texture.texture != INVALID_INDEX)
@@ -652,10 +654,9 @@ namespace impw::internal
       node.translation = from.translation;
       node.rotation = unit_quat(from.rotation);
       node.scale = from.scale;
-      node.local_matrix = math::compose(node.translation, node.rotation, node.scale);
-      node.world_matrix = node.parent == INVALID_INDEX
-                              ? node.local_matrix
-                              : math::multiply(m_nodes[node.parent].world_matrix, node.local_matrix);
+      node.local_matrix = iamath::compose(node.translation, node.rotation, node.scale);
+      node.world_matrix =
+          node.parent == INVALID_INDEX ? node.local_matrix : m_nodes[node.parent].world_matrix * node.local_matrix;
       if (from.mesh != INVALID_INDEX)
         node.meshes = AU_TRY(add_meshes(in, number, limits, context));
       m_nodes.push_back(node);
@@ -689,7 +690,7 @@ namespace impw::internal
         // By value: many programs write a value of its own for each corner.
         Welder<4> values;
         Vec<u32> same;
-        for (const glm::vec4 &v : layer.values)
+        for (const iamath::vec4 &v : layer.values)
           same.push_back(values.add({weld_bits(v.x), weld_bits(v.y), weld_bits(v.z), weld_bits(v.w)}).first);
         Welder<2> pairs;
         for (usize i = 0; i < out.number.size(); ++i)
@@ -822,7 +823,7 @@ namespace impw::internal
         mesh.indices = AU_TRY(keep_indices(m_arena, indices, vertices.size()));
 
       Vec<u32> places; // Which position each vertex has.
-      Vec<glm::vec3> positions;
+      Vec<iamath::vec3> positions;
       for (const u32 corner : vertices)
       {
         places.push_back(from.corners[corner]);
@@ -831,13 +832,13 @@ namespace impw::internal
       mesh.positions = AU_TRY(m_arena.keep(positions));
       mesh.bounds = bounds_of(mesh.positions);
 
-      Vec<glm::vec3> normals;
-      Vec<glm::vec4> tangents;
+      Vec<iamath::vec3> normals;
+      Vec<iamath::vec4> tangents;
       Vec<UvSet> uvs;
       Vec<ColorSet> colors;
       for (const Layer &layer : from.layers)
       {
-        const auto value = [&layer, &vertices](usize vertex) -> glm::vec4 {
+        const auto value = [&layer, &vertices](usize vertex) -> iamath::vec4 {
           return layer.values[layer.indices[vertices[vertex]]];
         };
         switch (layer.kind)
@@ -845,34 +846,34 @@ namespace impw::internal
         case ELayer::Normal:
           for (usize i = 0; i < vertices.size(); ++i)
           {
-            const glm::vec4 v = value(i);
-            normals.push_back(math::vec3(v.x, v.y, v.z));
+            const iamath::vec4 v = value(i);
+            normals.push_back(iamath::vec3{v.x, v.y, v.z});
           }
           break;
         case ELayer::Tangent:
           for (usize i = 0; i < vertices.size(); ++i)
           {
-            const glm::vec4 v = value(i);
-            tangents.push_back(math::vec4(v.x, v.y, v.z, 1.0f));
+            const iamath::vec4 v = value(i);
+            tangents.push_back(iamath::vec4{v.x, v.y, v.z, 1.0f});
           }
           break;
         case ELayer::Bitangent:
           for (usize i = 0; i < vertices.size() && i < normals.size() && i < tangents.size(); ++i)
           {
-            const glm::vec4 v = value(i);
-            const glm::vec3 side = cross(normals[i], math::vec3(tangents[i].x, tangents[i].y, tangents[i].z));
-            if (dot(side, math::vec3(v.x, v.y, v.z)) < 0.0f)
+            const iamath::vec4 v = value(i);
+            const iamath::vec3 side = cross(normals[i], iamath::vec3{tangents[i].x, tangents[i].y, tangents[i].z});
+            if (dot(side, iamath::vec3{v.x, v.y, v.z}) < 0.0f)
               tangents[i].w = -1.0f;
           }
           break;
         case ELayer::TexCoord:
           if (uvs.size() < MAX_SETS)
           {
-            Vec<glm::vec2> uv;
+            Vec<iamath::vec2> uv;
             for (usize i = 0; i < vertices.size(); ++i)
             {
-              const glm::vec4 v = value(i);
-              uv.push_back(math::vec2(v.x, 1.0f - v.y)); // From the bottom left to the top left.
+              const iamath::vec4 v = value(i);
+              uv.push_back(iamath::vec2{v.x, 1.0f - v.y}); // From the bottom left to the top left.
             }
             UvSet set{};
             set.name = AU_TRY(m_arena.keep_text(layer.name));
@@ -883,7 +884,7 @@ namespace impw::internal
         case ELayer::Color:
           if (colors.size() < MAX_SETS)
           {
-            Vec<glm::vec4> rgba;
+            Vec<iamath::vec4> rgba;
             for (usize i = 0; i < vertices.size(); ++i)
               rgba.push_back(value(i));
             ColorSet set{};
@@ -911,7 +912,7 @@ namespace impw::internal
       const SkinRecord &skin = in.skins[mesh.skin];
       Joints joints;
       Vec<u32> nodes;
-      Vec<glm::mat4> given;
+      Vec<iamath::mat4> given;
       for (const Cluster &cluster : skin.clusters)
       {
         const bool exists = cluster.node < m_place.size() && m_place[cluster.node] != INVALID_INDEX;
@@ -919,14 +920,14 @@ namespace impw::internal
         if (!exists)
           continue;
         nodes.push_back(m_place[cluster.node]);
-        given.push_back(math::mat4(cluster.inverse_bind));
+        given.push_back(iamath::from_numbers(cluster.inverse_bind));
       }
       if (has_unmoved(skin, mesh))
       {
         // The transform of a node with a skin doesn't count, so the node itself has to be a joint for these.
         joints.unmoved = static_cast<u32>(nodes.size());
         nodes.push_back(m_place[node]);
-        given.push_back(math::IDENTITY);
+        given.push_back(iamath::mat4{});
       }
       if (nodes.empty())
         return joints;
@@ -939,8 +940,8 @@ namespace impw::internal
           joint = order.new_index[joint];
       if (joints.unmoved != INVALID_INDEX)
         joints.unmoved = order.new_index[joints.unmoved];
-      Vec<glm::mat4> inverse_bind;
-      inverse_bind.resize(given.size(), math::IDENTITY);
+      Vec<iamath::mat4> inverse_bind;
+      inverse_bind.resize(given.size(), iamath::mat4{});
       for (usize i = 0; i < given.size(); ++i)
         inverse_bind[order.new_index[i]] = given[i];
 
@@ -1021,18 +1022,18 @@ namespace impw::internal
     {
       if (from.channels.empty())
         return {};
-      Vec<glm::vec3> moved; // By position. All zero between the targets.
+      Vec<iamath::vec3> moved; // By position. All zero between the targets.
       moved.resize(from.positions.size());
-      const auto at_vertices = [&moved, &places](const ShapeRecord &shape, const Vec<glm::vec3> &deltas) {
+      const auto at_vertices = [&moved, &places](const ShapeRecord &shape, const Vec<iamath::vec3> &deltas) {
         for (usize i = 0; i < deltas.size(); ++i)
           if (shape.places[i] < moved.size())
             moved[shape.places[i]] = deltas[i];
-        Vec<glm::vec3> out;
+        Vec<iamath::vec3> out;
         for (const u32 place : places)
           out.push_back(moved[place]);
         for (const u32 place : shape.places)
           if (place < moved.size())
-            moved[place] = glm::vec3{};
+            moved[place] = iamath::vec3{};
         return out;
       };
 
@@ -1058,7 +1059,7 @@ namespace impw::internal
     }
 
     /** @brief Adds the curve of a node, unless it only says where the node is anyway. */
-    auto FbxBuilder::add_channel(u32 node, EChannelPath path, const Keys &keys, const glm::vec4 &rest,
+    auto FbxBuilder::add_channel(u32 node, EChannelPath path, const Keys &keys, const iamath::vec4 &rest,
                                  Vec<Channel AU_IN(arena)> &out) -> Result<void>
     {
       const bool is_rotation = path == EChannelPath::Rotation;
@@ -1071,17 +1072,17 @@ namespace impw::internal
         const f32 time = static_cast<f32>(keys.times[i]);
         if (!std::isfinite(time) || (!times.empty() && !(time > times[times.size() - 1])))
           continue;
-        glm::vec4 value = keys.values[i];
+        iamath::vec4 value = keys.values[i];
         if (is_rotation)
         {
-          const glm::quat q = unit_quat(value);
-          value = math::vec4(q.x, q.y, q.z, q.w);
+          const iamath::quat q = unit_quat(value);
+          value = iamath::vec4{q.x, q.y, q.z, q.w};
           // q and -q are the same rotation, and the one that is closer to the last key gives the shorter way.
           const usize last = values.size();
-          const glm::vec4 before =
-              last < 4 ? rest : math::vec4(values[last - 4], values[last - 3], values[last - 2], values[last - 1]);
+          const iamath::vec4 before =
+              last < 4 ? rest : iamath::vec4{values[last - 4], values[last - 3], values[last - 2], values[last - 1]};
           if (value.x * before.x + value.y * before.y + value.z * before.z + value.w * before.w < 0.0f)
-            value = math::vec4(-value.x, -value.y, -value.z, -value.w);
+            value = iamath::vec4{-value.x, -value.y, -value.z, -value.w};
         }
         const auto is_near = [](f32 a, f32 b) -> bool { return std::fabs(a - b) <= 1.0e-6f * (1.0f + std::fabs(b)); };
         is_rest = is_rest && is_near(value.x, rest.x) && is_near(value.y, rest.y) && is_near(value.z, rest.z) &&
@@ -1196,15 +1197,15 @@ namespace impw::internal
         const u32 node = keys.node < m_place.size() ? m_place[keys.node] : INVALID_INDEX;
         if (node == INVALID_INDEX)
           continue;
-        const glm::vec3 t = m_nodes[node].translation;
-        const glm::quat r = m_nodes[node].rotation;
-        const glm::vec3 s = m_nodes[node].scale;
+        const iamath::vec3 t = m_nodes[node].translation;
+        const iamath::quat r = m_nodes[node].rotation;
+        const iamath::vec3 s = m_nodes[node].scale;
         AU_TRY_DISCARD(add_channel(node, EChannelPath::Translation, keys_from(keys.translation, from.begin),
-                                   math::vec4(t.x, t.y, t.z, 0.0f), channels));
+                                   iamath::vec4{t.x, t.y, t.z, 0.0f}, channels));
         AU_TRY_DISCARD(add_channel(node, EChannelPath::Rotation, keys_from(keys.rotation, from.begin),
-                                   math::vec4(r.x, r.y, r.z, r.w), channels));
+                                   iamath::vec4{r.x, r.y, r.z, r.w}, channels));
         AU_TRY_DISCARD(add_channel(node, EChannelPath::Scale, keys_from(keys.scale, from.begin),
-                                   math::vec4(s.x, s.y, s.z, 0.0f), channels));
+                                   iamath::vec4{s.x, s.y, s.z, 0.0f}, channels));
       }
 
       HashMap<u32, u32> animated; // Which of from.channels moves a slider.

@@ -11,7 +11,7 @@
 
 module;
 
-#include <impaws/math.hpp>
+#include <auxid/macros.hpp>
 
 #include <cmath>
 #include <utility>
@@ -56,17 +56,17 @@ namespace impw::internal
       return std::isfinite(x);
     }
 
-    auto finite(const glm::vec2 &v) -> bool
+    auto finite(const iamath::vec2 &v) -> bool
     {
       return finite(v.x) && finite(v.y);
     }
 
-    auto finite(const glm::vec3 &v) -> bool
+    auto finite(const iamath::vec3 &v) -> bool
     {
       return is_finite(v);
     }
 
-    auto finite(const glm::vec4 &v) -> bool
+    auto finite(const iamath::vec4 &v) -> bool
     {
       return finite(v.x) && finite(v.y) && finite(v.z) && finite(v.w);
     }
@@ -144,11 +144,11 @@ namespace impw::internal
         faults.check(refers(node.light, scene.lights.size()), kind, i, "its light does not exist");
         faults.check(in_range(node.metadata, scene.metadata.size()), kind, i, "its metadata is out of range");
         faults.check(finite(node.translation) && finite(node.scale), kind, i, "its transform is not finite");
-        for (const f32 x : math::numbers(node.local_matrix))
+        for (const f32 x : iamath::to_numbers(node.local_matrix))
           faults.check(finite(x), kind, i, "its matrix is not finite");
-        for (const f32 x : math::numbers(node.world_matrix))
+        for (const f32 x : iamath::to_numbers(node.world_matrix))
           faults.check(finite(x), kind, i, "its place in the world is not finite");
-        const glm::quat &q = node.rotation;
+        const iamath::quat &q = node.rotation;
         const f64 length = f64{q.x} * q.x + f64{q.y} * q.y + f64{q.z} * q.z + f64{q.w} * q.w;
         faults.check(std::fabs(length - 1.0) <= TOLERANCE, kind, i, "its rotation is not a unit quaternion");
       }
@@ -237,8 +237,8 @@ namespace impw::internal
         f64 sum = 0.0;
         for (const SkinInfluences &set : mesh.skin)
         {
-          const glm::u16vec4 &j = set.joints[v];
-          const glm::vec4 &w = set.weights[v];
+          const iamath::u16vec4 &j = set.joints[v];
+          const iamath::vec4 &w = set.weights[v];
           faults.check(j.x < joints && j.y < joints && j.z < joints && j.w < joints, kind, i, "a joint does not exist");
           faults.check(finite(w) && w.x >= 0.0f && w.y >= 0.0f && w.z >= 0.0f && w.w >= 0.0f, kind, i,
                        "a weight is negative or not finite");

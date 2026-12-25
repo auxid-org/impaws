@@ -13,7 +13,7 @@ compliance = "error"
 
 [libraries]
 # Checked in a project of their own, so their marks are taken as true.
-believe = ["libauxid/"]
+believe = ["libauxid/", "iamath/"]
 # Other people's code. Strict code needs a trusted wrapper to call it.
 # impaws.h is a C header, and C has no lifetimes. impaws_c.cpp is the code behind it.
 exclude = ["libauxid/include/auxid/vendor/", "vendor/", "_deps/", "include/impaws/impaws.h"]

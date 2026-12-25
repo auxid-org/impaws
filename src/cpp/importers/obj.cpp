@@ -12,7 +12,7 @@
 
 module;
 
-#include <impaws/math.hpp>
+#include <auxid/macros.hpp>
 
 #include <algorithm>
 #include <array>
@@ -129,10 +129,10 @@ namespace impw::internal
     {
       String name{};
       bool is_known{false}; ///< False if no MTL file has it.
-      glm::vec3 diffuse{math::vec3(0.8f, 0.8f, 0.8f)};
-      glm::vec3 specular{};
-      glm::vec3 ambient{};
-      glm::vec3 emissive{};
+      iamath::vec3 diffuse{iamath::vec3{0.8f, 0.8f, 0.8f}};
+      iamath::vec3 specular{};
+      iamath::vec3 ambient{};
+      iamath::vec3 emissive{};
       Option<f32> shininess{};
       f32 opacity{1.0f};
       Option<f32> ior{};
@@ -231,9 +231,9 @@ namespace impw::internal
             rest = next.rest;
           }
           if (is_scale)
-            out.transform.scale = math::vec2(uvw[0], uvw[1]);
+            out.transform.scale = iamath::vec2{uvw[0], uvw[1]};
           if (option.word == "-o")
-            out.transform.offset = math::vec2(uvw[0], uvw[1]);
+            out.transform.offset = iamath::vec2{uvw[0], uvw[1]};
           continue;
         }
         const Split value = split_word(rest);
@@ -283,8 +283,8 @@ namespace impw::internal
         const bool is_number = numbers.good && numbers.count != 0;
         const f32 first = numbers.value[0];
         // One number is a grey.
-        const glm::vec3 color = numbers.count == 3 ? math::vec3(first, numbers.value[1], numbers.value[2])
-                                                   : math::vec3(first, first, first);
+        const iamath::vec3 color = numbers.count == 3 ? iamath::vec3{first, numbers.value[1], numbers.value[2]}
+                                                      : iamath::vec3{first, first, first};
         const auto set = [&](bool &good) -> void { good = is_number; };
         bool good = true;
         if (key == "Kd")
@@ -379,7 +379,7 @@ namespace impw::internal
       {
         Material m{};
         m.name = AU_TRY(m_arena.keep_text(from.name.empty() ? StringView("default") : StringView(from.name)));
-        m.base_color_factor = math::vec4(from.diffuse.x, from.diffuse.y, from.diffuse.z, from.opacity);
+        m.base_color_factor = iamath::vec4{from.diffuse.x, from.diffuse.y, from.diffuse.z, from.opacity};
         m.metallic_factor = from.metallic.value_or(0.0f);
         // How wide a Phong highlight is, as roughness.
         m.roughness_factor =
@@ -414,7 +414,7 @@ namespace impw::internal
         // Many programs only write the texture, which would be multiplied with black.
         const bool is_black = from.emissive.x == 0.0f && from.emissive.y == 0.0f && from.emissive.z == 0.0f;
         if (m.emissive_texture.texture != INVALID_INDEX && is_black)
-          m.emissive_factor = math::vec3(1.0f, 1.0f, 1.0f);
+          m.emissive_factor = iamath::vec3{1.0f, 1.0f, 1.0f};
         if (from.opacity < 1.0f || old.opacity_texture.texture != INVALID_INDEX)
           m.alpha_mode = EAlphaMode::Blend;
         m_materials.push_back(m);
@@ -539,10 +539,10 @@ namespace impw::internal
       auto object() -> u32;
       auto finish_piece(const Arena &AU_IN(arena) arena, const Piece &piece) const -> Result<Mesh AU_IN(arena)>;
 
-      Vec<glm::vec3> m_positions{};
-      Vec<glm::vec4> m_colors{}; ///< Empty, or one for each position.
-      Vec<glm::vec2> m_uvs{};
-      Vec<glm::vec3> m_normals{};
+      Vec<iamath::vec3> m_positions{};
+      Vec<iamath::vec4> m_colors{}; ///< Empty, or one for each position.
+      Vec<iamath::vec2> m_uvs{};
+      Vec<iamath::vec3> m_normals{};
 
       String m_object_name{};
       String m_group_name{};
@@ -609,14 +609,14 @@ namespace impw::internal
       if (!numbers.good || numbers.count < 3)
         return fail(context.raise(EStatus::ParseError, String("OBJ: a vertex needs three numbers"), 0, lines.number()));
       const std::array<f32, 7> &n = numbers.value;
-      m_positions.push_back(math::vec3(n[0], n[1], n[2]));
+      m_positions.push_back(iamath::vec3{n[0], n[1], n[2]});
       // "x y z r g b" is common although no specification has it, and "x y z w" is for curves.
       const bool has_color = numbers.count >= 6;
       if (has_color || !m_colors.empty())
       {
-        m_colors.resize(m_positions.size(), math::vec4(1.0f, 1.0f, 1.0f, 1.0f));
+        m_colors.resize(m_positions.size(), iamath::vec4{1.0f, 1.0f, 1.0f, 1.0f});
         if (has_color)
-          m_colors[m_colors.size() - 1] = math::vec4(n[3], n[4], n[5], 1.0f);
+          m_colors[m_colors.size() - 1] = iamath::vec4{n[3], n[4], n[5], 1.0f};
       }
       return {};
     }
@@ -719,7 +719,7 @@ namespace impw::internal
           if (!n.good || n.count == 0)
             return fail(context.raise(EStatus::ParseError, String("OBJ: a texture coordinate is not a number"), 0,
                                       lines.number()));
-          m_uvs.push_back(math::vec2(n.value[0], 1.0f - n.value[1])); // OBJ starts at the bottom.
+          m_uvs.push_back(iamath::vec2{n.value[0], 1.0f - n.value[1]}); // OBJ starts at the bottom.
         }
         else if (key == "vn")
         {
@@ -727,8 +727,8 @@ namespace impw::internal
           if (!n.good || n.count != 3)
             return fail(
                 context.raise(EStatus::ParseError, String("OBJ: a normal needs three numbers"), 0, lines.number()));
-          const glm::vec3 given = math::vec3(n.value[0], n.value[1], n.value[2]);
-          m_normals.push_back(unit(given).value_or(given));
+          const iamath::vec3 given = iamath::vec3{n.value[0], n.value[1], n.value[2]};
+          m_normals.push_back(iamath::normalize(given).value_or(given));
         }
         else if (key == "f" || key == "l" || key == "p")
         {
@@ -786,10 +786,10 @@ namespace impw::internal
 
     auto ObjReader::finish_piece(const Arena &AU_IN(arena) arena, const Piece &piece) const -> Result<Mesh AU_IN(arena)>
     {
-      Vec<glm::vec3> positions;
-      Vec<glm::vec3> normals;
-      Vec<glm::vec2> uvs;
-      Vec<glm::vec4> colors;
+      Vec<iamath::vec3> positions;
+      Vec<iamath::vec3> normals;
+      Vec<iamath::vec2> uvs;
+      Vec<iamath::vec4> colors;
       for (const Corner &vertex : piece.vertices)
       {
         positions.push_back(m_positions[vertex.position]);
@@ -800,7 +800,7 @@ namespace impw::internal
         // The first colour can come after some vertices without one, and the last before some.
         if (!m_colors.empty())
           colors.push_back(vertex.position < m_colors.size() ? m_colors[vertex.position]
-                                                             : math::vec4(1.0f, 1.0f, 1.0f, 1.0f));
+                                                             : iamath::vec4{1.0f, 1.0f, 1.0f, 1.0f});
       }
       Mesh mesh{};
       mesh.name = AU_TRY(arena.keep_text(m_objects[piece.object]));

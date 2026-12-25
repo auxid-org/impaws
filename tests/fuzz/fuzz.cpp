@@ -10,7 +10,7 @@
 // Gives made-up files to all importers. The first byte picks the format, and the rest is the file. Not part of the
 // normal build: configure with -Dimpaws_FUZZ=ON, and run `Fuzz -max_total_time=60 corpus/`.
 
-#include <impaws/math.hpp>
+#include <auxid/macros.hpp>
 
 import auxid;
 import impaws;

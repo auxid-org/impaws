@@ -12,7 +12,7 @@
 
 module;
 
-#include <impaws/math.hpp>
+#include <auxid/macros.hpp>
 
 #include "ufbx.h"
 
@@ -74,7 +74,7 @@ namespace impw::internal::fbx
       return static_cast<f32>(x);
     }
 
-    auto vec3(const ufbx_vec3 &v) -> glm::vec3
+    auto vec3(const ufbx_vec3 &v) -> iamath::vec3
     {
       return {f(v.x), f(v.y), f(v.z)};
     }
@@ -149,22 +149,22 @@ namespace impw::internal::fbx
       return out;
     }
 
-    auto wide(const ufbx_vec2 &v) -> glm::vec4
+    auto wide(const ufbx_vec2 &v) -> iamath::vec4
     {
       return {f(v.x), f(v.y), 0.0f, 0.0f};
     }
 
-    auto wide(const ufbx_vec3 &v) -> glm::vec4
+    auto wide(const ufbx_vec3 &v) -> iamath::vec4
     {
       return {f(v.x), f(v.y), f(v.z), 0.0f};
     }
 
-    auto wide(const ufbx_vec4 &v) -> glm::vec4
+    auto wide(const ufbx_vec4 &v) -> iamath::vec4
     {
       return {f(v.x), f(v.y), f(v.z), f(v.w)};
     }
 
-    auto wide(const ufbx_quat &v) -> glm::vec4
+    auto wide(const ufbx_quat &v) -> iamath::vec4
     {
       return {f(v.x), f(v.y), f(v.z), f(v.w)};
     }
@@ -332,7 +332,7 @@ namespace impw::internal::fbx
       if (from.feature_disabled)
         return out;
       out.is_set = from.has_value;
-      out.value = from.value_components <= 1 ? glm::vec3(f(from.value_real)) : vec3(from.value_vec3);
+      out.value = from.value_components <= 1 ? iamath::filled(f(from.value_real)) : vec3(from.value_vec3);
       if (from.texture_enabled)
         out.texture = file_of(from.texture);
       return out;
@@ -532,8 +532,8 @@ namespace impw::internal::fbx
             if (channel == INVALID_INDEX)
               continue;
             Keys keys = keys_of(prop.keys);
-            for (glm::vec4 &value : keys.values)
-              value *= 0.01f;
+            for (iamath::vec4 &value : keys.values)
+              value = value * 0.01f;
             animation.channels.push_back(ChannelKeys{channel, std::move(keys)});
           }
         out.animations.push_back(std::move(animation));

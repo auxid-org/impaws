@@ -12,7 +12,7 @@
 
 module;
 
-#include <impaws/math.hpp>
+#include <auxid/macros.hpp>
 
 #include "cgltf.h"
 
@@ -100,7 +100,7 @@ namespace impw::internal::gltf
       return json == nullptr ? String() : unescape_json(StringView(json));
     }
 
-    auto vec3(const float (&v)[3]) -> glm::vec3
+    auto vec3(const float (&v)[3]) -> iamath::vec3
     {
       return {v[0], v[1], v[2]};
     }

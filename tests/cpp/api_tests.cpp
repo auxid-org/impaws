@@ -9,8 +9,6 @@
 
 #include <auxid/macros.hpp>
 
-#include <impaws/math.hpp>
-
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -69,20 +67,20 @@ namespace
   {
     impw::UvSet uv_set;
     uv_set.name = "uv0";
-    uv_set.uv = keep<glm::vec2>(arena, {{0.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}});
+    uv_set.uv = keep<iamath::vec2>(arena, {{0.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}});
 
     impw::Node root;
     root.name = "root";
     root.children = keep<u32>(arena, {1});
-    root.translation = glm::vec3(1.0f, 2.0f, 3.0f);
-    root.world_matrix[3] = glm::vec4(1.0f, 2.0f, 3.0f, 1.0f);
+    root.translation = iamath::vec3(1.0f, 2.0f, 3.0f);
+    root.world_matrix.w = iamath::vec4(1.0f, 2.0f, 3.0f, 1.0f);
     root.metadata = {0, 1};
 
     impw::Node child;
     child.name = "child";
     child.parent = 0;
     child.meshes = keep<u32>(arena, {0});
-    child.scale = glm::vec3(2.0f);
+    child.scale = iamath::filled(2.0f);
     child.flags = impw::ENodeFlags::NonTrs;
 
     impw::Mesh mesh;
@@ -90,9 +88,9 @@ namespace
     mesh.primitive = impw::EPrimitive::Triangles;
     mesh.vertex_count = 3;
     mesh.material = 0;
-    mesh.bounds.max = glm::vec3(1.0f, 1.0f, 0.0f);
+    mesh.bounds.max = iamath::vec3(1.0f, 1.0f, 0.0f);
     mesh.indices.narrow = keep<u16>(arena, {0, 1, 2});
-    mesh.positions = keep<glm::vec3>(arena, {{0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}});
+    mesh.positions = keep<iamath::vec3>(arena, {{0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}});
     mesh.uv_sets = keep<impw::UvSet>(arena, {uv_set});
 
     impw::Material paint;
@@ -101,7 +99,7 @@ namespace
     paint.alpha_cutoff = 0.4f;
     paint.flags = impw::EMaterialFlags::DoubleSided;
     paint.extensions = impw::EMaterialExtensions::Ior;
-    paint.base_color_factor = glm::vec4(0.25f, 0.5f, 0.75f, 1.0f);
+    paint.base_color_factor = iamath::vec4(0.25f, 0.5f, 0.75f, 1.0f);
     paint.roughness_factor = 0.5f;
     paint.ior = 1.4f;
 
