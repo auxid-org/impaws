@@ -136,6 +136,11 @@ private:
     return !error;
   }
 
+  auto path_in(StringView directory, StringView name) -> String
+  {
+    return String::format("{}/{}", directory, name);
+  }
+
   constexpr StringView CORNERS = "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\n";
 
   struct ObjBlock final : test::Block
@@ -266,9 +271,8 @@ private:
     auto files_on_disk() -> bool
     {
       const String root = make_directory("impaws-obj-tests");
-      const auto in_root = [&root](StringView name) -> String { return String::format("{}/{}", root, name); };
-      const auto write = [&](StringView name, StringView text) -> bool {
-        return filesystem::write_file(filesystem::make_path(in_root(name)), text).is_ok();
+      const auto write = [&root](StringView name, StringView text) -> bool {
+        return filesystem::write_file(filesystem::make_path(path_in(root, name)), text).is_ok();
       };
       const StringView red = "newmtl m\nKd 1 0 0\n";
       String model("usemtl m\n");
@@ -278,19 +282,19 @@ private:
       ok &= check(write("model/good.obj", String::format("mtllib near.mtl\n{}", model)), "a model");
       ok &= check(write("model/bad.obj", String::format("mtllib link.mtl\n{}", model)), "another model");
       ok &= check(write("model/dir.obj", String::format("mtllib .\n{}", model)), "a third one");
-      const String link = in_root("model/link.mtl");
-      const String secret = in_root("secret.mtl");
+      const String link = path_in(root, "model/link.mtl");
+      const String secret = path_in(root, "secret.mtl");
       ok &= check(make_link(link, secret), "a link that leads out");
 
-      const Outcome good = import_path(in_root("model/good.obj"));
+      const Outcome good = import_path(path_in(root, "model/good.obj"));
       ok &= check(good.scene.is_valid() && near(good.scene.data().materials[0].base_color_factor.y, 0.0f) &&
                       good.warnings.empty(),
                   "a file next to the model is read");
-      const Outcome bad = import_path(in_root("model/bad.obj"));
+      const Outcome bad = import_path(path_in(root, "model/bad.obj"));
       ok &= check(bad.scene.is_valid() && near(bad.scene.data().materials[0].base_color_factor.y, 0.8f) &&
                       bad.warnings.size() == 2,
                   "a link does not lead out of the directory");
-      ok &= check(import_path(in_root("model/dir.obj")).scene.is_valid(), "a directory is not a file");
+      ok &= check(import_path(path_in(root, "model/dir.obj")).scene.is_valid(), "a directory is not a file");
       remove_directory(root);
       return ok;
     }
