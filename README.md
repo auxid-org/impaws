@@ -26,7 +26,9 @@ Early development, without a stable API. glTF 2.0 (.gltf and .glb), FBX, OBJ (wi
 
 ## Quick start
 
-Impaws is used through CMake. [Build it](#building-and-testing), then install it as one shared library with everything inside:
+In a project made with `auxid new`, `auxid add package impaws` is all it takes. Then `import impaws;` gives you the C++ API.
+
+Other programs use Impaws through CMake. [Build it](#building-and-testing), then install it as one shared library with everything inside:
 
 ```bash
 cmake --install out/build/impaws-x64-linux --config Release --component impaws --prefix /where/you/want/it
