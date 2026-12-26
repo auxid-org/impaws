@@ -24,7 +24,7 @@ module;
 module impaws.gltf;
 
 import impaws.importers;
-import impaws.scene;
+import impaws.arena;
 
 AU_PROFILE(trusted, "cgltf is a C library: its lists are a pointer and a count, and after it has parsed a file, every "
                     "pointer between records is null or leads to one of the same file");
@@ -32,10 +32,10 @@ AU_PROFILE(trusted, "cgltf is a C library: its lists are a pointer and a count, 
 // What cgltf reads numbers with, see vendor/cgltf.c.
 extern "C" auto number_for_cgltf_double(const char *text) -> double
 {
-  return impw::internal::parse_f64(au::StringView(text)).value_or(0.0);
+  return impaws::internal::parse_f64(au::StringView(text)).value_or(0.0);
 }
 
-namespace impw::internal::gltf
+namespace impaws::internal::gltf
 {
   namespace
   {
@@ -105,80 +105,80 @@ namespace impw::internal::gltf
       return {v[0], v[1], v[2]};
     }
 
-    auto component_of(cgltf_component_type type) -> Option<EComponent>
+    auto component_of(cgltf_component_type type) -> Option<Component>
     {
       switch (type)
       {
       case cgltf_component_type_r_8:
-        return EComponent::I8;
+        return Component::I8;
       case cgltf_component_type_r_8u:
-        return EComponent::U8;
+        return Component::U8;
       case cgltf_component_type_r_16:
-        return EComponent::I16;
+        return Component::I16;
       case cgltf_component_type_r_16u:
-        return EComponent::U16;
+        return Component::U16;
       case cgltf_component_type_r_32u:
-        return EComponent::U32;
+        return Component::U32;
       case cgltf_component_type_r_32f:
-        return EComponent::F32;
+        return Component::F32;
       default:
         return nullopt;
       }
     }
 
-    auto mode_of(cgltf_primitive_type type) -> Option<EMode>
+    auto mode_of(cgltf_primitive_type type) -> Option<Mode>
     {
       switch (type)
       {
       case cgltf_primitive_type_points:
-        return EMode::Points;
+        return Mode::Points;
       case cgltf_primitive_type_lines:
-        return EMode::Lines;
+        return Mode::Lines;
       case cgltf_primitive_type_line_loop:
-        return EMode::LineLoop;
+        return Mode::LineLoop;
       case cgltf_primitive_type_line_strip:
-        return EMode::LineStrip;
+        return Mode::LineStrip;
       case cgltf_primitive_type_triangles:
-        return EMode::Triangles;
+        return Mode::Triangles;
       case cgltf_primitive_type_triangle_strip:
-        return EMode::TriangleStrip;
+        return Mode::TriangleStrip;
       case cgltf_primitive_type_triangle_fan:
-        return EMode::TriangleFan;
+        return Mode::TriangleFan;
       default:
         return nullopt;
       }
     }
 
-    auto attribute_of(cgltf_attribute_type type) -> EAttribute
+    auto attribute_of(cgltf_attribute_type type) -> AttributeKind
     {
       switch (type)
       {
       case cgltf_attribute_type_position:
-        return EAttribute::Position;
+        return AttributeKind::Position;
       case cgltf_attribute_type_normal:
-        return EAttribute::Normal;
+        return AttributeKind::Normal;
       case cgltf_attribute_type_tangent:
-        return EAttribute::Tangent;
+        return AttributeKind::Tangent;
       case cgltf_attribute_type_texcoord:
-        return EAttribute::TexCoord;
+        return AttributeKind::TexCoord;
       case cgltf_attribute_type_color:
-        return EAttribute::Color;
+        return AttributeKind::Color;
       case cgltf_attribute_type_joints:
-        return EAttribute::Joints;
+        return AttributeKind::Joints;
       case cgltf_attribute_type_weights:
-        return EAttribute::Weights;
+        return AttributeKind::Weights;
       case cgltf_attribute_type_custom:
-        return EAttribute::Custom;
+        return AttributeKind::Custom;
       default:
-        return EAttribute::Unknown;
+        return AttributeKind::Unknown;
       }
     }
 
-    auto wrap_of(cgltf_wrap_mode mode) -> EWrap
+    auto wrap_of(cgltf_wrap_mode mode) -> Wrap
     {
-      return mode == cgltf_wrap_mode_clamp_to_edge     ? EWrap::ClampToEdge
-             : mode == cgltf_wrap_mode_mirrored_repeat ? EWrap::MirroredRepeat
-                                                       : EWrap::Repeat;
+      return mode == cgltf_wrap_mode_clamp_to_edge     ? Wrap::ClampToEdge
+             : mode == cgltf_wrap_mode_mirrored_repeat ? Wrap::MirroredRepeat
+                                                       : Wrap::Repeat;
     }
 
     auto sampler_of(const cgltf_sampler *from) -> Sampler
@@ -189,25 +189,25 @@ namespace impw::internal::gltf
       out.wrap_u = wrap_of(from->wrap_s);
       out.wrap_v = wrap_of(from->wrap_t);
       if (from->mag_filter == cgltf_filter_type_nearest)
-        out.mag_filter = EFilter::Nearest;
+        out.mag_filter = Filter::Nearest;
       switch (from->min_filter)
       {
       case cgltf_filter_type_nearest:
-        out.min_filter = EFilter::Nearest;
-        out.mipmap_mode = EMipmapMode::None;
+        out.min_filter = Filter::Nearest;
+        out.mipmap_mode = MipmapMode::None;
         break;
       case cgltf_filter_type_linear:
-        out.mipmap_mode = EMipmapMode::None;
+        out.mipmap_mode = MipmapMode::None;
         break;
       case cgltf_filter_type_nearest_mipmap_nearest:
-        out.min_filter = EFilter::Nearest;
-        out.mipmap_mode = EMipmapMode::Nearest;
+        out.min_filter = Filter::Nearest;
+        out.mipmap_mode = MipmapMode::Nearest;
         break;
       case cgltf_filter_type_linear_mipmap_nearest:
-        out.mipmap_mode = EMipmapMode::Nearest;
+        out.mipmap_mode = MipmapMode::Nearest;
         break;
       case cgltf_filter_type_nearest_mipmap_linear:
-        out.min_filter = EFilter::Nearest;
+        out.min_filter = Filter::Nearest;
         break;
       default:
         break;
@@ -235,7 +235,7 @@ namespace impw::internal::gltf
       const auto component = component_of(from.component_type);
       const usize components = cgltf_num_components(from.type);
       if (!component || from.type == cgltf_type_invalid || from.stride == 0)
-        return fail(make_error(EStatus::ParseError, String("glTF: an accessor has no valid type")));
+        return fail(Error::with_status(Status::ParseError, String("glTF: an accessor has no valid type")));
       Accessor out;
       out.component = *component;
       out.components = static_cast<u32>(components);
@@ -248,7 +248,8 @@ namespace impw::internal::gltf
       {
         const auto indices_type = component_of(from.sparse.indices_component_type);
         if (!indices_type)
-          return fail(make_error(EStatus::ParseError, String("glTF: a sparse accessor has no valid type of indices")));
+          return fail(
+              Error::with_status(Status::ParseError, String("glTF: a sparse accessor has no valid type of indices")));
         Sparse sparse;
         sparse.count = from.sparse.count;
         sparse.indices_view = index_of(from.sparse.indices_buffer_view, data.buffer_views);
@@ -283,17 +284,17 @@ namespace impw::internal::gltf
     auto material_of(const cgltf_data &data, const cgltf_material &from) -> Material
     {
       Material m{};
-      const auto add = [&m](EMaterialExtensions extension) { m.extensions = m.extensions | extension; };
+      const auto add = [&m](MaterialExtensions extension) { m.extensions = m.extensions | extension; };
       const auto texture = [&data](const cgltf_texture_view &view) { return texture_ref(data, view); };
 
-      m.alpha_mode = from.alpha_mode == cgltf_alpha_mode_mask    ? EAlphaMode::Mask
-                     : from.alpha_mode == cgltf_alpha_mode_blend ? EAlphaMode::Blend
-                                                                 : EAlphaMode::Opaque;
+      m.alpha_mode = from.alpha_mode == cgltf_alpha_mode_mask    ? AlphaMode::Mask
+                     : from.alpha_mode == cgltf_alpha_mode_blend ? AlphaMode::Blend
+                                                                 : AlphaMode::Opaque;
       m.alpha_cutoff = from.alpha_cutoff;
       if (from.double_sided != 0)
-        m.flags = m.flags | EMaterialFlags::DoubleSided;
+        m.flags = m.flags | MaterialFlags::DoubleSided;
       if (from.unlit != 0)
-        m.flags = m.flags | EMaterialFlags::Unlit;
+        m.flags = m.flags | MaterialFlags::Unlit;
       if (from.has_pbr_metallic_roughness != 0)
       {
         const cgltf_pbr_metallic_roughness &pbr = from.pbr_metallic_roughness;
@@ -314,7 +315,7 @@ namespace impw::internal::gltf
         m.metallic_factor = 0.0f;
         m.roughness_factor = 1.0f - pbr.glossiness_factor;
         m.specular.color_factor = vec3(pbr.specular_factor);
-        add(EMaterialExtensions::Specular);
+        add(MaterialExtensions::Specular);
       }
       m.normal_texture = texture(from.normal_texture);
       m.occlusion_texture = texture(from.occlusion_texture);
@@ -323,17 +324,17 @@ namespace impw::internal::gltf
 
       if (from.has_emissive_strength != 0)
       {
-        add(EMaterialExtensions::EmissiveStrength);
+        add(MaterialExtensions::EmissiveStrength);
         m.emissive_strength = from.emissive_strength.emissive_strength;
       }
       if (from.has_ior != 0)
       {
-        add(EMaterialExtensions::Ior);
+        add(MaterialExtensions::Ior);
         m.ior = from.ior.ior;
       }
       if (from.has_specular != 0)
       {
-        add(EMaterialExtensions::Specular);
+        add(MaterialExtensions::Specular);
         m.specular.factor = from.specular.specular_factor;
         m.specular.texture = texture(from.specular.specular_texture);
         m.specular.color_factor = vec3(from.specular.specular_color_factor);
@@ -341,7 +342,7 @@ namespace impw::internal::gltf
       }
       if (from.has_clearcoat != 0)
       {
-        add(EMaterialExtensions::Clearcoat);
+        add(MaterialExtensions::Clearcoat);
         m.clearcoat.factor = from.clearcoat.clearcoat_factor;
         m.clearcoat.texture = texture(from.clearcoat.clearcoat_texture);
         m.clearcoat.roughness_factor = from.clearcoat.clearcoat_roughness_factor;
@@ -350,7 +351,7 @@ namespace impw::internal::gltf
       }
       if (from.has_sheen != 0)
       {
-        add(EMaterialExtensions::Sheen);
+        add(MaterialExtensions::Sheen);
         m.sheen.color_factor = vec3(from.sheen.sheen_color_factor);
         m.sheen.color_texture = texture(from.sheen.sheen_color_texture);
         m.sheen.roughness_factor = from.sheen.sheen_roughness_factor;
@@ -358,13 +359,13 @@ namespace impw::internal::gltf
       }
       if (from.has_transmission != 0)
       {
-        add(EMaterialExtensions::Transmission);
+        add(MaterialExtensions::Transmission);
         m.transmission.factor = from.transmission.transmission_factor;
         m.transmission.texture = texture(from.transmission.transmission_texture);
       }
       if (from.has_volume != 0)
       {
-        add(EMaterialExtensions::Volume);
+        add(MaterialExtensions::Volume);
         m.volume.thickness_factor = from.volume.thickness_factor;
         m.volume.thickness_texture = texture(from.volume.thickness_texture);
         // cgltf has the largest number for "infinite", and Impaws has 0.
@@ -374,14 +375,14 @@ namespace impw::internal::gltf
       }
       if (from.has_anisotropy != 0)
       {
-        add(EMaterialExtensions::Anisotropy);
+        add(MaterialExtensions::Anisotropy);
         m.anisotropy.strength = from.anisotropy.anisotropy_strength;
         m.anisotropy.rotation = from.anisotropy.anisotropy_rotation;
         m.anisotropy.texture = texture(from.anisotropy.anisotropy_texture);
       }
       if (from.has_iridescence != 0)
       {
-        add(EMaterialExtensions::Iridescence);
+        add(MaterialExtensions::Iridescence);
         m.iridescence.factor = from.iridescence.iridescence_factor;
         m.iridescence.texture = texture(from.iridescence.iridescence_texture);
         m.iridescence.ior = from.iridescence.iridescence_ior;
@@ -398,7 +399,7 @@ namespace impw::internal::gltf
       if (from.type == cgltf_camera_type_orthographic)
       {
         const cgltf_camera_orthographic &o = from.data.orthographic;
-        out.type = ECameraType::Orthographic;
+        out.type = CameraType::Orthographic;
         out.xmag = o.xmag;
         out.ymag = o.ymag;
         out.znear = o.znear;
@@ -418,9 +419,9 @@ namespace impw::internal::gltf
     auto light_of(const cgltf_light &from) -> Light
     {
       Light out{};
-      out.type = from.type == cgltf_light_type_directional ? ELightType::Directional
-                 : from.type == cgltf_light_type_spot      ? ELightType::Spot
-                                                           : ELightType::Point;
+      out.type = from.type == cgltf_light_type_directional ? LightType::Directional
+                 : from.type == cgltf_light_type_spot      ? LightType::Spot
+                                                           : LightType::Point;
       out.color = vec3(from.color);
       out.intensity = from.intensity;
       out.range = from.range;
@@ -442,8 +443,8 @@ namespace impw::internal::gltf
       {
         const auto mode = mode_of(primitive.type);
         if (!mode)
-          return fail(make_error(EStatus::ParseError, String("glTF: a primitive has an unknown mode")));
-        Primitive to;
+          return fail(Error::with_status(Status::ParseError, String("glTF: a primitive has an unknown mode")));
+        MeshPrimitive to;
         to.mode = *mode;
         to.indices = index_of(primitive.indices, data.accessors);
         to.material = index_of(primitive.material, data.materials);
@@ -497,23 +498,23 @@ namespace impw::internal::gltf
         to.node = index_of(channel.target_node, data.nodes);
         to.input = index_of(channel.sampler->input, data.accessors);
         to.output = index_of(channel.sampler->output, data.accessors);
-        to.interpolation = channel.sampler->interpolation == cgltf_interpolation_type_step ? EInterpolation::Step
+        to.interpolation = channel.sampler->interpolation == cgltf_interpolation_type_step ? Interpolation::Step
                            : channel.sampler->interpolation == cgltf_interpolation_type_cubic_spline
-                               ? EInterpolation::CubicSpline
-                               : EInterpolation::Linear;
+                               ? Interpolation::CubicSpline
+                               : Interpolation::Linear;
         switch (channel.target_path)
         {
         case cgltf_animation_path_type_translation:
-          to.path = EChannelPath::Translation;
+          to.path = ChannelPath::Translation;
           break;
         case cgltf_animation_path_type_rotation:
-          to.path = EChannelPath::Rotation;
+          to.path = ChannelPath::Rotation;
           break;
         case cgltf_animation_path_type_scale:
-          to.path = EChannelPath::Scale;
+          to.path = ChannelPath::Scale;
           break;
         case cgltf_animation_path_type_weights:
-          to.path = EChannelPath::MorphWeights;
+          to.path = ChannelPath::MorphWeights;
           break;
         default:
           to.node = INVALID_INDEX; // For an extension. A channel without a node is left out.
@@ -612,17 +613,17 @@ namespace impw::internal::gltf
     case cgltf_result_success:
       break;
     case cgltf_result_out_of_memory:
-      return fail(make_error(EStatus::LimitExceeded, String("glTF: the file needs more memory than the limit")));
+      return fail(Error::with_status(Status::LimitExceeded, String("glTF: the file needs more memory than the limit")));
     case cgltf_result_legacy_gltf:
-      return fail(make_error(EStatus::Unsupported, String("glTF: version 1 of the format is not supported")));
+      return fail(Error::with_status(Status::Unsupported, String("glTF: version 1 of the format is not supported")));
     case cgltf_result_data_too_short:
-      return fail(make_error(EStatus::ParseError, String("glTF: the file is not complete")));
+      return fail(Error::with_status(Status::ParseError, String("glTF: the file is not complete")));
     case cgltf_result_invalid_json:
-      return fail(make_error(EStatus::ParseError, String("glTF: the JSON is not valid")));
+      return fail(Error::with_status(Status::ParseError, String("glTF: the JSON is not valid")));
     default:
-      return fail(make_error(EStatus::ParseError, String("glTF: the file is not valid")));
+      return fail(Error::with_status(Status::ParseError, String("glTF: the file is not valid")));
     }
     const Parsed parsed(data);
     return document_of(*data, bytes);
   }
-} // namespace impw::internal::gltf
+} // namespace impaws::internal::gltf

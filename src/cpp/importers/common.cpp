@@ -30,19 +30,11 @@ module;
 
 module impaws.importers;
 
-namespace impw::internal
+namespace impaws::internal
 {
-  auto status_of_error(const Error &error) -> EStatus
-  {
-    if (error.domain != ErrorDomain::App || error.code < static_cast<i32>(EStatus::InvalidArgument) ||
-        error.code > static_cast<i32>(EStatus::Internal))
-      return EStatus::Internal;
-    return static_cast<EStatus>(error.code);
-  }
-
   auto Context::raise(const Error &error) -> Error
   {
-    return raise(status_of_error(error), error.message.has_value() ? error.message->clone() : error.describe());
+    return raise(error.status(), error.message.has_value() ? error.message->clone() : error.describe());
   }
 
   namespace
@@ -416,7 +408,7 @@ namespace impw::internal
     return box;
   }
 
-  auto flat_scene(const Arena &AU_IN(arena) arena, const Vec<Mesh AU_IN(arena)> &meshes, EFormat format)
+  auto flat_scene(const Arena &AU_IN(arena) arena, const Vec<Mesh AU_IN(arena)> &meshes, Format format)
       -> Result<SceneData AU_IN(arena)>
   {
     Vec<Node> nodes;
@@ -446,4 +438,4 @@ namespace impw::internal
     scene.materials = AU_TRY(arena.keep(materials));
     return scene;
   }
-} // namespace impw::internal
+} // namespace impaws::internal

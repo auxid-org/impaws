@@ -24,7 +24,7 @@ module impaws.importers;
 
 import impaws.gltf;
 
-namespace impw::internal
+namespace impaws::internal
 {
   using namespace gltf;
 
@@ -62,21 +62,21 @@ namespace impw::internal
 
     auto broken(StringView what) -> Error
     {
-      return make_error(EStatus::ParseError, String::format("glTF: {}", what));
+      return Error::with_status(Status::ParseError, String::format("glTF: {}", what));
     }
 
-    auto size_of(EComponent type) -> usize
+    auto size_of(Component type) -> usize
     {
       switch (type)
       {
-      case EComponent::I8:
-      case EComponent::U8:
+      case Component::I8:
+      case Component::U8:
         return 1;
-      case EComponent::I16:
-      case EComponent::U16:
+      case Component::I16:
+      case Component::U16:
         return 2;
-      case EComponent::U32:
-      case EComponent::F32:
+      case Component::U32:
+      case Component::F32:
         return 4;
       }
       return 4;
@@ -87,41 +87,41 @@ namespace impw::internal
       return static_cast<u16>(bytes[at] | bytes[at + 1] << 8);
     }
 
-    auto read_number(Span<const u8> bytes, usize at, EComponent type, bool normalized) -> f32
+    auto read_number(Span<const u8> bytes, usize at, Component type, bool normalized) -> f32
     {
       switch (type)
       {
-      case EComponent::I8: {
+      case Component::I8: {
         const f32 x = static_cast<f32>(static_cast<i8>(bytes[at]));
         return normalized ? std::max(x / 127.0f, -1.0f) : x;
       }
-      case EComponent::U8:
+      case Component::U8:
         return static_cast<f32>(bytes[at]) / (normalized ? 255.0f : 1.0f);
-      case EComponent::I16: {
+      case Component::I16: {
         const f32 x = static_cast<f32>(static_cast<i16>(read_u16(bytes, at)));
         return normalized ? std::max(x / 32767.0f, -1.0f) : x;
       }
-      case EComponent::U16:
+      case Component::U16:
         return static_cast<f32>(read_u16(bytes, at)) / (normalized ? 65535.0f : 1.0f);
-      case EComponent::U32:
+      case Component::U32:
         return static_cast<f32>(read_u32(bytes, at));
-      case EComponent::F32:
+      case Component::F32:
         return read_f32(bytes, at);
       }
       return 0.0f;
     }
 
     // Only for the unsigned types.
-    auto read_index(Span<const u8> bytes, usize at, EComponent type) -> u32
+    auto read_index(Span<const u8> bytes, usize at, Component type) -> u32
     {
-      return type == EComponent::U8    ? u32{bytes[at]}
-             : type == EComponent::U16 ? u32{read_u16(bytes, at)}
-                                       : read_u32(bytes, at);
+      return type == Component::U8    ? u32{bytes[at]}
+             : type == Component::U16 ? u32{read_u16(bytes, at)}
+                                      : read_u32(bytes, at);
     }
 
-    auto is_unsigned(EComponent type) -> bool
+    auto is_unsigned(Component type) -> bool
     {
-      return type == EComponent::U8 || type == EComponent::U16 || type == EComponent::U32;
+      return type == Component::U8 || type == Component::U16 || type == Component::U32;
     }
 
     // ---- Buffers ----
@@ -184,8 +184,8 @@ namespace impw::internal
         else if (view.buffer == 0 && buffer.uri.empty() && m_document.bin_size != 0)
           bytes = m_bytes.subspan(static_cast<usize>(m_document.bin_offset), static_cast<usize>(m_document.bin_size));
         else
-          return fail(
-              make_error(EStatus::IoError, String::format("glTF: the data of buffer {} is missing", view.buffer)));
+          return fail(Error::with_status(Status::IoError,
+                                         String::format("glTF: the data of buffer {} is missing", view.buffer)));
         if (view.offset > bytes.size() || view.size > bytes.size() - view.offset)
           return fail(broken(String::format("buffer view {} goes past the end of its buffer", index)));
         return bytes.subspan(static_cast<usize>(view.offset), static_cast<usize>(view.size));
@@ -259,8 +259,8 @@ namespace impw::internal
           return fail(broken(String::format("accessor {} has {} numbers for each element, and not {}", index,
                                             from.components, components)));
         if (from.count > m_max_count || from.count * components * 4 > m_max_bytes)
-          return fail(
-              make_error(EStatus::LimitExceeded, String::format("glTF: accessor {} is larger than the limit", index)));
+          return fail(Error::with_status(Status::LimitExceeded,
+                                         String::format("glTF: accessor {} is larger than the limit", index)));
         return {};
       }
 
@@ -369,11 +369,11 @@ namespace impw::internal
       if (!ux || !uy || !uz)
       {
         // Flat: which way the axis without a length points can't be known.
-        node.flags = node.flags | ENodeFlags::NonTrs;
+        node.flags = node.flags | NodeFlags::NonTrs;
         return;
       }
       if (std::fabs(dot(*ux, *uy)) > SHEAR || std::fabs(dot(*uy, *uz)) > SHEAR || std::fabs(dot(*uz, *ux)) > SHEAR)
-        node.flags = node.flags | ENodeFlags::NonTrs;
+        node.flags = node.flags | NodeFlags::NonTrs;
 
       // The closest right angles, starting from x. A mirror is one negative scale.
       iamath::vec3 a = *ux;
@@ -393,40 +393,40 @@ namespace impw::internal
     }
 
     /** @brief The corners of single triangles, lines or points, from those of strips, fans and loops. */
-    auto unroll(EMode mode, const Vec<u32> &from) -> Vec<u32>
+    auto unroll(Mode mode, const Vec<u32> &from) -> Vec<u32>
     {
-      AU_EXAMPLE(unroll(EMode::TriangleStrip, Vec<u32>{0, 1, 2, 3}) == Vec<u32>{0, 1, 2, 1, 3, 2});
-      AU_EXAMPLE(unroll(EMode::LineLoop, Vec<u32>{0, 1, 2}) == Vec<u32>{0, 1, 1, 2, 2, 0});
-      AU_EXAMPLE(unroll(EMode::Triangles, Vec<u32>{0, 1, 2, 3}).size() == 3);
+      AU_EXAMPLE(unroll(Mode::TriangleStrip, Vec<u32>{0, 1, 2, 3}) == Vec<u32>{0, 1, 2, 1, 3, 2});
+      AU_EXAMPLE(unroll(Mode::LineLoop, Vec<u32>{0, 1, 2}) == Vec<u32>{0, 1, 1, 2, 2, 0});
+      AU_EXAMPLE(unroll(Mode::Triangles, Vec<u32>{0, 1, 2, 3}).size() == 3);
       Vec<u32> out;
       const usize count = from.size();
       switch (mode)
       {
-      case EMode::Points:
+      case Mode::Points:
         for (const u32 index : from)
           out.push_back(index);
         break;
-      case EMode::Lines:
+      case Mode::Lines:
         for (usize i = 0; i + 1 < count; i += 2)
         {
           out.push_back(from[i]);
           out.push_back(from[i + 1]);
         }
         break;
-      case EMode::LineStrip:
-      case EMode::LineLoop:
+      case Mode::LineStrip:
+      case Mode::LineLoop:
         for (usize i = 0; i + 1 < count; ++i)
         {
           out.push_back(from[i]);
           out.push_back(from[i + 1]);
         }
-        if (mode == EMode::LineLoop && count > 2)
+        if (mode == Mode::LineLoop && count > 2)
         {
           out.push_back(from[count - 1]);
           out.push_back(from[0]);
         }
         break;
-      case EMode::Triangles:
+      case Mode::Triangles:
         for (usize i = 0; i + 2 < count; i += 3)
         {
           out.push_back(from[i]);
@@ -434,7 +434,7 @@ namespace impw::internal
           out.push_back(from[i + 2]);
         }
         break;
-      case EMode::TriangleStrip:
+      case Mode::TriangleStrip:
         for (usize i = 0; i + 2 < count; ++i)
         {
           // Every second one has to be turned over to face the same way.
@@ -443,7 +443,7 @@ namespace impw::internal
           out.push_back(from[i + 2 - i % 2]);
         }
         break;
-      case EMode::TriangleFan:
+      case Mode::TriangleFan:
         for (usize i = 1; i + 1 < count; ++i)
         {
           out.push_back(from[i]);
@@ -455,25 +455,25 @@ namespace impw::internal
       return out;
     }
 
-    auto primitive_of(EMode mode) -> EPrimitive
+    auto primitive_of(Mode mode) -> Primitive
     {
       switch (mode)
       {
-      case EMode::Points:
-        return EPrimitive::Points;
-      case EMode::Lines:
-      case EMode::LineLoop:
-      case EMode::LineStrip:
-        return EPrimitive::Lines;
-      case EMode::Triangles:
-      case EMode::TriangleStrip:
-      case EMode::TriangleFan:
-        return EPrimitive::Triangles;
+      case Mode::Points:
+        return Primitive::Points;
+      case Mode::Lines:
+      case Mode::LineLoop:
+      case Mode::LineStrip:
+        return Primitive::Lines;
+      case Mode::Triangles:
+      case Mode::TriangleStrip:
+      case Mode::TriangleFan:
+        return Primitive::Triangles;
       }
-      return EPrimitive::Triangles;
+      return Primitive::Triangles;
     }
 
-    auto find(const Vec<Attribute> &attributes, EAttribute kind, u32 set) -> u32
+    auto find(const Vec<Attribute> &attributes, AttributeKind kind, u32 set) -> u32
     {
       for (const Attribute &attribute : attributes)
         if (attribute.kind == kind && attribute.set == set)
@@ -514,13 +514,13 @@ namespace impw::internal
       auto add_cameras_and_lights(const Source &in) -> Result<void>;
       auto add_node(const Source &in, u32 index, Context &context) -> Result<void>;
       auto add_meshes(const Source &in, u32 node, Context &context) -> Result<Span<const u32> AU_IN(arena)>;
-      auto add_primitive(const Source &in, u32 node, const Primitive &from, Context &context) -> Result<void>;
+      auto add_primitive(const Source &in, u32 node, const MeshPrimitive &from, Context &context) -> Result<void>;
       auto add_skin(const Source &in, u32 skin) -> Result<void>;
-      auto add_weights(const Source &in, const Primitive &from, u32 skin, Mesh AU_IN(arena) & mesh, Context &context)
-          -> Result<void>;
-      auto add_morph_targets(const Source &in, u32 node, const Primitive &from, Mesh AU_IN(arena) & mesh,
+      auto add_weights(const Source &in, const MeshPrimitive &from, u32 skin, Mesh AU_IN(arena) & mesh,
+                       Context &context) -> Result<void>;
+      auto add_morph_targets(const Source &in, u32 node, const MeshPrimitive &from, Mesh AU_IN(arena) & mesh,
                              Context &context) -> Result<void>;
-      auto add_custom(const Source &in, const Primitive &from, Mesh AU_IN(arena) & mesh, Context &context)
+      auto add_custom(const Source &in, const MeshPrimitive &from, Mesh AU_IN(arena) & mesh, Context &context)
           -> Result<void>;
       auto add_clip(const Source &in, const AnimationRecord &from, Context &context) -> Result<void>;
       auto make_channel(const Source &in, const ChannelRecord &from, u32 width, Context &context)
@@ -611,7 +611,7 @@ namespace impw::internal
       const u32 begin = static_cast<u32>(m_metadata.size());
       MetadataEntry entry{};
       entry.key = "extras";
-      entry.type = EMetaType::String;
+      entry.type = MetaType::String;
       entry.string = AU_TRY(m_arena.keep_text(extras));
       m_metadata.push_back(entry);
       return MetaRange{begin, 1};
@@ -623,8 +623,8 @@ namespace impw::internal
       const Document &document = in.document;
       Vec<u32> roots;
       if (options.scene_index != INVALID_INDEX && options.scene_index >= document.scenes.size())
-        return fail(make_error(EStatus::InvalidArgument,
-                               String::format("glTF: there is no scene {} in the file", options.scene_index)));
+        return fail(Error::with_status(Status::InvalidArgument,
+                                       String::format("glTF: there is no scene {} in the file", options.scene_index)));
       if (document.scenes.empty())
       {
         for (usize i = 0; i < document.nodes.size(); ++i)
@@ -658,8 +658,8 @@ namespace impw::internal
         if (m_place[next.node] != INVALID_INDEX)
           return fail(broken(String::format("node {} is in the scene twice", next.node)));
         if (next.depth > in.limits.max_node_depth)
-          return fail(make_error(EStatus::LimitExceeded,
-                                 String::format("glTF: the nodes are more than {} deep", in.limits.max_node_depth)));
+          return fail(Error::with_status(Status::LimitExceeded, String::format("glTF: the nodes are more than {} deep",
+                                                                               in.limits.max_node_depth)));
         const u32 place = static_cast<u32>(m_order.size());
         m_place[next.node] = place;
         m_order.push_back(next.node);
@@ -699,7 +699,7 @@ namespace impw::internal
         }
         else
         {
-          image.source = EImageSource::External;
+          image.source = ImageSource::External;
           if (const auto path = resolve_reference("", unescape_uri(uri)))
           {
             image.uri = AU_TRY(m_arena.keep_text(*path));
@@ -796,7 +796,7 @@ namespace impw::internal
       if (from.skin != INVALID_INDEX)
         AU_TRY_DISCARD(add_skin(in, from.skin));
       const u32 first = static_cast<u32>(m_meshes.size());
-      for (const Primitive &primitive : in.document.meshes[from.mesh].primitives)
+      for (const MeshPrimitive &primitive : in.document.meshes[from.mesh].primitives)
         AU_TRY_DISCARD(add_primitive(in, node, primitive, context));
       Vec<u32> added;
       for (u32 i = first; i < m_meshes.size(); ++i)
@@ -806,12 +806,12 @@ namespace impw::internal
       return kept;
     }
 
-    auto SceneBuilder::add_primitive(const Source &in, u32 node, const Primitive &from, Context &context)
+    auto SceneBuilder::add_primitive(const Source &in, u32 node, const MeshPrimitive &from, Context &context)
         -> Result<void>
     {
       const NodeRecord &owner = in.document.nodes[node];
       const MeshRecord &record = in.document.meshes[owner.mesh];
-      const u32 position = find(from.attributes, EAttribute::Position, 0);
+      const u32 position = find(from.attributes, AttributeKind::Position, 0);
       if (position == INVALID_INDEX)
       {
         context.warn(String::format("glTF: a part of mesh {} has no positions, so it is left out", owner.mesh));
@@ -820,7 +820,7 @@ namespace impw::internal
       const u64 count = in.document.accessors[position].count;
       m_vertices += count;
       if (count > in.limits.max_vertices || m_vertices > MAX_DRAWN)
-        return fail(make_error(EStatus::LimitExceeded, String("glTF: there are more vertices than the limit")));
+        return fail(Error::with_status(Status::LimitExceeded, String("glTF: there are more vertices than the limit")));
       for (const Attribute &attribute : from.attributes)
         if (in.document.accessors[attribute.accessor].count != count)
           return fail(broken(String::format("the attributes of mesh {} have different lengths", owner.mesh)));
@@ -859,16 +859,16 @@ namespace impw::internal
         mesh.material = m_default_material;
       }
       mesh.positions = AU_TRY(vectors3(in, position));
-      if (const u32 normal = find(from.attributes, EAttribute::Normal, 0); normal != INVALID_INDEX)
+      if (const u32 normal = find(from.attributes, AttributeKind::Normal, 0); normal != INVALID_INDEX)
         mesh.normals = AU_TRY(vectors3(in, normal));
-      if (const u32 tangent = find(from.attributes, EAttribute::Tangent, 0); tangent != INVALID_INDEX)
+      if (const u32 tangent = find(from.attributes, AttributeKind::Tangent, 0); tangent != INVALID_INDEX)
         mesh.tangents = AU_TRY(vectors4(in, tangent));
 
       u32 uv_sets = 0;
       u32 color_sets = 0;
       for (const Attribute &attribute : from.attributes)
       {
-        if (attribute.kind != EAttribute::TexCoord && attribute.kind != EAttribute::Color)
+        if (attribute.kind != AttributeKind::TexCoord && attribute.kind != AttributeKind::Color)
           continue;
         if (attribute.set >= MAX_SETS)
         {
@@ -876,7 +876,7 @@ namespace impw::internal
                                       StringView(attribute.name).substr(0, 60), owner.mesh, MAX_SETS));
           continue;
         }
-        u32 &sets = attribute.kind == EAttribute::TexCoord ? uv_sets : color_sets;
+        u32 &sets = attribute.kind == AttributeKind::TexCoord ? uv_sets : color_sets;
         sets = std::max(sets, attribute.set + 1);
       }
       Vec<UvSet> uvs;
@@ -884,7 +884,7 @@ namespace impw::internal
       {
         UvSet set{};
         // Materials refer to a set by its number, so one that is missing in between has to be there too.
-        if (const u32 accessor = find(from.attributes, EAttribute::TexCoord, i); accessor != INVALID_INDEX)
+        if (const u32 accessor = find(from.attributes, AttributeKind::TexCoord, i); accessor != INVALID_INDEX)
           set.uv = AU_TRY(vectors2(in, accessor));
         else
         {
@@ -897,7 +897,7 @@ namespace impw::internal
       Vec<ColorSet> colors;
       for (u32 i = 0; i < color_sets; ++i)
       {
-        const u32 accessor = find(from.attributes, EAttribute::Color, i);
+        const u32 accessor = find(from.attributes, AttributeKind::Color, i);
         if (accessor == INVALID_INDEX)
           continue;
         ColorSet set{};
@@ -910,7 +910,7 @@ namespace impw::internal
       AU_TRY_DISCARD(add_morph_targets(in, node, from, mesh, context));
       AU_TRY_DISCARD(add_custom(in, from, mesh, context));
 
-      if (mesh.primitive != EPrimitive::Points)
+      if (mesh.primitive != Primitive::Points)
         mesh.indices = AU_TRY(keep_indices(m_arena, indices, static_cast<usize>(count)));
       else if (from.indices != INVALID_INDEX)
       {
@@ -949,7 +949,8 @@ namespace impw::internal
       if (from.joints.empty())
         return fail(broken(String::format("skin {} has no joints", skin)));
       if (from.joints.size() > 65535)
-        return fail(make_error(EStatus::LimitExceeded, String::format("glTF: skin {} has too many joints", skin)));
+        return fail(
+            Error::with_status(Status::LimitExceeded, String::format("glTF: skin {} has too many joints", skin)));
 
       Vec<u32> joint_nodes;
       for (const u32 joint : from.joints)
@@ -986,15 +987,15 @@ namespace impw::internal
       return {};
     }
 
-    auto SceneBuilder::add_weights(const Source &in, const Primitive &from, u32 skin, Mesh AU_IN(arena) & mesh,
+    auto SceneBuilder::add_weights(const Source &in, const MeshPrimitive &from, u32 skin, Mesh AU_IN(arena) & mesh,
                                    Context &context) -> Result<void>
     {
       Vec<Vec<u32>> joints;
       Vec<Vec<f32>> weights;
       for (u32 set = 0; set < 2; ++set)
       {
-        const u32 joint_accessor = find(from.attributes, EAttribute::Joints, set);
-        const u32 weight_accessor = find(from.attributes, EAttribute::Weights, set);
+        const u32 joint_accessor = find(from.attributes, AttributeKind::Joints, set);
+        const u32 weight_accessor = find(from.attributes, AttributeKind::Weights, set);
         if (joint_accessor == INVALID_INDEX || weight_accessor == INVALID_INDEX)
           break;
         joints.push_back(AU_TRY(in.buffers.integers(joint_accessor, 4)));
@@ -1002,7 +1003,7 @@ namespace impw::internal
       }
       if (joints.empty())
         return {};
-      if (find(from.attributes, EAttribute::Joints, 2) != INVALID_INDEX)
+      if (find(from.attributes, AttributeKind::Joints, 2) != INVALID_INDEX)
         context.warn(String("glTF: a mesh has more than 8 joints for a vertex, and only the first 8 are used"));
 
       const auto found = m_joints.get(skin);
@@ -1047,8 +1048,8 @@ namespace impw::internal
       return {};
     }
 
-    auto SceneBuilder::add_morph_targets(const Source &in, u32 node, const Primitive &from, Mesh AU_IN(arena) & mesh,
-                                         Context &context) -> Result<void>
+    auto SceneBuilder::add_morph_targets(const Source &in, u32 node, const MeshPrimitive &from,
+                                         Mesh AU_IN(arena) & mesh, Context &context) -> Result<void>
     {
       if (from.targets.empty())
         return {};
@@ -1064,17 +1065,17 @@ namespace impw::internal
         {
           if (in.document.accessors[attribute.accessor].count != mesh.vertex_count)
             return fail(broken(String::format("a morph target of mesh {} has the wrong length", owner.mesh)));
-          has_others = has_others || (attribute.kind != EAttribute::Position && attribute.kind != EAttribute::Normal &&
-                                      attribute.kind != EAttribute::Tangent);
+          has_others = has_others || (attribute.kind != AttributeKind::Position && attribute.kind != AttributeKind::Normal &&
+                                      attribute.kind != AttributeKind::Tangent);
         }
         MorphTarget target{};
         if (i < record.target_names.size())
           target.name = AU_TRY(m_arena.keep_text(record.target_names[i]));
-        if (const u32 position = find(attributes, EAttribute::Position, 0); position != INVALID_INDEX)
+        if (const u32 position = find(attributes, AttributeKind::Position, 0); position != INVALID_INDEX)
           target.position_deltas = AU_TRY(vectors3(in, position));
-        if (const u32 normal = find(attributes, EAttribute::Normal, 0); normal != INVALID_INDEX)
+        if (const u32 normal = find(attributes, AttributeKind::Normal, 0); normal != INVALID_INDEX)
           target.normal_deltas = AU_TRY(vectors3(in, normal));
-        if (const u32 tangent = find(attributes, EAttribute::Tangent, 0); tangent != INVALID_INDEX)
+        if (const u32 tangent = find(attributes, AttributeKind::Tangent, 0); tangent != INVALID_INDEX)
           target.tangent_deltas = AU_TRY(vectors3(in, tangent));
         targets.push_back(target);
 
@@ -1088,16 +1089,16 @@ namespace impw::internal
       return {};
     }
 
-    auto SceneBuilder::add_custom(const Source &in, const Primitive &from, Mesh AU_IN(arena) & mesh, Context &context)
-        -> Result<void>
+    auto SceneBuilder::add_custom(const Source &in, const MeshPrimitive &from, Mesh AU_IN(arena) & mesh,
+                                  Context &context) -> Result<void>
     {
       Vec<CustomAttribute> all;
       for (const Attribute &attribute : from.attributes)
       {
-        if (attribute.kind == EAttribute::Unknown)
+        if (attribute.kind == AttributeKind::Unknown)
           context.warn(String::format("glTF: the attribute '{}' is not known, so it is left out",
                                       StringView(attribute.name).substr(0, 60)));
-        if (attribute.kind != EAttribute::Custom)
+        if (attribute.kind != AttributeKind::Custom)
           continue;
         const Accessor &accessor = in.document.accessors[attribute.accessor];
         if (accessor.components > 4)
@@ -1110,13 +1111,13 @@ namespace impw::internal
         custom.name = AU_TRY(m_arena.keep_text(attribute.name));
         custom.components = accessor.components;
         // As f32, whatever the file has: all of its types fit, only a u32 may lose its last digits.
-        custom.type = accessor.component == EComponent::U32 ? EScalarType::U32 : EScalarType::F32;
+        custom.type = accessor.component == Component::U32 ? ScalarType::U32 : ScalarType::F32;
         Vec<u8> bytes;
         const auto add = [&bytes](u32 bits) -> void {
           for (u32 shift = 0; shift < 32; shift += 8)
             bytes.push_back(static_cast<u8>(bits >> shift & 0xFF));
         };
-        if (custom.type == EScalarType::U32)
+        if (custom.type == ScalarType::U32)
           for (const u32 x : AU_TRY(in.buffers.integers(attribute.accessor, accessor.components)))
             add(x);
         else
@@ -1140,8 +1141,8 @@ namespace impw::internal
         const u32 node = record.node == INVALID_INDEX ? INVALID_INDEX : m_place[record.node];
         if (node == INVALID_INDEX)
           continue; // It moves something that isn't in this scene.
-        u32 width = record.path == EChannelPath::Rotation ? 4 : 3;
-        if (record.path == EChannelPath::MorphWeights)
+        u32 width = record.path == ChannelPath::Rotation ? 4 : 3;
+        if (record.path == ChannelPath::MorphWeights)
         {
           const Span<const u32> meshes = m_nodes[node].meshes;
           width = meshes.empty() ? 0 : static_cast<u32>(m_meshes[meshes[0]].morph_targets.size());
@@ -1151,7 +1152,7 @@ namespace impw::internal
             continue;
           }
         }
-        else if (has_flag(m_nodes[node].flags, ENodeFlags::NonTrs))
+        else if (has_flag(m_nodes[node].flags, NodeFlags::NonTrs))
         {
           context.warn(String::format("glTF: '{}' animates a node whose matrix has shear", from.name));
           continue;
@@ -1171,9 +1172,9 @@ namespace impw::internal
     auto SceneBuilder::make_channel(const Source &in, const ChannelRecord &from, u32 width, Context &context)
         -> Result<Channel AU_IN(arena)>
     {
-      const bool is_cubic = from.interpolation == EInterpolation::CubicSpline;
+      const bool is_cubic = from.interpolation == Interpolation::CubicSpline;
       const Vec<f32> given_times = AU_TRY(in.buffers.floats(from.input, 1));
-      const u32 components = from.path == EChannelPath::MorphWeights ? 1 : width;
+      const u32 components = from.path == ChannelPath::MorphWeights ? 1 : width;
       const Vec<f32> given = AU_TRY(in.buffers.floats(from.output, components));
       const usize parts = is_cubic ? 3 : 1; // The tangent before a key, its value, and the tangent after it.
       if (given.size() != given_times.size() * width * parts)
@@ -1193,7 +1194,7 @@ namespace impw::internal
         const usize start = key * width * parts;
         const usize value = start + (is_cubic ? width : 0);
         f32 sign = 1.0f;
-        if (from.path == EChannelPath::Rotation)
+        if (from.path == ChannelPath::Rotation)
         {
           const iamath::quat q =
               unit_quat(iamath::vec4{given[value], given[value + 1], given[value + 2], given[value + 3]});
@@ -1251,12 +1252,12 @@ namespace impw::internal
       }
 
       SceneData scene{};
-      scene.info.source_format = document.is_binary ? EFormat::Glb : EFormat::Gltf;
+      scene.info.source_format = document.is_binary ? Format::Glb : Format::Gltf;
       scene.info.format_version = AU_TRY(m_arena.keep_text(document.version));
       scene.info.generator = AU_TRY(m_arena.keep_text(document.generator));
       scene.info.copyright = AU_TRY(m_arena.keep_text(document.copyright));
-      scene.info.source_up_axis = EUpAxis::PositiveY;
-      scene.info.source_handedness = EHandedness::Right;
+      scene.info.source_up_axis = UpAxis::PositiveY;
+      scene.info.source_handedness = Handedness::Right;
       scene.scene_metadata = AU_TRY(metadata_of(document.extras));
       scene.nodes = AU_TRY(m_arena.keep(m_nodes));
       scene.root_nodes = AU_TRY(m_arena.keep(m_roots));
@@ -1279,8 +1280,8 @@ namespace impw::internal
     const Document document = AU_TRY(parse(bytes, options.limits.max_arena_bytes));
     for (const String &extension : document.extensions_required)
       if (!is_supported(extension))
-        return fail(make_error(EStatus::Unsupported, String::format("glTF: the file needs the extension '{}'",
-                                                                    StringView(extension).substr(0, 100))));
+        return fail(Error::with_status(Status::Unsupported, String::format("glTF: the file needs the extension '{}'",
+                                                                           StringView(extension).substr(0, 100))));
     for (const String &extension : document.extensions_used)
       if (!is_supported(extension))
         context.warn(String::format("glTF: the extension '{}' is not supported, so what it adds is left out",
@@ -1291,4 +1292,4 @@ namespace impw::internal
     SceneBuilder builder(arena);
     return builder.build(source, options, context);
   }
-} // namespace impw::internal
+} // namespace impaws::internal

@@ -21,7 +21,7 @@ module;
 
 module impaws.importers;
 
-namespace impw::internal
+namespace impaws::internal
 {
   namespace
   {
@@ -385,15 +385,15 @@ namespace impw::internal
         m.roughness_factor =
             from.roughness.has_value() ? *from.roughness : std::sqrt(2.0f / (from.shininess.value_or(0.0f) + 2.0f));
         m.emissive_factor = from.emissive;
-        m.extensions = EMaterialExtensions::Legacy;
+        m.extensions = MaterialExtensions::Legacy;
         if (from.ior.has_value() && *from.ior >= 1.0f)
         {
           m.ior = *from.ior;
-          m.extensions = m.extensions | EMaterialExtensions::Ior;
+          m.extensions = m.extensions | MaterialExtensions::Ior;
         }
 
         LegacyParams &old = m.legacy;
-        old.shading = from.has_specular ? ELegacyShading::Phong : ELegacyShading::Lambert;
+        old.shading = from.has_specular ? LegacyShading::Phong : LegacyShading::Lambert;
         old.diffuse = from.diffuse;
         old.specular = from.specular;
         old.ambient = from.ambient;
@@ -416,7 +416,7 @@ namespace impw::internal
         if (m.emissive_texture.texture != INVALID_INDEX && is_black)
           m.emissive_factor = iamath::vec3{1.0f, 1.0f, 1.0f};
         if (from.opacity < 1.0f || old.opacity_texture.texture != INVALID_INDEX)
-          m.alpha_mode = EAlphaMode::Blend;
+          m.alpha_mode = AlphaMode::Blend;
         m_materials.push_back(m);
         return {};
       }
@@ -444,7 +444,7 @@ namespace impw::internal
         else
         {
           ImageData data{};
-          data.source = EImageSource::External;
+          data.source = ImageSource::External;
           data.uri = AU_TRY(m_arena.keep_text(*map.path));
           data.encoding = encoding_of(*map.path);
           m_images.push_back(data);
@@ -456,7 +456,7 @@ namespace impw::internal
           Texture texture{};
           texture.image = image;
           if (map.clamped)
-            texture.sampler.wrap_u = texture.sampler.wrap_v = EWrap::ClampToEdge;
+            texture.sampler.wrap_u = texture.sampler.wrap_v = Wrap::ClampToEdge;
           m_textures.push_back(texture);
         }
         out.texture = index;
@@ -486,7 +486,7 @@ namespace impw::internal
     {
       u32 object{0};
       u32 material{0};
-      EPrimitive primitive{EPrimitive::Triangles};
+      Primitive primitive{Primitive::Triangles};
       bool has_uvs{false};
       bool has_normals{false};
       Welder<3> welder{};
@@ -498,7 +498,7 @@ namespace impw::internal
         const auto [index, is_new] = welder.add({corner.position, corner.uv, corner.normal});
         if (is_new)
           vertices.push_back(corner);
-        if (primitive != EPrimitive::Points)
+        if (primitive != Primitive::Points)
           indices.push_back(index);
       }
     };
@@ -535,7 +535,7 @@ namespace impw::internal
       auto read_vertex(const Lines &lines, Context &context) -> Result<void>;
       auto read_corners(const Lines &lines, Context &context) -> Result<void>;
       auto add_element(StringView key, const ImportOptions &options, Context &context) -> Result<void>;
-      auto piece_for(EPrimitive primitive, bool has_uvs, bool has_normals) -> u32;
+      auto piece_for(Primitive primitive, bool has_uvs, bool has_normals) -> u32;
       auto object() -> u32;
       auto finish_piece(const Arena &AU_IN(arena) arena, const Piece &piece) const -> Result<Mesh AU_IN(arena)>;
 
@@ -583,7 +583,7 @@ namespace impw::internal
       return index;
     }
 
-    auto ObjReader::piece_for(EPrimitive primitive, bool has_uvs, bool has_normals) -> u32
+    auto ObjReader::piece_for(Primitive primitive, bool has_uvs, bool has_normals) -> u32
     {
       if (m_material == INVALID_INDEX)
         m_material = m_materials.find_or_add("");
@@ -607,7 +607,7 @@ namespace impw::internal
     {
       const auto numbers = read_numbers<7>(lines.rest());
       if (!numbers.good || numbers.count < 3)
-        return fail(context.raise(EStatus::ParseError, String("OBJ: a vertex needs three numbers"), 0, lines.number()));
+        return fail(context.raise(Status::ParseError, String("OBJ: a vertex needs three numbers"), 0, lines.number()));
       const std::array<f32, 7> &n = numbers.value;
       m_positions.push_back(iamath::vec3{n[0], n[1], n[2]});
       // "x y z r g b" is common although no specification has it, and "x y z w" is for curves.
@@ -636,10 +636,9 @@ namespace impw::internal
         const auto uv_index = index_from(uv, m_uvs.size());
         const auto normal_index = index_from(normal, m_normals.size());
         if (!position || (!uv.empty() && !uv_index) || (!normal.empty() && !normal_index))
-          return fail(
-              context.raise(EStatus::ParseError,
-                            String::format("OBJ: '{}' refers to something that is not there", word.substr(0, 60)), 0,
-                            lines.number()));
+          return fail(context.raise(
+              Status::ParseError, String::format("OBJ: '{}' refers to something that is not there", word.substr(0, 60)),
+              0, lines.number()));
         m_corners.push_back(Corner{*position, uv_index.value_or(INVALID_INDEX), normal_index.value_or(INVALID_INDEX)});
       }
       return {};
@@ -648,9 +647,7 @@ namespace impw::internal
     auto ObjReader::add_element(StringView key, const ImportOptions &options, Context &context) -> Result<void>
     {
       const usize count = m_corners.size();
-      const EPrimitive primitive = key == "f"   ? EPrimitive::Triangles
-                                   : key == "l" ? EPrimitive::Lines
-                                                : EPrimitive::Points;
+      const Primitive primitive = key == "f" ? Primitive::Triangles : key == "l" ? Primitive::Lines : Primitive::Points;
       bool has_uvs = true;
       bool has_normals = true;
       for (const Corner &corner : m_corners)
@@ -667,18 +664,18 @@ namespace impw::internal
           corner.normal = INVALID_INDEX;
       }
 
-      m_index_count += primitive == EPrimitive::Triangles ? (u64{count} - 2) * 3 : u64{count} * 2;
+      m_index_count += primitive == Primitive::Triangles ? (u64{count} - 2) * 3 : u64{count} * 2;
       if (m_index_count > options.limits.max_indices)
-        return fail(context.raise(EStatus::LimitExceeded,
+        return fail(context.raise(Status::LimitExceeded,
                                   String::format("OBJ: more than the {} indices allowed", options.limits.max_indices)));
       const u32 piece = piece_for(primitive, has_uvs, has_normals);
-      if (primitive == EPrimitive::Points)
+      if (primitive == Primitive::Points)
       {
         for (const Corner &corner : m_corners)
           m_pieces[piece].add(corner);
         return {};
       }
-      if (primitive == EPrimitive::Lines)
+      if (primitive == Primitive::Lines)
       {
         for (usize i = 0; i + 1 < count; ++i)
         {
@@ -709,15 +706,15 @@ namespace impw::internal
         if (key == "v")
         {
           if (m_positions.size() >= options.limits.max_vertices)
-            return fail(context.raise(EStatus::LimitExceeded, String::format("OBJ: more than the {} vertices allowed",
-                                                                             options.limits.max_vertices)));
+            return fail(context.raise(Status::LimitExceeded, String::format("OBJ: more than the {} vertices allowed",
+                                                                            options.limits.max_vertices)));
           AU_TRY_DISCARD(read_vertex(lines, context));
         }
         else if (key == "vt")
         {
           const auto n = read_numbers<2>(lines.rest());
           if (!n.good || n.count == 0)
-            return fail(context.raise(EStatus::ParseError, String("OBJ: a texture coordinate is not a number"), 0,
+            return fail(context.raise(Status::ParseError, String("OBJ: a texture coordinate is not a number"), 0,
                                       lines.number()));
           m_uvs.push_back(iamath::vec2{n.value[0], 1.0f - n.value[1]}); // OBJ starts at the bottom.
         }
@@ -726,7 +723,7 @@ namespace impw::internal
           const auto n = read_numbers<3>(lines.rest());
           if (!n.good || n.count != 3)
             return fail(
-                context.raise(EStatus::ParseError, String("OBJ: a normal needs three numbers"), 0, lines.number()));
+                context.raise(Status::ParseError, String("OBJ: a normal needs three numbers"), 0, lines.number()));
           const iamath::vec3 given = iamath::vec3{n.value[0], n.value[1], n.value[2]};
           m_normals.push_back(iamath::normalize(given).value_or(given));
         }
@@ -777,7 +774,7 @@ namespace impw::internal
         m_corners.clear();
         for (usize i = 0; i < m_positions.size(); ++i)
           m_corners.push_back(Corner{static_cast<u32>(i)});
-        const u32 piece = piece_for(EPrimitive::Points, false, false);
+        const u32 piece = piece_for(Primitive::Points, false, false);
         for (const Corner &corner : m_corners)
           m_pieces[piece].add(corner);
       }
@@ -833,7 +830,7 @@ namespace impw::internal
     auto ObjReader::finish(const Arena &AU_IN(arena) arena, Context &context) const -> Result<SceneData AU_IN(arena)>
     {
       SceneData scene{};
-      scene.info.source_format = EFormat::Obj;
+      scene.info.source_format = Format::Obj;
 
       MaterialBuilder materials(arena);
       for (const MtlMaterial &material : m_materials.all())
@@ -879,4 +876,4 @@ namespace impw::internal
     AU_TRY_DISCARD(reader.read(text_of(bytes), options, context));
     return reader.finish(arena, context);
   }
-} // namespace impw::internal
+} // namespace impaws::internal

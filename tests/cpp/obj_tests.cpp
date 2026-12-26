@@ -23,7 +23,7 @@ using namespace au;
 namespace
 {
   // Has files in memory, and remembers what it was asked for.
-  class Files final : public impw::Host
+  class Files final : public impaws::Host
   {
 public:
     auto add(StringView path, StringView text) -> void
@@ -57,22 +57,22 @@ private:
 
   struct Outcome
   {
-    impw::Scene scene{};
-    impw::EStatus status{impw::EStatus::Ok};
+    Option<impaws::Scene> scene{};
+    impaws::Status status{impaws::Status::Ok};
     u32 line{0};
     Vec<String> warnings{};
   };
 
-  auto outcome_of(Result<impw::Scene> result, const impw::Report &report) -> Outcome
+  auto outcome_of(Result<impaws::Scene> result, const impaws::Report &report) -> Outcome
   {
     Outcome out;
     if (result.is_ok())
       out.scene = std::move(*result);
     else
-      out.status = impw::status_of(result.unwrap_err());
-    for (const impw::ReportEntry &entry : report.entries())
+      out.status = result.unwrap_err().status();
+    for (const impaws::ReportEntry &entry : report.entries())
     {
-      if (entry.severity == impw::ESeverity::Warning)
+      if (entry.severity == impaws::Severity::Warning)
         out.warnings.push_back(entry.message.clone());
       else
         out.line = entry.location.line;
@@ -80,11 +80,11 @@ private:
     return out;
   }
 
-  auto import_text(StringView text, Files &files, const impw::ImportOptions &options = {}) -> Outcome
+  auto import_text(StringView text, Files &files, const impaws::ImportOptions &options = {}) -> Outcome
   {
     const String copy(text);
-    impw::Report report;
-    auto result = impw::import_memory(copy.as_bytes(), "obj", options, report, files);
+    impaws::Report report;
+    auto result = impaws::Scene::parse(copy.as_bytes(), "obj", options, report, files);
     return outcome_of(std::move(result), report);
   }
 
@@ -96,9 +96,9 @@ private:
 
   auto import_path(StringView path) -> Outcome
   {
-    impw::Report report;
-    impw::Host host;
-    auto result = impw::import_file(path, {}, report, host);
+    impaws::Report report;
+    impaws::Host host;
+    auto result = impaws::Scene::load(path, {}, report, host);
     return outcome_of(std::move(result), report);
   }
 
@@ -156,11 +156,11 @@ private:
       text.append(CORNERS);
       text.append("vt 0 0\nvt 1 0.25\nvn 0 0 2\no Square\nf 1/1/1 2/2/1 \\\n 3/1/1 -1/-1/-1\ns off\n");
       const Outcome out = import_text(text);
-      if (!check(out.scene.is_valid(), "a square is read"))
+      if (!check(out.scene.has_value(), "a square is read"))
         return false;
-      const impw::SceneData &scene = out.scene.data();
+      const impaws::SceneData &scene = out.scene->data();
       bool ok = check_eq(scene.nodes[0].name, StringView("Square"), "the name of the object");
-      const impw::Mesh &mesh = scene.meshes[0];
+      const impaws::Mesh &mesh = scene.meshes[0];
       ok &= check_eq(mesh.vertex_count, 4u, "corners of two triangles are shared");
       ok &= check_eq(mesh.indices.count(), usize{6}, "two triangles");
       ok &= check(near(mesh.normals[0].z, 1.0f), "normals have length 1");
@@ -175,8 +175,8 @@ private:
       String text(CORNERS);
       text.append("vt 0 0\nvt 1 1\nf 1/1 2/1 3/1\nf 1/2 3/2 4/2\n");
       const Outcome out = import_text(text);
-      return check(out.scene.is_valid(), "a seam") &&
-             check_eq(out.scene.data().meshes[0].vertex_count, 6u, "two corners twice");
+      return check(out.scene.has_value(), "a seam") &&
+             check_eq(out.scene->data().meshes[0].vertex_count, 6u, "two corners twice");
     }
 
     auto splits() -> bool
@@ -184,9 +184,9 @@ private:
       String text(CORNERS);
       text.append("o A\nusemtl red\nf 1 2 3\nusemtl blue\nf 1 3 4\no B\nusemtl red\nf 1 2 4\nl 1 2 3\no A\nf 2 3 4\n");
       const Outcome out = import_text(text);
-      if (!check(out.scene.is_valid(), "objects and materials"))
+      if (!check(out.scene.has_value(), "objects and materials"))
         return false;
-      const impw::SceneData &scene = out.scene.data();
+      const impaws::SceneData &scene = out.scene->data();
       bool ok = check_eq(scene.nodes.size(), usize{2}, "one node for each object, also if it comes twice");
       ok &= check_eq(scene.meshes.size(), usize{4}, "a mesh for each material and kind");
       ok &= check_eq(scene.nodes[0].meshes.size(), usize{2}, "A is red and blue");
@@ -194,18 +194,18 @@ private:
       ok &= check_eq(scene.materials.size(), usize{2}, "two materials");
       ok &= check_eq(scene.materials[1].name, StringView("blue"), "their names");
       ok &= check_eq(out.warnings.size(), usize{2}, "no file has these materials");
-      const impw::Mesh &lines = scene.meshes[3];
-      ok &= check(lines.primitive == impw::EPrimitive::Lines && lines.indices.count() == 4, "two lines");
+      const impaws::Mesh &lines = scene.meshes[3];
+      ok &= check(lines.primitive == impaws::Primitive::Lines && lines.indices.count() == 4, "two lines");
       return ok;
     }
 
     auto points() -> bool
     {
       const Outcome out = import_text("v 0 0 0 1 0.5 0\nv 1 2 3\n");
-      if (!check(out.scene.is_valid(), "only vertices"))
+      if (!check(out.scene.has_value(), "only vertices"))
         return false;
-      const impw::Mesh &mesh = out.scene.data().meshes[0];
-      return check(mesh.primitive == impw::EPrimitive::Points && mesh.vertex_count == 2, "are points") &&
+      const impaws::Mesh &mesh = out.scene->data().meshes[0];
+      return check(mesh.primitive == impaws::Primitive::Points && mesh.vertex_count == 2, "are points") &&
              check(near(mesh.color_sets[0].rgba[0].y, 0.5f) && near(mesh.color_sets[0].rgba[1].y, 1.0f),
                    "a vertex without a colour is white");
     }
@@ -220,23 +220,23 @@ private:
       text.append(CORNERS);
       text.append("f 1 2 3\n");
       const Outcome out = import_text(text, files);
-      if (!check(out.scene.is_valid(), "a material file"))
+      if (!check(out.scene.has_value(), "a material file"))
         return false;
-      const impw::SceneData &scene = out.scene.data();
-      const impw::Material &m = scene.materials[0];
+      const impaws::SceneData &scene = out.scene->data();
+      const impaws::Material &m = scene.materials[0];
       bool ok = check_eq(scene.materials.size(), usize{1}, "one material");
       ok &= check(near(m.base_color_factor.x, 0.5f) && near(m.base_color_factor.w, 0.5f), "Kd and d");
       // sqrt(2 / (98 + 2)) = 0.141421.
       ok &= check(near(m.roughness_factor, 0.141421f) && near(m.metallic_factor, 0.0f), "Ns becomes roughness");
-      ok &= check(near(m.ior, 1.4f) && m.alpha_mode == impw::EAlphaMode::Blend, "Ni, and blending");
-      ok &= check(impw::has_flag(m.extensions, impw::EMaterialExtensions::Legacy) && near(m.legacy.shininess, 98.0f),
+      ok &= check(near(m.ior, 1.4f) && m.alpha_mode == impaws::AlphaMode::Blend, "Ni, and blending");
+      ok &= check(impaws::has_flag(m.extensions, impaws::MaterialExtensions::Legacy) && near(m.legacy.shininess, 98.0f),
                   "the values of the file are kept");
       ok &= check_eq(scene.images.size(), usize{3}, "three images");
       ok &= check_eq(scene.images[0].uri, StringView("tex/my wood.PNG"), "a path relative to the model, with a space");
-      ok &= check(scene.images[0].encoding == impw::EImageEncoding::Png, "PNG");
-      ok &= check(scene.textures[m.base_color_texture.texture].sampler.wrap_u == impw::EWrap::ClampToEdge, "-clamp");
+      ok &= check(scene.images[0].encoding == impaws::ImageEncoding::Png, "PNG");
+      ok &= check(scene.textures[m.base_color_texture.texture].sampler.wrap_u == impaws::Wrap::ClampToEdge, "-clamp");
       // v = 0.3 from the bottom is 0.7 from the top. OBJ gives 0.3 * 4 + 0.25 = 1.45, so -0.45 from the top.
-      const impw::TextureTransform &t = m.base_color_texture.transform;
+      const impaws::TextureTransform &t = m.base_color_texture.transform;
       ok &= check(near(0.7f * t.scale.y + t.offset.y, -0.45f) && near(t.offset.x, 0.5f), "-s and -o, turned over");
       ok &= check(near(m.emissive_factor.x, 1.0f), "a glowing texture without Ke is not black");
       ok &= check_eq(out.warnings.size(), usize{1}, "a line before the first material");
@@ -252,19 +252,19 @@ private:
       text.append(CORNERS);
       text.append("f 1 2 3\n");
       const Outcome out = import_text(text, files);
-      if (!check(out.scene.is_valid(), "the rest of the model is still read"))
+      if (!check(out.scene.has_value(), "the rest of the model is still read"))
         return false;
       bool ok = check(files.asked().size() == 1 && files.asked()[0] == "ok.mtl", "the host is only asked for one file");
-      ok &= check(out.scene.data().images.empty(), "no texture outside gets into the scene");
+      ok &= check(out.scene->data().images.empty(), "no texture outside gets into the scene");
       ok &= check_eq(out.warnings.size(), usize{7}, "a warning for each");
 
-      impw::ImportOptions alone;
-      alone.flags = impw::EImportFlags::NoExternalFiles;
+      impaws::ImportOptions alone;
+      alone.flags = impaws::ImportFlags::NoExternalFiles;
       Files unused;
-      ok &= check(import_text(text, unused, alone).scene.is_valid() && unused.asked().empty(), "NoExternalFiles");
-      impw::ImportOptions none;
+      ok &= check(import_text(text, unused, alone).scene.has_value() && unused.asked().empty(), "NoExternalFiles");
+      impaws::ImportOptions none;
       none.limits.max_external_files = 0;
-      ok &= check(import_text(text, unused, none).scene.is_valid() && unused.asked().empty(), "max_external_files");
+      ok &= check(import_text(text, unused, none).scene.has_value() && unused.asked().empty(), "max_external_files");
       return ok;
     }
 
@@ -287,14 +287,14 @@ private:
       ok &= check(make_link(link, secret), "a link that leads out");
 
       const Outcome good = import_path(path_in(root, "model/good.obj"));
-      ok &= check(good.scene.is_valid() && near(good.scene.data().materials[0].base_color_factor.y, 0.0f) &&
+      ok &= check(good.scene.has_value() && near(good.scene->data().materials[0].base_color_factor.y, 0.0f) &&
                       good.warnings.empty(),
                   "a file next to the model is read");
       const Outcome bad = import_path(path_in(root, "model/bad.obj"));
-      ok &= check(bad.scene.is_valid() && near(bad.scene.data().materials[0].base_color_factor.y, 0.8f) &&
+      ok &= check(bad.scene.has_value() && near(bad.scene->data().materials[0].base_color_factor.y, 0.8f) &&
                       bad.warnings.size() == 2,
                   "a link does not lead out of the directory");
-      ok &= check(import_path(path_in(root, "model/dir.obj")).scene.is_valid(), "a directory is not a file");
+      ok &= check(import_path(path_in(root, "model/dir.obj")).scene.has_value(), "a directory is not a file");
       remove_directory(root);
       return ok;
     }
@@ -306,18 +306,18 @@ private:
         text.append(line);
         return import_text(text);
       };
-      bool ok = check(with("f 1 2 5\n").status == impw::EStatus::ParseError, "a vertex that is not there");
+      bool ok = check(with("f 1 2 5\n").status == impaws::Status::ParseError, "a vertex that is not there");
       ok &= check_eq(with("f 1 2 5\n").line, 5u, "its line");
-      ok &= check(with("f 0 1 2\n").status == impw::EStatus::ParseError, "there is no vertex 0");
-      ok &= check(with("f 1 2 -5\n").status == impw::EStatus::ParseError, "too far back");
-      ok &= check(with("f 1/1 2/1 3/1\n").status == impw::EStatus::ParseError, "texture coordinates are not there");
-      ok &= check(with("f 1 2 99999999999999999999\n").status == impw::EStatus::ParseError, "a huge number");
-      ok &= check(with("v 1 2\n").status == impw::EStatus::ParseError, "two numbers");
-      ok &= check(with("v 1 nan 2\nf 1 2 5\n").status == impw::EStatus::ValidationFailed, "nan does not get out");
+      ok &= check(with("f 0 1 2\n").status == impaws::Status::ParseError, "there is no vertex 0");
+      ok &= check(with("f 1 2 -5\n").status == impaws::Status::ParseError, "too far back");
+      ok &= check(with("f 1/1 2/1 3/1\n").status == impaws::Status::ParseError, "texture coordinates are not there");
+      ok &= check(with("f 1 2 99999999999999999999\n").status == impaws::Status::ParseError, "a huge number");
+      ok &= check(with("v 1 2\n").status == impaws::Status::ParseError, "two numbers");
+      ok &= check(with("v 1 nan 2\nf 1 2 5\n").status == impaws::Status::ValidationFailed, "nan does not get out");
       const Outcome few = with("f 1 2\nf 1 2 3\ncurv 0 1\n");
-      ok &= check(few.scene.is_valid() && few.warnings.size() == 2, "a face of two, and a curve, are left out");
-      ok &= check(import_text("").status == impw::EStatus::InvalidArgument, "an empty file");
-      ok &= check(import_text("\\").scene.is_valid(), "a line that goes on after the end");
+      ok &= check(few.scene.has_value() && few.warnings.size() == 2, "a face of two, and a curve, are left out");
+      ok &= check(import_text("").status == impaws::Status::InvalidArgument, "an empty file");
+      ok &= check(import_text("\\").scene.has_value(), "a line that goes on after the end");
       return ok;
     }
 

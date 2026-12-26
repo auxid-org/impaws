@@ -73,24 +73,24 @@ private:
 
   struct Outcome
   {
-    impw::Scene scene{};
-    impw::EStatus status{impw::EStatus::Ok};
+    Option<impaws::Scene> scene{};
+    impaws::Status status{impaws::Status::Ok};
     usize warnings{0};
   };
 
-  auto import_text(StringView text, const impw::ImportOptions &options = {}) -> Outcome
+  auto import_text(StringView text, const impaws::ImportOptions &options = {}) -> Outcome
   {
     const String copy(text);
-    impw::Report report;
-    impw::Host host;
-    auto result = impw::import_memory(copy.as_bytes(), "gltf", options, report, host);
+    impaws::Report report;
+    impaws::Host host;
+    auto result = impaws::Scene::parse(copy.as_bytes(), "gltf", options, report, host);
     Outcome out;
     if (result.is_ok())
       out.scene = std::move(*result);
     else
-      out.status = impw::status_of(result.unwrap_err());
-    for (const impw::ReportEntry &entry : report.entries())
-      out.warnings += entry.severity == impw::ESeverity::Warning ? 1 : 0;
+      out.status = result.unwrap_err().status();
+    for (const impaws::ReportEntry &entry : report.entries())
+      out.warnings += entry.severity == impaws::Severity::Warning ? 1 : 0;
     return out;
   }
 
@@ -151,9 +151,9 @@ private:
                   R"("translation":[0,0,5],"extras":{"a":1}},{"mesh":0},{"name":"elsewhere"}],)"
                   R"("scenes":[{"nodes":[3]},{"nodes":[1]}],"scene":1)");
       const Outcome out = import_text(file(square(), rest));
-      if (!check(out.scene.is_valid(), "it is read"))
+      if (!check(out.scene.has_value(), "it is read"))
         return false;
-      const impw::SceneData &scene = out.scene.data();
+      const impaws::SceneData &scene = out.scene->data();
       bool ok = check_eq(scene.nodes.size(), usize{3}, "only the nodes of the default scene");
       ok &= check_eq(scene.nodes[0].name, StringView("r\xC3\xA9\"x"), "escapes in a name");
       ok &= check(scene.nodes[2].parent == 0 && scene.nodes[2].name == "leaf", "parents come first");
@@ -161,18 +161,18 @@ private:
       ok &= check(near(origin_of(scene.nodes[2].world_matrix), 0, 2, 5), "the place in the world");
       ok &= check_eq(scene.meshes.size(), usize{1}, "two nodes share a mesh");
       ok &= check_eq(scene.materials.size(), usize{1}, "the default material");
-      const impw::MetaRange meta = scene.nodes[0].metadata;
+      const impaws::MetaRange meta = scene.nodes[0].metadata;
       ok &= check(meta.count == 1 && scene.metadata[meta.begin].string == "{\"a\":1}", "extras are kept");
-      const impw::IndexStream &indices = scene.meshes[0].indices;
+      const impaws::IndexStream &indices = scene.meshes[0].indices;
       ok &= check(indices.count() == 6 && indices.at(3) == 1 && indices.at(4) == 3 && indices.at(5) == 2,
                   "a strip becomes triangles that face the same way");
 
-      impw::ImportOptions first;
+      impaws::ImportOptions first;
       first.scene_index = 0;
       const Outcome other = import_text(file(square(), rest), first);
-      ok &= check(other.scene.is_valid() && other.scene.data().nodes[0].name == "elsewhere", "another scene");
+      ok &= check(other.scene.has_value() && other.scene->data().nodes[0].name == "elsewhere", "another scene");
       first.scene_index = 2;
-      ok &= check(import_text(file(square(), rest), first).status == impw::EStatus::InvalidArgument, "no such scene");
+      ok &= check(import_text(file(square(), rest), first).status == impaws::Status::InvalidArgument, "no such scene");
       return ok;
     }
 
@@ -182,16 +182,16 @@ private:
           R"({"asset":{"version":"2.0"},"nodes":[{"matrix":[0,2,0,0,-3,0,0,0,0,0,4,0,7,8,9,1]},)"
           R"({"matrix":[-1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},{"matrix":[1,0,0,0,1,1,0,0,0,0,1,0,0,0,0,1]},)"
           R"({"matrix":[0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},{"rotation":[0,0,0,0]},{"rotation":[0,0,0,2]}]})");
-      if (!check(out.scene.is_valid(), "without a scene, all nodes are roots"))
+      if (!check(out.scene.has_value(), "without a scene, all nodes are roots"))
         return false;
-      const impw::SceneData &scene = out.scene.data();
-      const impw::Node &turned = scene.nodes[0];
+      const impaws::SceneData &scene = out.scene->data();
+      const impaws::Node &turned = scene.nodes[0];
       bool ok = check(near(turned.scale, 2, 3, 4) && near(turned.translation, 7, 8, 9), "scale and translation");
       ok &= check(near(turned.rotation.z, 0.70710678f) && near(turned.rotation.w, 0.70710678f), "90 degrees around z");
       ok &= check(near(scene.nodes[1].scale, -1, 1, 1) && near(std::fabs(scene.nodes[1].rotation.w), 1), "a mirror");
-      ok &= check(scene.nodes[1].flags == impw::ENodeFlags::None, "which is not shear");
-      ok &= check(scene.nodes[2].flags == impw::ENodeFlags::NonTrs, "shear");
-      ok &= check(scene.nodes[3].flags == impw::ENodeFlags::NonTrs, "a flat matrix");
+      ok &= check(scene.nodes[1].flags == impaws::NodeFlags::None, "which is not shear");
+      ok &= check(scene.nodes[2].flags == impaws::NodeFlags::NonTrs, "shear");
+      ok &= check(scene.nodes[3].flags == impaws::NodeFlags::NonTrs, "a flat matrix");
       ok &= check(near(scene.nodes[4].rotation.w, 1) && near(scene.nodes[5].rotation.w, 1), "rotations get length 1");
       return ok;
     }
@@ -217,16 +217,16 @@ private:
                 R"("skins":[{"joints":[2,1],"inverseBindMatrices":3}],)"
                 R"("nodes":[{"mesh":0,"skin":0},{"children":[3]},{},{"children":[2]}],"scenes":[{"nodes":[0,1]}])");
       const Outcome out = import_text(text);
-      if (!check(out.scene.is_valid(), "a skin"))
+      if (!check(out.scene.has_value(), "a skin"))
         return false;
-      const impw::SceneData &scene = out.scene.data();
-      const impw::Skeleton &skeleton = scene.skeletons[0];
+      const impaws::SceneData &scene = out.scene->data();
+      const impaws::Skeleton &skeleton = scene.skeletons[0];
       bool ok = check(skeleton.joint_nodes[0] == 1 && skeleton.joint_nodes[1] == 3, "the root comes first");
-      ok &= check(skeleton.joint_parents[0] == impw::INVALID_INDEX && skeleton.joint_parents[1] == 0,
+      ok &= check(skeleton.joint_parents[0] == impaws::INVALID_INDEX && skeleton.joint_parents[1] == 0,
                   "the parent is found through a node that is no joint");
       ok &= check_eq(skeleton.root_node, 1u, "the root");
       ok &= check(near(origin_of(skeleton.inverse_bind[0]).x, 2), "the matrices follow their joints");
-      const impw::SkinInfluences &skin = scene.meshes[0].skin[0];
+      const impaws::SkinInfluences &skin = scene.meshes[0].skin[0];
       ok &= check(skin.joints[0].x == 1 && skin.joints[0].y == 0, "and so do the weights");
       ok &= check(near(skin.weights[0].x, 0.75f) && near(skin.weights[0].y, 0.25f), "which add up to 1");
       ok &= check(skin.joints[1].w == 0, "a joint without weight does not have to exist");
@@ -247,14 +247,14 @@ private:
                      R"("channels":[{"sampler":0,"target":{"node":1,"path":"rotation"}},)"
                      R"({"sampler":0,"target":{"node":0,"path":"rotation"}}]}])");
       const Outcome out = import_text(text);
-      if (!check(out.scene.is_valid(), "an animation"))
+      if (!check(out.scene.has_value(), "an animation"))
         return false;
-      const impw::AnimationClip &clip = out.scene.data().clips[0];
+      const impaws::AnimationClip &clip = out.scene->data().clips[0];
       bool ok = check(clip.channels.size() == 1 && clip.channels[0].node == 0, "only of nodes in the scene");
-      const impw::Channel &channel = clip.channels[0];
+      const impaws::Channel &channel = clip.channels[0];
       ok &= check(near(clip.duration, 2) && channel.times.size() == 3, "a second key at the same time is left out");
       ok &= check(near(channel.values[7], 1), "length 1, and the shorter way round");
-      ok &= check(channel.interpolation == impw::EInterpolation::Linear && channel.width == 4, "its kind");
+      ok &= check(channel.interpolation == impaws::Interpolation::Linear && channel.width == 4, "its kind");
       return ok;
     }
 
@@ -276,9 +276,10 @@ private:
       };
       const Outcome out = import_text(with("4"));
       bool ok =
-          check(out.scene.is_valid() && near(out.scene.data().meshes[0].positions[2], 5, 6, 7), "one is replaced");
-      ok &= check(out.scene.is_valid() && near(out.scene.data().meshes[0].positions[1], 1, 0, 0), "the others are not");
-      ok &= check(import_text(with("2")).status == impw::EStatus::ParseError, "an element that is not there");
+          check(out.scene.has_value() && near(out.scene->data().meshes[0].positions[2], 5, 6, 7), "one is replaced");
+      ok &=
+          check(out.scene.has_value() && near(out.scene->data().meshes[0].positions[1], 1, 0, 0), "the others are not");
+      ok &= check(import_text(with("2")).status == impaws::Status::ParseError, "an element that is not there");
       return ok;
     }
 
@@ -292,27 +293,27 @@ private:
           R"("pbrMetallicRoughness":{"baseColorFactor":[1,0.5,0,1],"metallicFactor":0,"baseColorTexture":{"index":1,)"
           R"("texCoord":1,"extensions":{"KHR_texture_transform":{"scale":[2,3]}}}},"normalTexture":{"index":0,)"
           R"("scale":0.5},"extensions":{"KHR_materials_ior":{"ior":1.33}}}]})");
-      if (!check(out.scene.is_valid(), "materials alone"))
+      if (!check(out.scene.has_value(), "materials alone"))
         return false;
-      const impw::SceneData &scene = out.scene.data();
-      const impw::Material &m = scene.materials[0];
-      bool ok = check(m.alpha_mode == impw::EAlphaMode::Mask && near(m.alpha_cutoff, 0.25f), "alpha");
+      const impaws::SceneData &scene = out.scene->data();
+      const impaws::Material &m = scene.materials[0];
+      bool ok = check(m.alpha_mode == impaws::AlphaMode::Mask && near(m.alpha_cutoff, 0.25f), "alpha");
       ok &= check(near(m.base_color_factor.y, 0.5f) && near(m.metallic_factor, 0) && near(m.roughness_factor, 1),
                   "factors, and what they are if the file has none");
       ok &= check(m.base_color_texture.texture == 1 && m.base_color_texture.uv_set == 1 &&
                       near(m.base_color_texture.transform.scale.y, 3),
                   "a texture");
       ok &= check(near(m.normal_texture.scale, 0.5f) && near(m.ior, 1.33f), "scale and ior");
-      ok &= check(has_flag(m.extensions, impw::EMaterialExtensions::Ior) &&
-                      has_flag(m.flags, impw::EMaterialFlags::DoubleSided),
+      ok &= check(has_flag(m.extensions, impaws::MaterialExtensions::Ior) &&
+                      has_flag(m.flags, impaws::MaterialFlags::DoubleSided),
                   "flags");
       ok &= check_eq(scene.images[0].uri, StringView("my wood.png"), "a path with a space");
       ok &= check(scene.images[1].uri.empty(), "a path that leads out is not in the scene");
-      ok &= check(scene.images[2].encoding == impw::EImageEncoding::Png && scene.images[2].bytes.size() == 8,
+      ok &= check(scene.images[2].encoding == impaws::ImageEncoding::Png && scene.images[2].bytes.size() == 8,
                   "an image in the file");
-      const impw::Sampler &sampler = scene.textures[0].sampler;
-      ok &= check(sampler.wrap_u == impw::EWrap::ClampToEdge && sampler.min_filter == impw::EFilter::Nearest &&
-                      sampler.mipmap_mode == impw::EMipmapMode::None,
+      const impaws::Sampler &sampler = scene.textures[0].sampler;
+      ok &= check(sampler.wrap_u == impaws::Wrap::ClampToEdge && sampler.min_filter == impaws::Filter::Nearest &&
+                      sampler.mipmap_mode == impaws::MipmapMode::None,
                   "a sampler");
       ok &= check_eq(out.warnings, usize{2}, "the path, and the extension that is not known");
       return ok;
@@ -339,18 +340,18 @@ private:
       glb.u(0x004E4942, 4);
       for (const u8 byte : data.bytes())
         glb.u(byte, 1);
-      const auto scene = impw::import_memory(glb.bytes(), "");
+      const auto scene = impaws::Scene::parse(glb.bytes(), "");
       if (!check(scene.is_ok(), "a .glb file, found by its first bytes"))
         return false;
-      const impw::Mesh &mesh = scene->data().meshes[0];
-      bool ok = check(mesh.primitive == impw::EPrimitive::Lines && mesh.indices.count() == 6, "three lines");
-      ok &= check(scene->data().info.source_format == impw::EFormat::Glb, "its format");
+      const impaws::Mesh &mesh = scene->data().meshes[0];
+      bool ok = check(mesh.primitive == impaws::Primitive::Lines && mesh.indices.count() == 6, "three lines");
+      ok &= check(scene->data().info.source_format == impaws::Format::Glb, "its format");
 
       // Every shorter file has to end with an error.
       Vec<u8> part;
       for (const u8 byte : glb.bytes())
       {
-        if (!part.empty() && impw::import_memory(part, "glb").is_ok())
+        if (!part.empty() && impaws::Scene::parse(part, "glb").is_ok())
           ok = check(false, "a file that is cut off was read");
         part.push_back(byte);
       }
@@ -359,7 +360,7 @@ private:
 
     auto hostile_numbers() -> bool
     {
-      const auto with = [](StringView view, StringView accessor) -> impw::EStatus {
+      const auto with = [](StringView view, StringView accessor) -> impaws::Status {
         return import_text(
                    file(square(), String::format(R"("bufferViews":[{{"buffer":0,{}}}],"accessors":)"
                                                  R"([{{"bufferView":0,"componentType":5126,"type":"VEC3",{}}}],)"
@@ -368,8 +369,8 @@ private:
                                                  view, accessor)))
             .status;
       };
-      const impw::EStatus parse = impw::EStatus::ParseError;
-      bool ok = check(with(R"("byteLength":48)", R"("count":4)") == impw::EStatus::Ok, "the file without an attack");
+      const impaws::Status parse = impaws::Status::ParseError;
+      bool ok = check(with(R"("byteLength":48)", R"("count":4)") == impaws::Status::Ok, "the file without an attack");
       ok &= check(with(R"("byteLength":48)", R"("count":5)") == parse, "one element too many");
       ok &= check(with(R"("byteLength":57)", R"("count":4)") == parse, "a view that is too long");
       ok &= check(with(R"("byteLength":48,"byteOffset":16)", R"("count":2)") == parse, "a view that starts too late");
@@ -380,59 +381,59 @@ private:
       ok &= check(with(R"("byteLength":48,"byteStride":4611686018427387904)", R"("count":5)") == parse,
                   "a stride that overflows");
       ok &= check(with(R"("byteLength":48,"byteStride":16)", R"("count":1152921504606846977)") ==
-                      impw::EStatus::LimitExceeded,
+                      impaws::Status::LimitExceeded,
                   "a count that overflows");
-      ok &= check(with(R"("byteLength":48)", R"("count":-1)") == impw::EStatus::Ok, "a negative count is none");
+      ok &= check(with(R"("byteLength":48)", R"("count":-1)") == impaws::Status::Ok, "a negative count is none");
       return ok;
     }
 
     auto broken() -> bool
     {
-      const auto with = [](StringView rest) -> impw::EStatus {
+      const auto with = [](StringView rest) -> impaws::Status {
         return import_text(String::format(R"({{"asset":{{"version":"2.0"}},{}}})", rest)).status;
       };
-      const impw::EStatus parse = impw::EStatus::ParseError;
+      const impaws::Status parse = impaws::Status::ParseError;
       bool ok = check(with(R"("nodes":[{"children":[0]}],"scenes":[{"nodes":[0]}])") == parse, "its own child");
-      ok &= check(with(R"("nodes":[{"children":[1]},{"children":[0]}])") == impw::EStatus::Ok,
+      ok &= check(with(R"("nodes":[{"children":[1]},{"children":[0]}])") == impaws::Status::Ok,
                   "a circle that no scene has is no part of it");
       ok &= check(with(R"("nodes":[{"children":[1]},{}],"scenes":[{"nodes":[0,0]}])") == parse, "the same root twice");
       ok &= check(with(R"("nodes":[{"mesh":0}])") == parse, "a mesh that is not there");
-      ok &= check(with(R"("nodes":[{"translation":[1e39,0,0]}])") == impw::EStatus::ValidationFailed, "infinity");
+      ok &= check(with(R"("nodes":[{"translation":[1e39,0,0]}])") == impaws::Status::ValidationFailed, "infinity");
       ok &= check(with(R"("nodes":[{"scale":[1e30,1,1],"children":[1]},{"scale":[1e30,1,1]}])") ==
-                      impw::EStatus::ValidationFailed,
+                      impaws::Status::ValidationFailed,
                   "infinity from two numbers that are finite");
-      ok &= check(with(R"("extensionsRequired":["KHR_draco_mesh_compression"])") == impw::EStatus::Unsupported,
+      ok &= check(with(R"("extensionsRequired":["KHR_draco_mesh_compression"])") == impaws::Status::Unsupported,
                   "an extension that the file can't do without");
-      ok &= check(import_text(R"({"asset":{"version":"1.0"},"nodes":[]})").status == impw::EStatus::Unsupported,
+      ok &= check(import_text(R"({"asset":{"version":"1.0"},"nodes":[]})").status == impaws::Status::Unsupported,
                   "glTF 1");
       ok &= check(import_text("{\"asset\":{\"version\":").status == parse, "half a file");
       String missing(R"({"asset":{"version":"2.0"},"buffers":[{"byteLength":56,"uri":"a.bin"}],)");
       missing.append(SQUARE_VIEWS);
-      ok &= check(import_text(String::format("{}}}", missing)).scene.is_valid(), "a missing buffer that nothing uses");
+      ok &= check(import_text(String::format("{}}}", missing)).scene.has_value(), "a missing buffer that nothing uses");
       missing.append(R"(,"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"nodes":[{"mesh":0}]})");
-      ok &= check(import_text(missing).status == impw::EStatus::IoError, "a missing buffer");
+      ok &= check(import_text(missing).status == impaws::Status::IoError, "a missing buffer");
 
       String deep(R"("nodes":[{})");
       for (u32 i = 0; i < 1100; ++i)
         deep.append(String::format(R"(,{{"children":[{}]}})", i));
       deep.append("]");
-      ok &= check(with(deep) == impw::EStatus::LimitExceeded, "nodes that are too deep");
+      ok &= check(with(deep) == impaws::Status::LimitExceeded, "nodes that are too deep");
       return ok;
     }
 
     auto real_files() -> bool
     {
-      const auto box = impw::import_file(IMPAWS_MODELS "/Box.glb");
+      const auto box = impaws::Scene::load(IMPAWS_MODELS "/Box.glb");
       bool ok = check(box.is_ok(), "Khronos' box");
       if (box.is_ok())
       {
-        const impw::Mesh &mesh = box->data().meshes[0];
+        const impaws::Mesh &mesh = box->data().meshes[0];
         ok &= check(mesh.vertex_count == 24 && mesh.indices.count() == 36, "its size");
         ok &=
             check(near(mesh.bounds.min, -0.5f, -0.5f, -0.5f) && near(mesh.bounds.max, 0.5f, 0.5f, 0.5f), "its bounds");
       }
       // Only its .gltf file is there, so all that is missing has to give an error and not a crash.
-      ok &= check(impw::import_file(IMPAWS_MODELS "/WaterBottle.gltf").is_err(), "a model without its buffer");
+      ok &= check(impaws::Scene::load(IMPAWS_MODELS "/WaterBottle.gltf").is_err(), "a model without its buffer");
       return ok;
     }
 

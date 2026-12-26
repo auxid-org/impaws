@@ -24,26 +24,26 @@ namespace
 {
   struct Outcome
   {
-    impw::Scene scene{};
-    impw::EStatus status{impw::EStatus::Ok};
+    Option<impaws::Scene> scene{};
+    impaws::Status status{impaws::Status::Ok};
     String message{};
     u32 line{0};
     u32 warnings{0};
   };
 
-  auto import_bytes(Span<const u8> bytes, const impw::ImportOptions &options = {}) -> Outcome
+  auto import_bytes(Span<const u8> bytes, const impaws::ImportOptions &options = {}) -> Outcome
   {
-    impw::Report report;
-    impw::Host host;
+    impaws::Report report;
+    impaws::Host host;
     Outcome out;
-    auto result = impw::import_memory(bytes, "stl", options, report, host);
+    auto result = impaws::Scene::parse(bytes, "stl", options, report, host);
     if (result.is_ok())
       out.scene = std::move(*result);
     else
-      out.status = impw::status_of(result.unwrap_err());
-    for (const impw::ReportEntry &entry : report.entries())
+      out.status = result.unwrap_err().status();
+    for (const impaws::ReportEntry &entry : report.entries())
     {
-      if (entry.severity == impw::ESeverity::Warning)
+      if (entry.severity == impaws::Severity::Warning)
       {
         ++out.warnings;
         continue;
@@ -54,7 +54,7 @@ namespace
     return out;
   }
 
-  auto import_text(StringView text, const impw::ImportOptions &options = {}) -> Outcome
+  auto import_text(StringView text, const impaws::ImportOptions &options = {}) -> Outcome
   {
     const String copy(text);
     return import_bytes(copy.as_bytes(), options);
@@ -120,16 +120,16 @@ namespace
     auto text_file() -> bool
     {
       const Outcome out = import_text(ONE);
-      if (!check(out.scene.is_valid(), "a text file is read"))
+      if (!check(out.scene.has_value(), "a text file is read"))
         return false;
-      const impw::SceneData &scene = out.scene.data();
+      const impaws::SceneData &scene = out.scene->data();
       bool ok = check_eq(scene.meshes.size(), usize{1}, "one mesh");
       ok &= check_eq(scene.nodes.size(), usize{1}, "one node");
       ok &= check_eq(scene.materials.size(), usize{1}, "the default material");
-      ok &= check(scene.info.source_format == impw::EFormat::Stl, "the format");
+      ok &= check(scene.info.source_format == impaws::Format::Stl, "the format");
       if (!ok)
         return false;
-      const impw::Mesh &mesh = scene.meshes[0];
+      const impaws::Mesh &mesh = scene.meshes[0];
       ok &= check_eq(mesh.name, StringView("part one"), "the name is the rest of the line");
       ok &= check_eq(mesh.vertex_count, 3u, "three vertices");
       ok &= check_eq(mesh.indices.narrow.size(), usize{3}, "u16 indices");
@@ -146,9 +146,9 @@ namespace
       put_triangle(bytes, 0.0f, 0.0f, 0.0f, 5.0f);
       put_triangle(bytes, 0.0f, 0.0f, 0.0f, -1.0f);
       const Outcome out = import_bytes(bytes);
-      if (!check(out.scene.is_valid(), "a binary file is read"))
+      if (!check(out.scene.has_value(), "a binary file is read"))
         return false;
-      const impw::Mesh &mesh = out.scene.data().meshes[0];
+      const impaws::Mesh &mesh = out.scene->data().meshes[0];
       bool ok = check_eq(mesh.vertex_count, 6u, "corners with the same position and direction are one vertex");
       ok &= check_eq(mesh.indices.count(), usize{9}, "nine indices");
       ok &= check_eq(mesh.indices.at(3), 0u, "the second triangle uses the first one's corners");
@@ -163,8 +163,8 @@ namespace
       Vec<u8> bytes = binary(1, "solid made by a CAD program");
       put_triangle(bytes, 2.0f, 0.0f, 0.0f, 1.0f);
       const Outcome out = import_bytes(bytes);
-      return check(out.scene.is_valid(), "a binary file may start with 'solid'") &&
-             check_eq(out.scene.data().meshes.size(), usize{1}, "and is read as binary");
+      return check(out.scene.has_value(), "a binary file may start with 'solid'") &&
+             check_eq(out.scene->data().meshes.size(), usize{1}, "and is read as binary");
     }
 
     auto missing_normals() -> bool
@@ -172,9 +172,9 @@ namespace
       Vec<u8> bytes = binary(1);
       put_triangle(bytes, 0.0f, 0.0f, 0.0f, 0.0f);
       const Outcome out = import_bytes(bytes);
-      if (!check(out.scene.is_valid(), "a normal of zero is allowed"))
+      if (!check(out.scene.has_value(), "a normal of zero is allowed"))
         return false;
-      return check(same(out.scene.data().meshes[0].normals[0], 0.0f, 0.0f, 1.0f),
+      return check(same(out.scene->data().meshes[0].normals[0], 0.0f, 0.0f, 1.0f),
                    "it is worked out from the order of the corners");
     }
 
@@ -185,29 +185,29 @@ namespace
           "SOLID\nFACET NORMAL 1 0 0 OUTER LOOP VERTEX 0 0 0 VERTEX 0 1 0 VERTEX 0 0 1 ENDLOOP ENDFACET ENDSOLID\n");
       text.append("solid empty\nendsolid\n");
       const Outcome out = import_text(text);
-      if (!check(out.scene.is_valid(), "several solids, upper case and other line breaks"))
+      if (!check(out.scene.has_value(), "several solids, upper case and other line breaks"))
         return false;
-      return check_eq(out.scene.data().meshes.size(), usize{2}, "one mesh for each solid that has triangles") &&
-             check_eq(out.scene.data().nodes.size(), usize{2}, "and a node for each mesh");
+      return check_eq(out.scene->data().meshes.size(), usize{2}, "one mesh for each solid that has triangles") &&
+             check_eq(out.scene->data().nodes.size(), usize{2}, "and a node for each mesh");
     }
 
     auto broken_text() -> bool
     {
       const Outcome word = import_text("solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 zero\n");
-      bool ok = check(word.status == impw::EStatus::ParseError, "a word is not a number");
+      bool ok = check(word.status == impaws::Status::ParseError, "a word is not a number");
       ok &= check_eq(word.line, 4u, "the line of the mistake");
       ok &= check(word.message.contains("'zero'"), "the message shows the word");
-      ok &= check(import_text("solid a\nfacet normal 0 0 1\n").status == impw::EStatus::ParseError, "cut off");
-      ok &= check(import_text("solid a\n").status == impw::EStatus::ParseError, "no endsolid");
-      ok &= check(import_text("hello").status == impw::EStatus::ParseError, "not STL at all");
+      ok &= check(import_text("solid a\nfacet normal 0 0 1\n").status == impaws::Status::ParseError, "cut off");
+      ok &= check(import_text("solid a\n").status == impaws::Status::ParseError, "no endsolid");
+      ok &= check(import_text("hello").status == impaws::Status::ParseError, "not STL at all");
       ok &= check(import_text("solid a\nfacet normal 0 0 1 outer loop vertex 1 1 nan vertex 0 0 0 vertex 0 1 0 endloop "
                               "endfacet endsolid")
-                          .status == impw::EStatus::ValidationFailed,
+                          .status == impaws::Status::ValidationFailed,
                   "a position that is not a number does not get out");
       ok &=
           check(import_text("solid a\nfacet normal 0 0 1 outer loop vertex 1 1 1e99 vertex 0 0 0 vertex 0 1 0 endloop "
                             "endfacet endsolid")
-                        .status == impw::EStatus::ValidationFailed,
+                        .status == impaws::Status::ValidationFailed,
                 "nor one that is too large");
       return ok;
     }
@@ -216,19 +216,19 @@ namespace
     {
       Vec<u8> cut = binary(2);
       put_triangle(cut, 0.0f, 0.0f, 0.0f, 1.0f);
-      bool ok = check(import_bytes(cut).status == impw::EStatus::ParseError, "fewer triangles than it says");
-      ok &= check(import_bytes(binary(0xFFFF'FFFF)).status == impw::EStatus::ParseError, "a huge number of triangles");
+      bool ok = check(import_bytes(cut).status == impaws::Status::ParseError, "fewer triangles than it says");
+      ok &= check(import_bytes(binary(0xFFFF'FFFF)).status == impaws::Status::ParseError, "a huge number of triangles");
       Vec<u8> infinite = binary(1);
       put_triangle(infinite, std::numeric_limits<f32>::infinity(), 0.0f, 0.0f, 1.0f);
-      ok &= check(import_bytes(infinite).status == impw::EStatus::ValidationFailed, "an infinite position");
+      ok &= check(import_bytes(infinite).status == impaws::Status::ValidationFailed, "an infinite position");
       return ok;
     }
 
     auto empty_file() -> bool
     {
       const Outcome out = import_bytes(binary(0));
-      return check(out.scene.is_valid(), "no triangles is a scene without meshes") &&
-             check(out.scene.data().meshes.empty() && out.scene.data().nodes.empty(), "and without nodes");
+      return check(out.scene.has_value(), "no triangles is a scene without meshes") &&
+             check(out.scene->data().meshes.empty() && out.scene->data().nodes.empty(), "and without nodes");
     }
 
     auto limits() -> bool
@@ -236,18 +236,18 @@ namespace
       Vec<u8> bytes = binary(2);
       put_triangle(bytes, 0.0f, 0.0f, 0.0f, 1.0f);
       put_triangle(bytes, 1.0f, 0.0f, 0.0f, 1.0f, 7);
-      impw::ImportOptions few_indices;
+      impaws::ImportOptions few_indices;
       few_indices.limits.max_indices = 5;
-      bool ok = check(import_bytes(bytes, few_indices).status == impw::EStatus::LimitExceeded, "max_indices");
+      bool ok = check(import_bytes(bytes, few_indices).status == impaws::Status::LimitExceeded, "max_indices");
       few_indices.limits.max_indices = 6;
-      ok &= check(import_bytes(bytes, few_indices).scene.is_valid(), "exactly max_indices");
-      impw::ImportOptions small;
+      ok &= check(import_bytes(bytes, few_indices).scene.has_value(), "exactly max_indices");
+      impaws::ImportOptions small;
       small.limits.max_arena_bytes = 1000;
-      ok &= check(import_bytes(bytes, small).status == impw::EStatus::LimitExceeded, "max_arena_bytes");
+      ok &= check(import_bytes(bytes, small).status == impaws::Status::LimitExceeded, "max_arena_bytes");
       ok &= check(!import_bytes(bytes, small).message.empty(), "the report says so too");
-      impw::ImportOptions few_vertices;
+      impaws::ImportOptions few_vertices;
       few_vertices.limits.max_vertices = 5;
-      ok &= check(import_bytes(bytes, few_vertices).status == impw::EStatus::ValidationFailed, "max_vertices");
+      ok &= check(import_bytes(bytes, few_vertices).status == impaws::Status::ValidationFailed, "max_vertices");
       ok &= check_eq(import_bytes(bytes).warnings, 1u, "a warning about the attribute bytes");
       return ok;
     }
@@ -260,9 +260,9 @@ namespace
       for (u32 i = 0; i < count; ++i)
         put_triangle(bytes, static_cast<f32>(i), 0.0f, 0.0f, 1.0f);
       const Outcome out = import_bytes(bytes);
-      if (!check(out.scene.is_valid(), "a larger file"))
+      if (!check(out.scene.has_value(), "a larger file"))
         return false;
-      const impw::Mesh &mesh = out.scene.data().meshes[0];
+      const impaws::Mesh &mesh = out.scene->data().meshes[0];
       return check_eq(mesh.vertex_count, 66'000u, "every corner is a vertex") &&
              check(mesh.indices.narrow.empty() && mesh.indices.wide.size() == 66'000, "u32 indices") &&
              check_eq(mesh.indices.at(65'999), 65'999u, "the last index");
@@ -274,11 +274,11 @@ namespace
                                       "vertex 0 3 0\nendloop\nendfacet\nendsolid\n");
       const Outcome good = import_text("solid caf\xC3\xA9 1\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\n"
                                        "vertex 2 0 0\nvertex 0 3 0\nendloop\nendfacet\nendsolid\n");
-      bool ok = check(old.status == impw::EStatus::Ok && good.status == impw::EStatus::Ok, "both files");
+      bool ok = check(old.status == impaws::Status::Ok && good.status == impaws::Status::Ok, "both files");
       if (!ok)
         return false;
-      ok &= check(old.scene.data().meshes[0].name == StringView("caf\xEF\xBF\xBD 1"), "Latin-1 is replaced");
-      ok &= check(good.scene.data().meshes[0].name == StringView("caf\xC3\xA9 1"), "UTF-8 stays");
+      ok &= check(old.scene->data().meshes[0].name == StringView("caf\xEF\xBF\xBD 1"), "Latin-1 is replaced");
+      ok &= check(good.scene->data().meshes[0].name == StringView("caf\xC3\xA9 1"), "UTF-8 stays");
       return ok;
     }
 

@@ -23,18 +23,18 @@ module;
 
 module impaws.importers;
 
-namespace impw::internal
+namespace impaws::internal
 {
   namespace
   {
-    enum class EEncoding : u32
+    enum class Encoding : u32
     {
       Text,
       LittleEndian,
       BigEndian,
     };
 
-    enum class EType : u32
+    enum class Type : u32
     {
       I8,
       U8,
@@ -49,8 +49,8 @@ namespace impw::internal
     struct Property
     {
       String name{};
-      EType type{EType::F32};
-      EType count_type{EType::U8}; ///< Only for a list.
+      Type type{Type::F32};
+      Type count_type{Type::U8}; ///< Only for a list.
       bool is_list{false};
     };
 
@@ -63,48 +63,48 @@ namespace impw::internal
 
     struct Header
     {
-      EEncoding encoding{EEncoding::Text};
+      Encoding encoding{Encoding::Text};
       Vec<Element> elements{};
       usize size{0}; ///< The values start here.
       u32 lines{0};
     };
 
-    auto type_named(StringView name) -> Option<EType>
+    auto type_named(StringView name) -> Option<Type>
     {
       if (name == "char" || name == "int8")
-        return EType::I8;
+        return Type::I8;
       if (name == "uchar" || name == "uint8")
-        return EType::U8;
+        return Type::U8;
       if (name == "short" || name == "int16")
-        return EType::I16;
+        return Type::I16;
       if (name == "ushort" || name == "uint16")
-        return EType::U16;
+        return Type::U16;
       if (name == "int" || name == "int32")
-        return EType::I32;
+        return Type::I32;
       if (name == "uint" || name == "uint32")
-        return EType::U32;
+        return Type::U32;
       if (name == "float" || name == "float32")
-        return EType::F32;
+        return Type::F32;
       if (name == "double" || name == "float64")
-        return EType::F64;
+        return Type::F64;
       return nullopt;
     }
 
-    auto size_of(EType type) -> usize
+    auto size_of(Type type) -> usize
     {
       switch (type)
       {
-      case EType::I8:
-      case EType::U8:
+      case Type::I8:
+      case Type::U8:
         return 1;
-      case EType::I16:
-      case EType::U16:
+      case Type::I16:
+      case Type::U16:
         return 2;
-      case EType::I32:
-      case EType::U32:
-      case EType::F32:
+      case Type::I32:
+      case Type::U32:
+      case Type::F32:
         return 4;
-      case EType::F64:
+      case Type::F64:
         return 8;
       }
       return 1;
@@ -124,7 +124,7 @@ namespace impw::internal
       if (is_list)
       {
         const auto count_type = type_named(words[2]);
-        if (!count_type || *count_type == EType::F32 || *count_type == EType::F64)
+        if (!count_type || *count_type == Type::F32 || *count_type == Type::F64)
           return nullopt;
         out.is_list = true;
         out.count_type = *count_type;
@@ -141,7 +141,7 @@ namespace impw::internal
         const usize end = text.find('\n', out.size);
         ++out.lines;
         if (end == StringView::npos)
-          return fail(context.raise(EStatus::ParseError, String("PLY: the header has no 'end_header'"), 0, out.lines));
+          return fail(context.raise(Status::ParseError, String("PLY: the header has no 'end_header'"), 0, out.lines));
         const StringView line = text.substr(out.size, end - out.size).trim();
         out.size = end + 1;
 
@@ -155,7 +155,7 @@ namespace impw::internal
         if (out.lines == 1)
         {
           if (line != "ply")
-            return fail(context.raise(EStatus::ParseError, String("PLY: the first line is not 'ply'"), 0, 1));
+            return fail(context.raise(Status::ParseError, String("PLY: the first line is not 'ply'"), 0, 1));
           continue;
         }
         if (words.empty() || words[0] == "comment" || words[0] == "obj_info")
@@ -168,11 +168,11 @@ namespace impw::internal
         {
           good = has_format = true;
           if (words[1] == "ascii")
-            out.encoding = EEncoding::Text;
+            out.encoding = Encoding::Text;
           else if (words[1] == "binary_little_endian")
-            out.encoding = EEncoding::LittleEndian;
+            out.encoding = Encoding::LittleEndian;
           else if (words[1] == "binary_big_endian")
-            out.encoding = EEncoding::BigEndian;
+            out.encoding = Encoding::BigEndian;
           else
             good = false;
         }
@@ -197,11 +197,11 @@ namespace impw::internal
         }
         if (!good)
           return fail(context.raise(
-              EStatus::ParseError,
+              Status::ParseError,
               String::format("PLY: the header has a line that means nothing: '{}'", line.substr(0, 80)), 0, out.lines));
       }
       if (!has_format)
-        return fail(context.raise(EStatus::ParseError, String("PLY: the header has no 'format'")));
+        return fail(context.raise(Status::ParseError, String("PLY: the header has no 'format'")));
       return out;
     }
 
@@ -209,15 +209,15 @@ namespace impw::internal
     class AU_LIFETIME(text) Values
     {
   public:
-      Values(Span<const u8> AU_IN(text) bytes, StringView AU_IN(text) text, EEncoding encoding)
+      Values(Span<const u8> AU_IN(text) bytes, StringView AU_IN(text) text, Encoding encoding)
           : m_bytes(bytes), m_words(text), m_encoding(encoding)
       {
       }
 
       /** @brief The next value, or an empty Option if there is none, or it isn't a number. */
-      auto next(EType type) -> Option<f64>
+      auto next(Type type) -> Option<f64>
       {
-        if (m_encoding == EEncoding::Text)
+        if (m_encoding == Encoding::Text)
           return parse_f64(m_words.next());
 
         const usize size = size_of(type);
@@ -225,23 +225,23 @@ namespace impw::internal
           return nullopt;
         u64 bits = 0;
         for (usize i = 0; i < size; ++i)
-          bits = bits << 8 | m_bytes[m_encoding == EEncoding::BigEndian ? m_at + i : m_at + size - 1 - i];
+          bits = bits << 8 | m_bytes[m_encoding == Encoding::BigEndian ? m_at + i : m_at + size - 1 - i];
         m_at += size;
         switch (type)
         {
-        case EType::I8:
+        case Type::I8:
           return static_cast<f64>(std::bit_cast<i8>(static_cast<u8>(bits)));
-        case EType::I16:
+        case Type::I16:
           return static_cast<f64>(std::bit_cast<i16>(static_cast<u16>(bits)));
-        case EType::I32:
+        case Type::I32:
           return static_cast<f64>(std::bit_cast<i32>(static_cast<u32>(bits)));
-        case EType::U8:
-        case EType::U16:
-        case EType::U32:
+        case Type::U8:
+        case Type::U16:
+        case Type::U32:
           return static_cast<f64>(bits);
-        case EType::F32:
+        case Type::F32:
           return f64{std::bit_cast<f32>(static_cast<u32>(bits))};
-        case EType::F64:
+        case Type::F64:
           return std::bit_cast<f64>(bits);
         }
         return nullopt;
@@ -256,8 +256,8 @@ namespace impw::internal
       /** @brief The error for a value that next() didn't give. */
       auto missing(StringView element, u64 index, Context &context) const -> Error
       {
-        const bool is_text = m_encoding == EEncoding::Text;
-        return context.raise(EStatus::ParseError,
+        const bool is_text = m_encoding == Encoding::Text;
+        return context.raise(Status::ParseError,
                              String::format("PLY: {} {} has a value that is missing or not a number", element, index),
                              is_text ? 0 : m_at, is_text ? m_words.line() : 0);
       }
@@ -265,7 +265,7 @@ namespace impw::internal
   private:
       Span<const u8> AU_IN(text) m_bytes;
       Words AU_IN(text) m_words;
-      EEncoding m_encoding;
+      Encoding m_encoding;
       usize m_at{0};
     };
 
@@ -346,31 +346,31 @@ namespace impw::internal
     struct Custom
     {
       String name{};
-      EScalarType type{EScalarType::F32};
+      ScalarType type{ScalarType::F32};
       Vec<u8> bytes{};
     };
 
-    auto scalar_type(EType type) -> EScalarType
+    auto scalar_type(Type type) -> ScalarType
     {
       switch (type)
       {
-      case EType::I8:
-        return EScalarType::I8;
-      case EType::U8:
-        return EScalarType::U8;
-      case EType::I16:
-        return EScalarType::I16;
-      case EType::U16:
-        return EScalarType::U16;
-      case EType::I32:
-        return EScalarType::I32;
-      case EType::U32:
-        return EScalarType::U32;
-      case EType::F32:
-      case EType::F64:
+      case Type::I8:
+        return ScalarType::I8;
+      case Type::U8:
+        return ScalarType::U8;
+      case Type::I16:
+        return ScalarType::I16;
+      case Type::U16:
+        return ScalarType::U16;
+      case Type::I32:
+        return ScalarType::I32;
+      case Type::U32:
+        return ScalarType::U32;
+      case Type::F32:
+      case Type::F64:
         break;
       }
-      return EScalarType::F32;
+      return ScalarType::F32;
     }
 
     // Adds a value as its type, in the byte order that all supported computers have. A text file can have a value that
@@ -384,33 +384,33 @@ namespace impw::internal
       usize size = 4;
       switch (custom.type)
       {
-      case EScalarType::I8:
+      case ScalarType::I8:
         bits = static_cast<u32>(whole(-128.0, 127.0) & 0xFF);
         size = 1;
         break;
-      case EScalarType::U8:
+      case ScalarType::U8:
         bits = static_cast<u32>(whole(0.0, 255.0));
         size = 1;
         break;
-      case EScalarType::I16:
+      case ScalarType::I16:
         bits = static_cast<u32>(whole(-32768.0, 32767.0) & 0xFFFF);
         size = 2;
         break;
-      case EScalarType::U16:
+      case ScalarType::U16:
         bits = static_cast<u32>(whole(0.0, 65535.0));
         size = 2;
         break;
-      case EScalarType::I32:
+      case ScalarType::I32:
         bits = static_cast<u32>(whole(-2147483648.0, 2147483647.0) & 0xFFFF'FFFF);
         break;
-      case EScalarType::U32:
+      case ScalarType::U32:
         bits = static_cast<u32>(whole(0.0, 4294967295.0));
         break;
-      case EScalarType::F32:
-      case EScalarType::Unorm8:
-      case EScalarType::Snorm8:
-      case EScalarType::Unorm16:
-      case EScalarType::Snorm16:
+      case ScalarType::F32:
+      case ScalarType::Unorm8:
+      case ScalarType::Snorm8:
+      case ScalarType::Unorm16:
+      case ScalarType::Snorm16:
         bits = std::bit_cast<u32>(static_cast<f32>(value));
         break;
       }
@@ -429,9 +429,9 @@ namespace impw::internal
     };
 
     // How much a channel of a colour is at full strength.
-    auto full_strength(EType type) -> f64
+    auto full_strength(Type type) -> f64
     {
-      return type == EType::U8 ? 255.0 : type == EType::U16 ? 65535.0 : 1.0;
+      return type == Type::U8 ? 255.0 : type == Type::U16 ? 65535.0 : 1.0;
     }
 
     auto read_vertices(Values &values, const Element &element, Context &context) -> Result<Vertices>
@@ -455,7 +455,7 @@ namespace impw::internal
         slots.push_back(slot);
       }
       if (!has[SLOT_X] || !has[SLOT_Y] || !has[SLOT_Z])
-        return fail(context.raise(EStatus::ParseError, String("PLY: the vertices have no x, y and z")));
+        return fail(context.raise(Status::ParseError, String("PLY: the vertices have no x, y and z")));
       if (has_list)
         context.warn(String("PLY: lists in vertices are not imported"));
       const bool has_normals = has[SLOT_NX] && has[SLOT_NY] && has[SLOT_NZ];
@@ -536,7 +536,7 @@ namespace impw::internal
         has_corners =
             has_corners || (property.is_list && (property.name == "vertex_indices" || property.name == "vertex_index"));
       if (!has_corners && element.count != 0)
-        return fail(context.raise(EStatus::ParseError, String("PLY: the faces have no list 'vertex_indices'")));
+        return fail(context.raise(Status::ParseError, String("PLY: the faces have no list 'vertex_indices'")));
 
       for (u64 i = 0; i < element.count; ++i)
         for (const Property &property : element.properties)
@@ -559,8 +559,8 @@ namespace impw::internal
             return fail(values.missing("face", i, context));
           const u32 corners = static_cast<u32>(std::min(*count, f64{INVALID_INDEX}));
           if (u64{out.corners.size()} + corners > options.limits.max_indices)
-            return fail(context.raise(EStatus::LimitExceeded, String::format("PLY: more than the {} indices allowed",
-                                                                             options.limits.max_indices)));
+            return fail(context.raise(Status::LimitExceeded, String::format("PLY: more than the {} indices allowed",
+                                                                            options.limits.max_indices)));
           for (u32 c = 0; c < corners; ++c)
           {
             const auto index = values.next(property.type);
@@ -591,7 +591,7 @@ namespace impw::internal
         {
           const u32 corner = faces.corners[at++];
           if (corner >= positions.size())
-            return fail(context.raise(EStatus::ParseError,
+            return fail(context.raise(Status::ParseError,
                                       String::format("PLY: face {} has a corner that is not a vertex", u64{f})));
           corners.push_back(corner);
         }
@@ -601,8 +601,8 @@ namespace impw::internal
           continue;
         }
         if (u64{out.size()} + (u64{corners.size()} - 2) * 3 > options.limits.max_indices)
-          return fail(context.raise(EStatus::LimitExceeded, String::format("PLY: more than the {} indices allowed",
-                                                                           options.limits.max_indices)));
+          return fail(context.raise(Status::LimitExceeded, String::format("PLY: more than the {} indices allowed",
+                                                                          options.limits.max_indices)));
         triangles.clear();
         triangulator.cut(positions, corners, triangles);
         for (const u32 corner : triangles)
@@ -619,7 +619,7 @@ namespace impw::internal
         -> Result<Mesh AU_IN(arena)>
     {
       Mesh mesh{};
-      mesh.primitive = indices.empty() ? EPrimitive::Points : EPrimitive::Triangles;
+      mesh.primitive = indices.empty() ? Primitive::Points : Primitive::Triangles;
       mesh.vertex_count = static_cast<u32>(vertices.positions.size());
       mesh.bounds = bounds_of(vertices.positions);
       mesh.indices = AU_TRY(keep_indices(arena, indices, vertices.positions.size()));
@@ -670,9 +670,8 @@ namespace impw::internal
       if (element.name == "vertex")
       {
         if (element.count > options.limits.max_vertices)
-          return fail(
-              context.raise(EStatus::LimitExceeded, String::format("PLY: {} vertices, the limit is {}", element.count,
-                                                                   options.limits.max_vertices)));
+          return fail(context.raise(Status::LimitExceeded, String::format("PLY: {} vertices, the limit is {}",
+                                                                          element.count, options.limits.max_vertices)));
         vertices = AU_TRY(read_vertices(values, element, context));
         continue;
       }
@@ -693,6 +692,6 @@ namespace impw::internal
     Vec<Mesh> meshes;
     if (!vertices.positions.empty())
       meshes.push_back(AU_TRY(finish(arena, vertices, indices)));
-    return flat_scene(arena, meshes, EFormat::Ply);
+    return flat_scene(arena, meshes, Format::Ply);
   }
-} // namespace impw::internal
+} // namespace impaws::internal

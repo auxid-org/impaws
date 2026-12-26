@@ -23,7 +23,7 @@ module impaws.importers;
 
 import impaws.fbx;
 
-namespace impw::internal
+namespace impaws::internal
 {
   using namespace fbx;
 
@@ -36,7 +36,7 @@ namespace impw::internal
 
     auto too_large(StringView what) -> Error
     {
-      return make_error(EStatus::LimitExceeded, String::format("FBX: {}", what));
+      return Error::with_status(Status::LimitExceeded, String::format("FBX: {}", what));
     }
 
     /** @brief The last part of a path, whichever slashes it has. */
@@ -219,7 +219,7 @@ namespace impw::internal
     struct Part
     {
       u32 material{0}; ///< A place in the list of the node.
-      EPrimitive primitive{EPrimitive::Triangles};
+      Primitive primitive{Primitive::Triangles};
       Vec<u32> faces{};
     };
 
@@ -255,7 +255,7 @@ namespace impw::internal
       auto add_morph_targets(const Document &in, const MeshRecord &from, const Vec<u32> &places,
                              Mesh AU_IN(arena) & mesh) -> Result<void>;
       auto add_clip(const Document &in, const AnimationRecord &from, const Limits &limits) -> Result<void>;
-      auto add_channel(u32 node, EChannelPath path, const Keys &keys, const iamath::vec4 &rest,
+      auto add_channel(u32 node, ChannelPath path, const Keys &keys, const iamath::vec4 &rest,
                        Vec<Channel AU_IN(arena)> &out) -> Result<void>;
       auto morph_channel(const Document &in, const MeshRecord &mesh, const AnimationRecord &from,
                          const HashMap<u32, u32> &animated, const Limits &limits) -> Result<Channel AU_IN(arena)>;
@@ -312,7 +312,7 @@ namespace impw::internal
       Vec<PropRecord> out;
       PropRecord prop;
       prop.name = String(name);
-      prop.type = EMetaType::F64;
+      prop.type = MetaType::F64;
       prop.f = value;
       out.push_back(std::move(prop));
       return out;
@@ -398,7 +398,7 @@ namespace impw::internal
         }
         else
         {
-          image.source = EImageSource::External;
+          image.source = ImageSource::External;
           // Many files have a path of the computer that wrote them. The image is most likely next to the model then.
           auto allowed = resolve_reference("", path);
           if (!allowed)
@@ -418,8 +418,8 @@ namespace impw::internal
         Texture texture{};
         texture.name = AU_TRY(m_arena.keep_text(from.name));
         texture.image = from.image < m_images.size() ? from.image : INVALID_INDEX;
-        texture.sampler.wrap_u = from.clamp_u ? EWrap::ClampToEdge : EWrap::Repeat;
-        texture.sampler.wrap_v = from.clamp_v ? EWrap::ClampToEdge : EWrap::Repeat;
+        texture.sampler.wrap_u = from.clamp_u ? Wrap::ClampToEdge : Wrap::Repeat;
+        texture.sampler.wrap_v = from.clamp_v ? Wrap::ClampToEdge : Wrap::Repeat;
         m_textures.push_back(texture);
         if (from.transform && !transform_of(*from.transform))
           context.warn(String::format("FBX: the texture '{}' is slanted, which is left out",
@@ -436,7 +436,7 @@ namespace impw::internal
       u32 set = 0;
       for (const Layer &layer : in.meshes[mesh].layers)
       {
-        if (layer.kind != ELayer::TexCoord)
+        if (layer.kind != LayerKind::TexCoord)
           continue;
         if (layer.name == name)
           return set < MAX_SETS ? set : 0;
@@ -465,9 +465,9 @@ namespace impw::internal
       m.name = AU_TRY(m_arena.keep_text(from.name));
       m.metadata = AU_TRY(metadata_of(from.props));
       if (from.is_double_sided)
-        m.flags = m.flags | EMaterialFlags::DoubleSided;
+        m.flags = m.flags | MaterialFlags::DoubleSided;
       if (from.is_unlit)
-        m.flags = m.flags | EMaterialFlags::Unlit;
+        m.flags = m.flags | MaterialFlags::Unlit;
 
       iamath::vec3 base{};
       iamath::vec3 glow{};
@@ -497,7 +497,7 @@ namespace impw::internal
               continue;
             MetadataEntry entry{};
             entry.key = AU_TRY(m_arena.keep_text(key));
-            entry.type = EMetaType::I64;
+            entry.type = MetaType::I64;
             entry.i = texture;
             m_metadata.push_back(entry);
           }
@@ -516,25 +516,25 @@ namespace impw::internal
 
         if (from.ior.is_set && from.ior.value.x >= 1.0f)
         {
-          m.extensions = m.extensions | EMaterialExtensions::Ior;
+          m.extensions = m.extensions | MaterialExtensions::Ior;
           m.ior = from.ior.value.x;
         }
         if (from.specular_strength.is_set || from.specular_tint.is_set)
         {
-          m.extensions = m.extensions | EMaterialExtensions::Specular;
+          m.extensions = m.extensions | MaterialExtensions::Specular;
           m.specular.factor = number_of(from.specular_strength, 1.0f);
           m.specular.color_factor = color_of(from.specular_tint, Map{}, iamath::vec3{1.0f, 1.0f, 1.0f});
           m.specular.color_texture = ref(from.specular_tint);
         }
         if (number_of(from.transmission, 0.0f) > 0.0f)
         {
-          m.extensions = m.extensions | EMaterialExtensions::Transmission;
+          m.extensions = m.extensions | MaterialExtensions::Transmission;
           m.transmission.factor = number_of(from.transmission, 0.0f);
           m.transmission.texture = ref(from.transmission);
         }
         if (number_of(from.coat, 0.0f) > 0.0f)
         {
-          m.extensions = m.extensions | EMaterialExtensions::Clearcoat;
+          m.extensions = m.extensions | MaterialExtensions::Clearcoat;
           m.clearcoat.factor = number_of(from.coat, 0.0f);
           m.clearcoat.texture = ref(from.coat);
           m.clearcoat.roughness_factor = number_of(from.coat_roughness, 0.0f);
@@ -543,7 +543,7 @@ namespace impw::internal
         }
         if (number_of(from.sheen, 0.0f) > 0.0f)
         {
-          m.extensions = m.extensions | EMaterialExtensions::Sheen;
+          m.extensions = m.extensions | MaterialExtensions::Sheen;
           m.sheen.color_factor = color_of(from.sheen_color, from.sheen, iamath::vec3{1.0f, 1.0f, 1.0f});
           m.sheen.color_texture = ref(from.sheen_color);
           m.sheen.roughness_factor = number_of(from.sheen_roughness, 0.3f);
@@ -556,7 +556,7 @@ namespace impw::internal
         m.base_color_texture = ref(from.diffuse_color);
         m.metallic_factor = 0.0f;
         const f32 shininess = from.shininess.is_set ? std::max(from.shininess.value.x, 0.0f) : 0.0f;
-        const bool is_phong = from.shading == ELegacyShading::Phong;
+        const bool is_phong = from.shading == LegacyShading::Phong;
         // How wide a Phong highlight is, as roughness.
         m.roughness_factor = is_phong ? std::sqrt(2.0f / (shininess + 2.0f)) : 1.0f;
         m.normal_texture = ref(from.normal);
@@ -575,7 +575,7 @@ namespace impw::internal
         if (opacity_texture.texture == INVALID_INDEX)
           opacity_texture = ref(from.transparency_factor);
 
-        m.extensions = EMaterialExtensions::Legacy;
+        m.extensions = MaterialExtensions::Legacy;
         LegacyParams &old = m.legacy;
         old.shading = from.shading;
         const auto plain = [](const Map &color, const Map &factor) -> iamath::vec3 {
@@ -600,13 +600,13 @@ namespace impw::internal
       const f32 strongest = std::max(std::max(glow.x, glow.y), glow.z);
       if (strongest > 1.0f && std::isfinite(strongest))
       {
-        m.extensions = m.extensions | EMaterialExtensions::EmissiveStrength;
+        m.extensions = m.extensions | MaterialExtensions::EmissiveStrength;
         m.emissive_strength = strongest;
         glow = iamath::vec3{glow.x / strongest, glow.y / strongest, glow.z / strongest};
       }
       m.emissive_factor = glow;
       if (opacity < 1.0f || opacity_texture.texture != INVALID_INDEX)
-        m.alpha_mode = EAlphaMode::Blend;
+        m.alpha_mode = AlphaMode::Blend;
       if (opacity_texture.texture != INVALID_INDEX &&
           (m.base_color_texture.texture == INVALID_INDEX ||
            m_textures[opacity_texture.texture].image != m_textures[m.base_color_texture.texture].image))
@@ -714,9 +714,9 @@ namespace impw::internal
       for (usize i = 0; i < mesh.faces.size(); ++i)
       {
         const Face &face = mesh.faces[i];
-        const EPrimitive primitive = face.count == 1   ? EPrimitive::Points
-                                     : face.count == 2 ? EPrimitive::Lines
-                                                       : EPrimitive::Triangles;
+        const Primitive primitive = face.count == 1   ? Primitive::Points
+                                    : face.count == 2 ? Primitive::Lines
+                                                      : Primitive::Triangles;
         const auto [part, is_new] = known.add({face.material, static_cast<u32>(primitive)});
         if (is_new)
         {
@@ -785,7 +785,7 @@ namespace impw::internal
       {
         const Face &face = from.faces[number];
         triangles.clear();
-        if (part.primitive == EPrimitive::Triangles)
+        if (part.primitive == Primitive::Triangles)
         {
           polygon.clear();
           for (u32 i = 0; i < face.count; ++i)
@@ -819,7 +819,7 @@ namespace impw::internal
       mesh.primitive = part.primitive;
       mesh.vertex_count = static_cast<u32>(vertices.size());
       mesh.material = part.material < owner.materials.size() ? owner.materials[part.material] : default_material();
-      if (part.primitive != EPrimitive::Points)
+      if (part.primitive != Primitive::Points)
         mesh.indices = AU_TRY(keep_indices(m_arena, indices, vertices.size()));
 
       Vec<u32> places; // Which position each vertex has.
@@ -843,21 +843,21 @@ namespace impw::internal
         };
         switch (layer.kind)
         {
-        case ELayer::Normal:
+        case LayerKind::Normal:
           for (usize i = 0; i < vertices.size(); ++i)
           {
             const iamath::vec4 v = value(i);
             normals.push_back(iamath::vec3{v.x, v.y, v.z});
           }
           break;
-        case ELayer::Tangent:
+        case LayerKind::Tangent:
           for (usize i = 0; i < vertices.size(); ++i)
           {
             const iamath::vec4 v = value(i);
             tangents.push_back(iamath::vec4{v.x, v.y, v.z, 1.0f});
           }
           break;
-        case ELayer::Bitangent:
+        case LayerKind::Bitangent:
           for (usize i = 0; i < vertices.size() && i < normals.size() && i < tangents.size(); ++i)
           {
             const iamath::vec4 v = value(i);
@@ -866,7 +866,7 @@ namespace impw::internal
               tangents[i].w = -1.0f;
           }
           break;
-        case ELayer::TexCoord:
+        case LayerKind::TexCoord:
           if (uvs.size() < MAX_SETS)
           {
             Vec<iamath::vec2> uv;
@@ -881,7 +881,7 @@ namespace impw::internal
             uvs.push_back(set);
           }
           break;
-        case ELayer::Color:
+        case LayerKind::Color:
           if (colors.size() < MAX_SETS)
           {
             Vec<iamath::vec4> rgba;
@@ -1059,10 +1059,10 @@ namespace impw::internal
     }
 
     /** @brief Adds the curve of a node, unless it only says where the node is anyway. */
-    auto FbxBuilder::add_channel(u32 node, EChannelPath path, const Keys &keys, const iamath::vec4 &rest,
+    auto FbxBuilder::add_channel(u32 node, ChannelPath path, const Keys &keys, const iamath::vec4 &rest,
                                  Vec<Channel AU_IN(arena)> &out) -> Result<void>
     {
-      const bool is_rotation = path == EChannelPath::Rotation;
+      const bool is_rotation = path == ChannelPath::Rotation;
       const u32 width = is_rotation ? 4 : 3;
       Vec<f32> times;
       Vec<f32> values;
@@ -1155,7 +1155,7 @@ namespace impw::internal
           times.push_back(std::bit_cast<f32>(all_times[i]));
       const usize width = targets_of(in, mesh).size();
       Channel channel{};
-      channel.path = EChannelPath::MorphWeights;
+      channel.path = ChannelPath::MorphWeights;
       channel.width = static_cast<u32>(width);
       if (times.empty() || width == 0)
         return channel;
@@ -1200,11 +1200,11 @@ namespace impw::internal
         const iamath::vec3 t = m_nodes[node].translation;
         const iamath::quat r = m_nodes[node].rotation;
         const iamath::vec3 s = m_nodes[node].scale;
-        AU_TRY_DISCARD(add_channel(node, EChannelPath::Translation, keys_from(keys.translation, from.begin),
+        AU_TRY_DISCARD(add_channel(node, ChannelPath::Translation, keys_from(keys.translation, from.begin),
                                    iamath::vec4{t.x, t.y, t.z, 0.0f}, channels));
-        AU_TRY_DISCARD(add_channel(node, EChannelPath::Rotation, keys_from(keys.rotation, from.begin),
+        AU_TRY_DISCARD(add_channel(node, ChannelPath::Rotation, keys_from(keys.rotation, from.begin),
                                    iamath::vec4{r.x, r.y, r.z, r.w}, channels));
-        AU_TRY_DISCARD(add_channel(node, EChannelPath::Scale, keys_from(keys.scale, from.begin),
+        AU_TRY_DISCARD(add_channel(node, ChannelPath::Scale, keys_from(keys.scale, from.begin),
                                    iamath::vec4{s.x, s.y, s.z, 0.0f}, channels));
       }
 
@@ -1280,11 +1280,11 @@ namespace impw::internal
         AU_UNUSED(default_material());
 
       SceneData scene{};
-      scene.info.source_format = EFormat::Fbx;
+      scene.info.source_format = Format::Fbx;
       scene.info.format_version = AU_TRY(m_arena.keep_text(String::format("{}", in.version)));
       scene.info.generator = AU_TRY(m_arena.keep_text(in.generator));
       scene.info.source_up_axis = in.up;
-      scene.info.source_handedness = in.is_left_handed ? EHandedness::Left : EHandedness::Right;
+      scene.info.source_handedness = in.is_left_handed ? Handedness::Left : Handedness::Right;
       scene.info.source_unit_to_metres = in.unit;
       if (std::isfinite(in.frame_rate) && in.frame_rate > 0.0)
         scene.scene_metadata = AU_TRY(metadata_of(number_prop("frames_per_second", in.frame_rate)));
@@ -1310,4 +1310,4 @@ namespace impw::internal
     FbxBuilder builder(arena);
     return builder.build(document, options.limits, context);
   }
-} // namespace impw::internal
+} // namespace impaws::internal

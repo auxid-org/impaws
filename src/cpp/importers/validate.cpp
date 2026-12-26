@@ -18,7 +18,7 @@ module;
 
 module impaws.importers;
 
-namespace impw::internal
+namespace impaws::internal
 {
   namespace
   {
@@ -90,23 +90,23 @@ namespace impw::internal
       return u64{range.begin} + range.count <= count;
     }
 
-    auto size_of(EScalarType type) -> usize
+    auto size_of(ScalarType type) -> usize
     {
       switch (type)
       {
-      case EScalarType::U8:
-      case EScalarType::I8:
-      case EScalarType::Unorm8:
-      case EScalarType::Snorm8:
+      case ScalarType::U8:
+      case ScalarType::I8:
+      case ScalarType::Unorm8:
+      case ScalarType::Snorm8:
         return 1;
-      case EScalarType::U16:
-      case EScalarType::I16:
-      case EScalarType::Unorm16:
-      case EScalarType::Snorm16:
+      case ScalarType::U16:
+      case ScalarType::I16:
+      case ScalarType::Unorm16:
+      case ScalarType::Snorm16:
         return 2;
-      case EScalarType::F32:
-      case EScalarType::U32:
-      case EScalarType::I32:
+      case ScalarType::F32:
+      case ScalarType::U32:
+      case ScalarType::I32:
         return 4;
       }
       return 0;
@@ -209,7 +209,7 @@ namespace impw::internal
                      kind, i, "a custom attribute has the wrong size");
 
       const usize indices = mesh.indices.count();
-      const usize corners = mesh.primitive == EPrimitive::Triangles ? 3 : mesh.primitive == EPrimitive::Lines ? 2 : 0;
+      const usize corners = mesh.primitive == Primitive::Triangles ? 3 : mesh.primitive == Primitive::Lines ? 2 : 0;
       faults.check(indices <= limits.max_indices, kind, i, "it has more indices than the limit");
       faults.check(mesh.indices.narrow.empty() || mesh.indices.wide.empty(), kind, i, "it has two kinds of indices");
       faults.check(corners == 0 ? indices == 0 : indices != 0 && indices % corners == 0, kind, i,
@@ -279,7 +279,7 @@ namespace impw::internal
         {
           faults.check(channel.node < scene.nodes.size(), kind, i, "a channel moves a node that does not exist");
           const usize values = channel.times.size() * channel.width;
-          const usize tangents = channel.interpolation == EInterpolation::CubicSpline ? values : 0;
+          const usize tangents = channel.interpolation == Interpolation::CubicSpline ? values : 0;
           faults.check(channel.values.size() == values && channel.in_tangents.size() == tangents &&
                            channel.out_tangents.size() == tangents,
                        kind, i, "a channel does not have values for each key");
@@ -372,4 +372,4 @@ namespace impw::internal
     }
     return faults.first();
   }
-} // namespace impw::internal
+} // namespace impaws::internal

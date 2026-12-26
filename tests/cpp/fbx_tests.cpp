@@ -27,7 +27,7 @@ using namespace au;
 namespace
 {
   /** @brief The value of a channel at a time, and in between two keys what a program would show. */
-  auto sample(const impw::Channel &channel, f32 time) -> Vec<f32>
+  auto sample(const impaws::Channel &channel, f32 time) -> Vec<f32>
   {
     AU_ENSURES(result, result.size() == channel.width);
     Vec<f32> out;
@@ -44,7 +44,7 @@ namespace
     const f64 share = length > 0.0 ? (f64{time} - channel.times[a]) / length : 0.0;
     f64 from = 1.0 - share;
     f64 to = share;
-    if (channel.path == impw::EChannelPath::Rotation)
+    if (channel.path == impaws::ChannelPath::Rotation)
     {
       f64 cosine = 0.0;
       for (usize c = 0; c < 4; ++c)
@@ -75,13 +75,13 @@ namespace
     Vec<Vec<f32>> weights{}; ///< Of the morph targets, for each node. Empty for the default ones.
   };
 
-  auto pose_of(const impw::SceneData &scene, StringView clip_name, f32 time) -> Pose
+  auto pose_of(const impaws::SceneData &scene, StringView clip_name, f32 time) -> Pose
   {
     Vec<iamath::vec3> translation;
     Vec<iamath::quat> rotation;
     Vec<iamath::vec3> scale;
     Pose pose;
-    for (const impw::Node &node : scene.nodes)
+    for (const impaws::Node &node : scene.nodes)
     {
       translation.push_back(node.translation);
       rotation.push_back(node.rotation);
@@ -89,19 +89,19 @@ namespace
       pose.weights.push_back(Vec<f32>());
     }
     bool is_found = false;
-    for (const impw::AnimationClip &clip : scene.clips)
+    for (const impaws::AnimationClip &clip : scene.clips)
     {
       if (time < 0.0f || is_found || (!clip_name.empty() && clip.name != clip_name))
         continue;
       is_found = true;
-      for (const impw::Channel &channel : clip.channels)
+      for (const impaws::Channel &channel : clip.channels)
       {
         const Vec<f32> v = sample(channel, time);
-        if (channel.path == impw::EChannelPath::Translation)
+        if (channel.path == impaws::ChannelPath::Translation)
           translation[channel.node] = iamath::vec3{v[0], v[1], v[2]};
-        else if (channel.path == impw::EChannelPath::Rotation)
+        else if (channel.path == impaws::ChannelPath::Rotation)
           rotation[channel.node] = iamath::quat{v[0], v[1], v[2], v[3]};
-        else if (channel.path == impw::EChannelPath::Scale)
+        else if (channel.path == impaws::ChannelPath::Scale)
           scale[channel.node] = iamath::vec3{v[0], v[1], v[2]};
         else
           pose.weights[channel.node] = v;
@@ -111,25 +111,25 @@ namespace
     {
       const iamath::mat4 local = iamath::compose(translation[i], rotation[i], scale[i]);
       const u32 parent = scene.nodes[i].parent;
-      pose.world.push_back(parent == impw::INVALID_INDEX ? local : pose.world[parent] * local);
+      pose.world.push_back(parent == impaws::INVALID_INDEX ? local : pose.world[parent] * local);
     }
     return pose;
   }
 
   /** @brief Where all vertices of the triangles are. */
-  auto vertices_of(const impw::SceneData &scene, const Pose &pose) -> Vec<iamath::vec3>
+  auto vertices_of(const impaws::SceneData &scene, const Pose &pose) -> Vec<iamath::vec3>
   {
     Vec<iamath::vec3> out;
     for (usize n = 0; n < scene.nodes.size(); ++n)
       for (const u32 index : scene.nodes[n].meshes)
       {
-        const impw::Mesh &mesh = scene.meshes[index];
-        if (mesh.primitive != impw::EPrimitive::Triangles)
+        const impaws::Mesh &mesh = scene.meshes[index];
+        if (mesh.primitive != impaws::Primitive::Triangles)
           continue;
         Vec<iamath::mat4> joints;
         if (!mesh.skin.empty())
         {
-          const impw::Skeleton &skeleton = scene.skeletons[mesh.skeleton];
+          const impaws::Skeleton &skeleton = scene.skeletons[mesh.skeleton];
           for (usize j = 0; j < skeleton.joint_nodes.size(); ++j)
             joints.push_back(pose.world[skeleton.joint_nodes[j]] * skeleton.inverse_bind[j]);
         }
@@ -148,7 +148,7 @@ namespace
             continue;
           }
           iamath::vec3 sum{};
-          for (const impw::SkinInfluences &set : mesh.skin)
+          for (const impaws::SkinInfluences &set : mesh.skin)
           {
             const iamath::u16vec4 j = set.joints[v];
             const iamath::vec4 w = set.weights[v];
@@ -252,7 +252,7 @@ namespace
     return out;
   }
 
-  auto number_in(const impw::SceneData &scene, const impw::MetaRange &range, StringView key) -> f64
+  auto number_in(const impaws::SceneData &scene, const impaws::MetaRange &range, StringView key) -> f64
   {
     for (u32 i = 0; i < range.count; ++i)
       if (scene.metadata[range.begin + i].key == key)
@@ -263,16 +263,16 @@ namespace
   /** @brief The largest distance between the two files, in parts of the size of the model. */
   auto difference(const Model &model) -> Option<f32>
   {
-    impw::ImportOptions options;
+    impaws::ImportOptions options;
     options.curve_tolerance = 1.0e-6f;
-    const auto fbx = impw::import_file(String::format("{}/{}", IMPAWS_FBX_MODELS, model.fbx), options);
-    const auto obj = impw::import_file(String::format("{}/{}", IMPAWS_FBX_MODELS, model.obj), options);
+    const auto fbx = impaws::Scene::load(String::format("{}/{}", IMPAWS_FBX_MODELS, model.fbx), options);
+    const auto obj = impaws::Scene::load(String::format("{}/{}", IMPAWS_FBX_MODELS, model.obj), options);
     if (fbx.is_err() || obj.is_err())
       return nullopt;
-    const impw::SceneData &scene = fbx->data();
+    const impaws::SceneData &scene = fbx->data();
     // The times in the list count from 0, and a clip from where the animation starts.
     f64 start = 0.0;
-    for (const impw::AnimationClip &clip : scene.clips)
+    for (const impaws::AnimationClip &clip : scene.clips)
       if (model.clip.empty() ? &clip == &scene.clips[0] : clip.name == StringView(model.clip))
         start = number_in(scene, clip.metadata, "start_time");
     const f32 time = model.time < 0.0f ? -1.0f : static_cast<f32>(std::max(f64{model.time} - start, 0.0));
@@ -283,9 +283,9 @@ namespace
     for (iamath::vec3 &p : expected)
     {
       p = iamath::vec3{p.x * unit, p.y * unit, p.z * unit};
-      if (scene.info.source_up_axis == impw::EUpAxis::PositiveZ)
+      if (scene.info.source_up_axis == impaws::UpAxis::PositiveZ)
         p = iamath::vec3{p.x, p.z, -p.y};
-      if (scene.info.source_handedness == impw::EHandedness::Left)
+      if (scene.info.source_handedness == impaws::Handedness::Left)
         p.x = -p.x;
       size = std::max(size, std::max(std::max(std::fabs(p.x), std::fabs(p.y)), std::fabs(p.z)));
     }
@@ -334,13 +334,13 @@ namespace
     auto materials() -> bool
     {
       const auto file =
-          impw::import_file(String::format("{}/{}", IMPAWS_FBX_MODELS, "blender_402_material_chart_7400_binary.fbx"));
+          impaws::Scene::load(String::format("{}/{}", IMPAWS_FBX_MODELS, "blender_402_material_chart_7400_binary.fbx"));
       bool ok = check(file.is_ok(), "the chart");
       if (file.is_err())
         return false;
-      const impw::SceneData &scene = file->data();
+      const impaws::SceneData &scene = file->data();
       u32 seen = 0;
-      for (const impw::Material &material : scene.materials)
+      for (const impaws::Material &material : scene.materials)
       {
         const bool is_color = material.name == StringView("BaseColor");
         const bool is_light = material.name == StringView("EmissiveFactor");
@@ -362,28 +362,28 @@ namespace
       ok &= check(scene.cameras.size() == 1, "a camera");
       ok &= check(scene.lights.size() == 1, "a light");
       if (!scene.lights.empty())
-        ok &= check(scene.lights[0].type == impw::ELightType::Directional, "a sun");
+        ok &= check(scene.lights[0].type == impaws::LightType::Directional, "a sun");
       if (!scene.cameras.empty())
       {
-        ok &= check(scene.cameras[0].type == impw::ECameraType::Orthographic, "without perspective");
+        ok &= check(scene.cameras[0].type == impaws::CameraType::Orthographic, "without perspective");
         ok &= close(scene.cameras[0].znear, 0.1f, "near");
         ok &= close(scene.cameras[0].zfar, 1000.0f, "far");
       }
       bool has_bytes = !scene.images.empty();
-      for (const impw::ImageData &image : scene.images)
+      for (const impaws::ImageData &image : scene.images)
         has_bytes = has_bytes && !image.bytes.empty();
       return ok & check(has_bytes, "the images are in the file");
     }
 
-    auto is_refused(StringView name, impw::EStatus status) -> bool
+    auto is_refused(StringView name, impaws::Status status) -> bool
     {
-      const auto file = impw::import_file(String::format("{}/{}", IMPAWS_FBX_MODELS, name));
-      return file.is_err() && impw::status_of(file.unwrap_err()) == status;
+      const auto file = impaws::Scene::load(String::format("{}/{}", IMPAWS_FBX_MODELS, name));
+      return file.is_err() && file.unwrap_err().status() == status;
     }
 
     auto refused() -> bool
     {
-      using enum impw::EStatus;
+      using enum impaws::Status;
       bool ok = check(is_refused("synthetic_node_cycle_fail_7700_ascii.fbx", ParseError), "a node inside itself");
       ok &= check(is_refused("synthetic_truncated_compressed_fail_7400_binary.fbx", ParseError), "cut off");
       ok &= check(is_refused("synthetic_unsupported_cube_fail_2000_binary.fbx", Unsupported), "an old version");
@@ -405,12 +405,12 @@ namespace
       const Span<const u8> all(changed);
       bool ok = true;
       for (usize size = 0; size < all.size() / 2; size += all.size() / 97 + 1)
-        ok &= impw::import_memory(all.first(size), "fbx").is_err();
+        ok &= impaws::Scene::parse(all.first(size), "fbx").is_err();
       for (usize at = 27; at < changed.size(); at += changed.size() / 211 + 1)
       {
         const u8 before = changed[at];
         changed[at] = static_cast<u8>(before ^ 0xFFu);
-        AU_UNUSED(impw::import_memory(Span<const u8>(changed), "fbx"));
+        AU_UNUSED(impaws::Scene::parse(Span<const u8>(changed), "fbx"));
         changed[at] = before;
       }
       return check(ok, "half a file is an error");

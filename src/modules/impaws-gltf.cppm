@@ -25,14 +25,14 @@ import auxid;
 import iamath;
 import impaws.definitions;
 
-export namespace impw::internal::gltf
+export namespace impaws::internal::gltf
 {
   using namespace au;
 
   // The records refer to each other by index, with INVALID_INDEX for "none". parse() has checked that every index
   // exists. Nothing else is checked: offsets, sizes and counts are what the file says.
 
-  enum class EComponent : i32
+  enum class Component : i32
   {
     I8 = 0,
     U8,
@@ -42,7 +42,7 @@ export namespace impw::internal::gltf
     F32,
   };
 
-  enum class EMode : i32
+  enum class Mode : i32
   {
     Points = 0,
     Lines,
@@ -53,7 +53,7 @@ export namespace impw::internal::gltf
     TriangleFan,
   };
 
-  enum class EAttribute : i32
+  enum class AttributeKind : i32
   {
     Unknown = 0,
     Position,
@@ -85,14 +85,14 @@ export namespace impw::internal::gltf
     u64 count{0};
     u32 indices_view{0};
     u64 indices_offset{0};
-    EComponent indices_type{EComponent::U32};
+    Component indices_type{Component::U32};
     u32 values_view{0};
     u64 values_offset{0};
   };
 
   struct Accessor
   {
-    EComponent component{EComponent::F32};
+    Component component{Component::F32};
     u32 components{1}; ///< 1 to 4, or 4, 9 or 16 for a matrix.
     bool normalized{false};
     u32 view{INVALID_INDEX}; ///< All zero without one.
@@ -104,15 +104,15 @@ export namespace impw::internal::gltf
 
   struct Attribute
   {
-    EAttribute kind{EAttribute::Unknown};
+    AttributeKind kind{AttributeKind::Unknown};
     u32 set{0}; ///< 1 for TEXCOORD_1.
     u32 accessor{0};
     String name{};
   };
 
-  struct Primitive
+  struct MeshPrimitive
   {
-    EMode mode{EMode::Triangles};
+    Mode mode{Mode::Triangles};
     u32 indices{INVALID_INDEX};
     u32 material{INVALID_INDEX};
     bool is_compressed{false}; ///< With Draco.
@@ -123,7 +123,7 @@ export namespace impw::internal::gltf
   struct MeshRecord
   {
     String name{};
-    Vec<Primitive> primitives{};
+    Vec<MeshPrimitive> primitives{};
     Vec<f32> weights{};
     Vec<String> target_names{};
     String extras{}; ///< JSON, or empty.
@@ -201,8 +201,8 @@ export namespace impw::internal::gltf
   struct ChannelRecord
   {
     u32 node{INVALID_INDEX};
-    EChannelPath path{EChannelPath::Translation};
-    EInterpolation interpolation{EInterpolation::Linear};
+    ChannelPath path{ChannelPath::Translation};
+    Interpolation interpolation{Interpolation::Linear};
     u32 input{0};
     u32 output{0};
   };
@@ -249,4 +249,4 @@ export namespace impw::internal::gltf
    * @param max_memory The parser fails instead of taking more than this many bytes.
    */
   [[nodiscard]] auto parse(Span<const u8> bytes, u64 max_memory) -> Result<Document>;
-} // namespace impw::internal::gltf
+} // namespace impaws::internal::gltf

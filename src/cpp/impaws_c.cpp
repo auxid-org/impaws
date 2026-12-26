@@ -40,185 +40,194 @@ namespace
   using au::u32;
   using capi::SAME_LAYOUT;
 
-  static_assert(SAME_LAYOUT<ImpawsVec2, decltype(impw::UvSet::uv)::element_type>);
-  static_assert(SAME_LAYOUT<ImpawsVec3, decltype(impw::Mesh::positions)::element_type>);
-  static_assert(SAME_LAYOUT<ImpawsVec4, decltype(impw::Mesh::tangents)::element_type>);
-  static_assert(SAME_LAYOUT<ImpawsQuat, decltype(impw::Node::rotation)>);
-  static_assert(SAME_LAYOUT<ImpawsMat4, decltype(impw::Node::world_matrix)>);
-  static_assert(SAME_LAYOUT<ImpawsU16Vec4, decltype(impw::SkinInfluences::joints)::element_type>);
-  static_assert(SAME_LAYOUT<ImpawsDVec3, decltype(impw::SceneData::origin)>);
-  static_assert(sizeof(ImpawsStringView::size) == sizeof(uint32_t));
+  static_assert(SAME_LAYOUT<ImpawsVec2, decltype(impaws::UvSet::uv)::element_type>);
+  static_assert(SAME_LAYOUT<ImpawsVec3, decltype(impaws::Mesh::positions)::element_type>);
+  static_assert(SAME_LAYOUT<ImpawsVec4, decltype(impaws::Mesh::tangents)::element_type>);
+  static_assert(SAME_LAYOUT<ImpawsQuat, decltype(impaws::Node::rotation)>);
+  static_assert(SAME_LAYOUT<ImpawsMat4, decltype(impaws::Node::world_matrix)>);
+  static_assert(SAME_LAYOUT<ImpawsU16Vec4, decltype(impaws::SkinInfluences::joints)::element_type>);
+  static_assert(SAME_LAYOUT<ImpawsDVec3, decltype(impaws::SceneData::origin)>);
+  static_assert(sizeof(ImpawsText::size) == sizeof(uint32_t));
 
-  static_assert(static_cast<i32>(impw::EStatus::Ok) == IMPAWS_STATUS_OK);
-  static_assert(static_cast<i32>(impw::EStatus::InvalidArgument) == IMPAWS_STATUS_INVALID_ARGUMENT);
-  static_assert(static_cast<i32>(impw::EStatus::OutOfMemory) == IMPAWS_STATUS_OUT_OF_MEMORY);
-  static_assert(static_cast<i32>(impw::EStatus::IoError) == IMPAWS_STATUS_IO_ERROR);
-  static_assert(static_cast<i32>(impw::EStatus::Unsupported) == IMPAWS_STATUS_UNSUPPORTED);
-  static_assert(static_cast<i32>(impw::EStatus::ParseError) == IMPAWS_STATUS_PARSE_ERROR);
-  static_assert(static_cast<i32>(impw::EStatus::LimitExceeded) == IMPAWS_STATUS_LIMIT_EXCEEDED);
-  static_assert(static_cast<i32>(impw::EStatus::ValidationFailed) == IMPAWS_STATUS_VALIDATION_FAILED);
-  static_assert(static_cast<i32>(impw::EStatus::Cancelled) == IMPAWS_STATUS_CANCELLED);
-  static_assert(static_cast<i32>(impw::EStatus::Internal) == IMPAWS_STATUS_INTERNAL);
+  static_assert(static_cast<i32>(impaws::Status::Ok) == IMPAWS_STATUS_OK);
+  static_assert(static_cast<i32>(impaws::Status::InvalidArgument) == IMPAWS_STATUS_INVALID_ARGUMENT);
+  static_assert(static_cast<i32>(impaws::Status::OutOfMemory) == IMPAWS_STATUS_OUT_OF_MEMORY);
+  static_assert(static_cast<i32>(impaws::Status::IoError) == IMPAWS_STATUS_IO_ERROR);
+  static_assert(static_cast<i32>(impaws::Status::Unsupported) == IMPAWS_STATUS_UNSUPPORTED);
+  static_assert(static_cast<i32>(impaws::Status::ParseError) == IMPAWS_STATUS_PARSE_ERROR);
+  static_assert(static_cast<i32>(impaws::Status::LimitExceeded) == IMPAWS_STATUS_LIMIT_EXCEEDED);
+  static_assert(static_cast<i32>(impaws::Status::ValidationFailed) == IMPAWS_STATUS_VALIDATION_FAILED);
+  static_assert(static_cast<i32>(impaws::Status::Cancelled) == IMPAWS_STATUS_CANCELLED);
+  static_assert(static_cast<i32>(impaws::Status::Internal) == IMPAWS_STATUS_INTERNAL);
+  static_assert(static_cast<i32>(impaws::Status::NotFound) == IMPAWS_STATUS_NOT_FOUND);
+  static_assert(static_cast<i32>(impaws::Status::Timeout) == IMPAWS_STATUS_TIMEOUT);
+  static_assert(static_cast<i32>(impaws::Status::Closed) == IMPAWS_STATUS_CLOSED);
+  static_assert(static_cast<i32>(impaws::Status::PermissionDenied) == IMPAWS_STATUS_PERMISSION_DENIED);
+  static_assert(static_cast<i32>(impaws::Status::AlreadyExists) == IMPAWS_STATUS_ALREADY_EXISTS);
+  static_assert(static_cast<i32>(impaws::Status::InvalidState) == IMPAWS_STATUS_INVALID_STATE);
+  static_assert(static_cast<i32>(impaws::Status::Failed) == IMPAWS_STATUS_FAILED);
 
-  static_assert(static_cast<i32>(impw::ESeverity::Info) == IMPAWS_SEVERITY_INFO);
-  static_assert(static_cast<i32>(impw::ESeverity::Warning) == IMPAWS_SEVERITY_WARNING);
-  static_assert(static_cast<i32>(impw::ESeverity::Error) == IMPAWS_SEVERITY_ERROR);
+  static_assert(static_cast<i32>(impaws::Severity::Info) == IMPAWS_SEVERITY_INFO);
+  static_assert(static_cast<i32>(impaws::Severity::Warning) == IMPAWS_SEVERITY_WARNING);
+  static_assert(static_cast<i32>(impaws::Severity::Error) == IMPAWS_SEVERITY_ERROR);
 
-  static_assert(static_cast<i32>(impw::EFormat::Unknown) == IMPAWS_FORMAT_UNKNOWN);
-  static_assert(static_cast<i32>(impw::EFormat::Gltf) == IMPAWS_FORMAT_GLTF);
-  static_assert(static_cast<i32>(impw::EFormat::Glb) == IMPAWS_FORMAT_GLB);
-  static_assert(static_cast<i32>(impw::EFormat::Fbx) == IMPAWS_FORMAT_FBX);
-  static_assert(static_cast<i32>(impw::EFormat::Obj) == IMPAWS_FORMAT_OBJ);
-  static_assert(static_cast<i32>(impw::EFormat::Stl) == IMPAWS_FORMAT_STL);
-  static_assert(static_cast<i32>(impw::EFormat::Ply) == IMPAWS_FORMAT_PLY);
+  static_assert(static_cast<i32>(impaws::Format::Unknown) == IMPAWS_FORMAT_UNKNOWN);
+  static_assert(static_cast<i32>(impaws::Format::Gltf) == IMPAWS_FORMAT_GLTF);
+  static_assert(static_cast<i32>(impaws::Format::Glb) == IMPAWS_FORMAT_GLB);
+  static_assert(static_cast<i32>(impaws::Format::Fbx) == IMPAWS_FORMAT_FBX);
+  static_assert(static_cast<i32>(impaws::Format::Obj) == IMPAWS_FORMAT_OBJ);
+  static_assert(static_cast<i32>(impaws::Format::Stl) == IMPAWS_FORMAT_STL);
+  static_assert(static_cast<i32>(impaws::Format::Ply) == IMPAWS_FORMAT_PLY);
 
-  static_assert(static_cast<i32>(impw::EUpAxis::Unknown) == IMPAWS_UP_AXIS_UNKNOWN);
-  static_assert(static_cast<i32>(impw::EUpAxis::PositiveX) == IMPAWS_UP_AXIS_POSITIVE_X);
-  static_assert(static_cast<i32>(impw::EUpAxis::NegativeX) == IMPAWS_UP_AXIS_NEGATIVE_X);
-  static_assert(static_cast<i32>(impw::EUpAxis::PositiveY) == IMPAWS_UP_AXIS_POSITIVE_Y);
-  static_assert(static_cast<i32>(impw::EUpAxis::NegativeY) == IMPAWS_UP_AXIS_NEGATIVE_Y);
-  static_assert(static_cast<i32>(impw::EUpAxis::PositiveZ) == IMPAWS_UP_AXIS_POSITIVE_Z);
-  static_assert(static_cast<i32>(impw::EUpAxis::NegativeZ) == IMPAWS_UP_AXIS_NEGATIVE_Z);
+  static_assert(static_cast<i32>(impaws::UpAxis::Unknown) == IMPAWS_UP_AXIS_UNKNOWN);
+  static_assert(static_cast<i32>(impaws::UpAxis::PositiveX) == IMPAWS_UP_AXIS_POSITIVE_X);
+  static_assert(static_cast<i32>(impaws::UpAxis::NegativeX) == IMPAWS_UP_AXIS_NEGATIVE_X);
+  static_assert(static_cast<i32>(impaws::UpAxis::PositiveY) == IMPAWS_UP_AXIS_POSITIVE_Y);
+  static_assert(static_cast<i32>(impaws::UpAxis::NegativeY) == IMPAWS_UP_AXIS_NEGATIVE_Y);
+  static_assert(static_cast<i32>(impaws::UpAxis::PositiveZ) == IMPAWS_UP_AXIS_POSITIVE_Z);
+  static_assert(static_cast<i32>(impaws::UpAxis::NegativeZ) == IMPAWS_UP_AXIS_NEGATIVE_Z);
 
-  static_assert(static_cast<i32>(impw::EHandedness::Unknown) == IMPAWS_HANDEDNESS_UNKNOWN);
-  static_assert(static_cast<i32>(impw::EHandedness::Right) == IMPAWS_HANDEDNESS_RIGHT);
-  static_assert(static_cast<i32>(impw::EHandedness::Left) == IMPAWS_HANDEDNESS_LEFT);
+  static_assert(static_cast<i32>(impaws::Handedness::Unknown) == IMPAWS_HANDEDNESS_UNKNOWN);
+  static_assert(static_cast<i32>(impaws::Handedness::Right) == IMPAWS_HANDEDNESS_RIGHT);
+  static_assert(static_cast<i32>(impaws::Handedness::Left) == IMPAWS_HANDEDNESS_LEFT);
 
-  static_assert(static_cast<i32>(impw::EPrimitive::Points) == IMPAWS_PRIMITIVE_POINTS);
-  static_assert(static_cast<i32>(impw::EPrimitive::Lines) == IMPAWS_PRIMITIVE_LINES);
-  static_assert(static_cast<i32>(impw::EPrimitive::Triangles) == IMPAWS_PRIMITIVE_TRIANGLES);
+  static_assert(static_cast<i32>(impaws::Primitive::Points) == IMPAWS_PRIMITIVE_POINTS);
+  static_assert(static_cast<i32>(impaws::Primitive::Lines) == IMPAWS_PRIMITIVE_LINES);
+  static_assert(static_cast<i32>(impaws::Primitive::Triangles) == IMPAWS_PRIMITIVE_TRIANGLES);
 
-  static_assert(static_cast<i32>(impw::EScalarType::F32) == IMPAWS_SCALAR_F32);
-  static_assert(static_cast<i32>(impw::EScalarType::U8) == IMPAWS_SCALAR_U8);
-  static_assert(static_cast<i32>(impw::EScalarType::U16) == IMPAWS_SCALAR_U16);
-  static_assert(static_cast<i32>(impw::EScalarType::U32) == IMPAWS_SCALAR_U32);
-  static_assert(static_cast<i32>(impw::EScalarType::I8) == IMPAWS_SCALAR_I8);
-  static_assert(static_cast<i32>(impw::EScalarType::I16) == IMPAWS_SCALAR_I16);
-  static_assert(static_cast<i32>(impw::EScalarType::I32) == IMPAWS_SCALAR_I32);
-  static_assert(static_cast<i32>(impw::EScalarType::Unorm8) == IMPAWS_SCALAR_UNORM8);
-  static_assert(static_cast<i32>(impw::EScalarType::Unorm16) == IMPAWS_SCALAR_UNORM16);
-  static_assert(static_cast<i32>(impw::EScalarType::Snorm8) == IMPAWS_SCALAR_SNORM8);
-  static_assert(static_cast<i32>(impw::EScalarType::Snorm16) == IMPAWS_SCALAR_SNORM16);
+  static_assert(static_cast<i32>(impaws::ScalarType::F32) == IMPAWS_SCALAR_F32);
+  static_assert(static_cast<i32>(impaws::ScalarType::U8) == IMPAWS_SCALAR_U8);
+  static_assert(static_cast<i32>(impaws::ScalarType::U16) == IMPAWS_SCALAR_U16);
+  static_assert(static_cast<i32>(impaws::ScalarType::U32) == IMPAWS_SCALAR_U32);
+  static_assert(static_cast<i32>(impaws::ScalarType::I8) == IMPAWS_SCALAR_I8);
+  static_assert(static_cast<i32>(impaws::ScalarType::I16) == IMPAWS_SCALAR_I16);
+  static_assert(static_cast<i32>(impaws::ScalarType::I32) == IMPAWS_SCALAR_I32);
+  static_assert(static_cast<i32>(impaws::ScalarType::Unorm8) == IMPAWS_SCALAR_UNORM8);
+  static_assert(static_cast<i32>(impaws::ScalarType::Unorm16) == IMPAWS_SCALAR_UNORM16);
+  static_assert(static_cast<i32>(impaws::ScalarType::Snorm8) == IMPAWS_SCALAR_SNORM8);
+  static_assert(static_cast<i32>(impaws::ScalarType::Snorm16) == IMPAWS_SCALAR_SNORM16);
 
-  static_assert(static_cast<i32>(impw::EAlphaMode::Opaque) == IMPAWS_ALPHA_MODE_OPAQUE);
-  static_assert(static_cast<i32>(impw::EAlphaMode::Mask) == IMPAWS_ALPHA_MODE_MASK);
-  static_assert(static_cast<i32>(impw::EAlphaMode::Blend) == IMPAWS_ALPHA_MODE_BLEND);
+  static_assert(static_cast<i32>(impaws::AlphaMode::Opaque) == IMPAWS_ALPHA_MODE_OPAQUE);
+  static_assert(static_cast<i32>(impaws::AlphaMode::Mask) == IMPAWS_ALPHA_MODE_MASK);
+  static_assert(static_cast<i32>(impaws::AlphaMode::Blend) == IMPAWS_ALPHA_MODE_BLEND);
 
-  static_assert(static_cast<i32>(impw::ELegacyShading::Unknown) == IMPAWS_LEGACY_SHADING_UNKNOWN);
-  static_assert(static_cast<i32>(impw::ELegacyShading::Lambert) == IMPAWS_LEGACY_SHADING_LAMBERT);
-  static_assert(static_cast<i32>(impw::ELegacyShading::Phong) == IMPAWS_LEGACY_SHADING_PHONG);
-  static_assert(static_cast<i32>(impw::ELegacyShading::Blinn) == IMPAWS_LEGACY_SHADING_BLINN);
+  static_assert(static_cast<i32>(impaws::LegacyShading::Unknown) == IMPAWS_LEGACY_SHADING_UNKNOWN);
+  static_assert(static_cast<i32>(impaws::LegacyShading::Lambert) == IMPAWS_LEGACY_SHADING_LAMBERT);
+  static_assert(static_cast<i32>(impaws::LegacyShading::Phong) == IMPAWS_LEGACY_SHADING_PHONG);
+  static_assert(static_cast<i32>(impaws::LegacyShading::Blinn) == IMPAWS_LEGACY_SHADING_BLINN);
 
-  static_assert(static_cast<i32>(impw::EFilter::Linear) == IMPAWS_FILTER_LINEAR);
-  static_assert(static_cast<i32>(impw::EFilter::Nearest) == IMPAWS_FILTER_NEAREST);
+  static_assert(static_cast<i32>(impaws::Filter::Linear) == IMPAWS_FILTER_LINEAR);
+  static_assert(static_cast<i32>(impaws::Filter::Nearest) == IMPAWS_FILTER_NEAREST);
 
-  static_assert(static_cast<i32>(impw::EMipmapMode::None) == IMPAWS_MIPMAP_MODE_NONE);
-  static_assert(static_cast<i32>(impw::EMipmapMode::Nearest) == IMPAWS_MIPMAP_MODE_NEAREST);
-  static_assert(static_cast<i32>(impw::EMipmapMode::Linear) == IMPAWS_MIPMAP_MODE_LINEAR);
+  static_assert(static_cast<i32>(impaws::MipmapMode::None) == IMPAWS_MIPMAP_MODE_NONE);
+  static_assert(static_cast<i32>(impaws::MipmapMode::Nearest) == IMPAWS_MIPMAP_MODE_NEAREST);
+  static_assert(static_cast<i32>(impaws::MipmapMode::Linear) == IMPAWS_MIPMAP_MODE_LINEAR);
 
-  static_assert(static_cast<i32>(impw::EWrap::Repeat) == IMPAWS_WRAP_REPEAT);
-  static_assert(static_cast<i32>(impw::EWrap::ClampToEdge) == IMPAWS_WRAP_CLAMP_TO_EDGE);
-  static_assert(static_cast<i32>(impw::EWrap::MirroredRepeat) == IMPAWS_WRAP_MIRRORED_REPEAT);
+  static_assert(static_cast<i32>(impaws::Wrap::Repeat) == IMPAWS_WRAP_REPEAT);
+  static_assert(static_cast<i32>(impaws::Wrap::ClampToEdge) == IMPAWS_WRAP_CLAMP_TO_EDGE);
+  static_assert(static_cast<i32>(impaws::Wrap::MirroredRepeat) == IMPAWS_WRAP_MIRRORED_REPEAT);
 
-  static_assert(static_cast<i32>(impw::EImageSource::Embedded) == IMPAWS_IMAGE_SOURCE_EMBEDDED);
-  static_assert(static_cast<i32>(impw::EImageSource::External) == IMPAWS_IMAGE_SOURCE_EXTERNAL);
+  static_assert(static_cast<i32>(impaws::ImageSource::Embedded) == IMPAWS_IMAGE_SOURCE_EMBEDDED);
+  static_assert(static_cast<i32>(impaws::ImageSource::External) == IMPAWS_IMAGE_SOURCE_EXTERNAL);
 
-  static_assert(static_cast<i32>(impw::EImageEncoding::Unknown) == IMPAWS_IMAGE_ENCODING_UNKNOWN);
-  static_assert(static_cast<i32>(impw::EImageEncoding::Png) == IMPAWS_IMAGE_ENCODING_PNG);
-  static_assert(static_cast<i32>(impw::EImageEncoding::Jpeg) == IMPAWS_IMAGE_ENCODING_JPEG);
-  static_assert(static_cast<i32>(impw::EImageEncoding::Ktx2) == IMPAWS_IMAGE_ENCODING_KTX2);
-  static_assert(static_cast<i32>(impw::EImageEncoding::Dds) == IMPAWS_IMAGE_ENCODING_DDS);
-  static_assert(static_cast<i32>(impw::EImageEncoding::Webp) == IMPAWS_IMAGE_ENCODING_WEBP);
-  static_assert(static_cast<i32>(impw::EImageEncoding::Rgba8Raw) == IMPAWS_IMAGE_ENCODING_RGBA8_RAW);
+  static_assert(static_cast<i32>(impaws::ImageEncoding::Unknown) == IMPAWS_IMAGE_ENCODING_UNKNOWN);
+  static_assert(static_cast<i32>(impaws::ImageEncoding::Png) == IMPAWS_IMAGE_ENCODING_PNG);
+  static_assert(static_cast<i32>(impaws::ImageEncoding::Jpeg) == IMPAWS_IMAGE_ENCODING_JPEG);
+  static_assert(static_cast<i32>(impaws::ImageEncoding::Ktx2) == IMPAWS_IMAGE_ENCODING_KTX2);
+  static_assert(static_cast<i32>(impaws::ImageEncoding::Dds) == IMPAWS_IMAGE_ENCODING_DDS);
+  static_assert(static_cast<i32>(impaws::ImageEncoding::Webp) == IMPAWS_IMAGE_ENCODING_WEBP);
+  static_assert(static_cast<i32>(impaws::ImageEncoding::Rgba8Raw) == IMPAWS_IMAGE_ENCODING_RGBA8_RAW);
 
-  static_assert(static_cast<i32>(impw::EExtrapolation::Constant) == IMPAWS_EXTRAPOLATION_CONSTANT);
-  static_assert(static_cast<i32>(impw::EExtrapolation::Repeat) == IMPAWS_EXTRAPOLATION_REPEAT);
-  static_assert(static_cast<i32>(impw::EExtrapolation::Mirror) == IMPAWS_EXTRAPOLATION_MIRROR);
+  static_assert(static_cast<i32>(impaws::Extrapolation::Constant) == IMPAWS_EXTRAPOLATION_CONSTANT);
+  static_assert(static_cast<i32>(impaws::Extrapolation::Repeat) == IMPAWS_EXTRAPOLATION_REPEAT);
+  static_assert(static_cast<i32>(impaws::Extrapolation::Mirror) == IMPAWS_EXTRAPOLATION_MIRROR);
 
-  static_assert(static_cast<i32>(impw::EChannelPath::Translation) == IMPAWS_CHANNEL_PATH_TRANSLATION);
-  static_assert(static_cast<i32>(impw::EChannelPath::Rotation) == IMPAWS_CHANNEL_PATH_ROTATION);
-  static_assert(static_cast<i32>(impw::EChannelPath::Scale) == IMPAWS_CHANNEL_PATH_SCALE);
-  static_assert(static_cast<i32>(impw::EChannelPath::MorphWeights) == IMPAWS_CHANNEL_PATH_MORPH_WEIGHTS);
+  static_assert(static_cast<i32>(impaws::ChannelPath::Translation) == IMPAWS_CHANNEL_PATH_TRANSLATION);
+  static_assert(static_cast<i32>(impaws::ChannelPath::Rotation) == IMPAWS_CHANNEL_PATH_ROTATION);
+  static_assert(static_cast<i32>(impaws::ChannelPath::Scale) == IMPAWS_CHANNEL_PATH_SCALE);
+  static_assert(static_cast<i32>(impaws::ChannelPath::MorphWeights) == IMPAWS_CHANNEL_PATH_MORPH_WEIGHTS);
 
-  static_assert(static_cast<i32>(impw::EInterpolation::Step) == IMPAWS_INTERPOLATION_STEP);
-  static_assert(static_cast<i32>(impw::EInterpolation::Linear) == IMPAWS_INTERPOLATION_LINEAR);
-  static_assert(static_cast<i32>(impw::EInterpolation::CubicSpline) == IMPAWS_INTERPOLATION_CUBIC_SPLINE);
+  static_assert(static_cast<i32>(impaws::Interpolation::Step) == IMPAWS_INTERPOLATION_STEP);
+  static_assert(static_cast<i32>(impaws::Interpolation::Linear) == IMPAWS_INTERPOLATION_LINEAR);
+  static_assert(static_cast<i32>(impaws::Interpolation::CubicSpline) == IMPAWS_INTERPOLATION_CUBIC_SPLINE);
 
-  static_assert(static_cast<i32>(impw::EBakeLayout::LocalTrs) == IMPAWS_BAKE_LAYOUT_LOCAL_TRS);
-  static_assert(static_cast<i32>(impw::EBakeLayout::SkinMatrices) == IMPAWS_BAKE_LAYOUT_SKIN_MATRICES);
+  static_assert(static_cast<i32>(impaws::BakeLayout::LocalTrs) == IMPAWS_BAKE_LAYOUT_LOCAL_TRS);
+  static_assert(static_cast<i32>(impaws::BakeLayout::SkinMatrices) == IMPAWS_BAKE_LAYOUT_SKIN_MATRICES);
 
-  static_assert(static_cast<i32>(impw::ECameraType::Perspective) == IMPAWS_CAMERA_PERSPECTIVE);
-  static_assert(static_cast<i32>(impw::ECameraType::Orthographic) == IMPAWS_CAMERA_ORTHOGRAPHIC);
+  static_assert(static_cast<i32>(impaws::CameraType::Perspective) == IMPAWS_CAMERA_PERSPECTIVE);
+  static_assert(static_cast<i32>(impaws::CameraType::Orthographic) == IMPAWS_CAMERA_ORTHOGRAPHIC);
 
-  static_assert(static_cast<i32>(impw::ELightType::Directional) == IMPAWS_LIGHT_DIRECTIONAL);
-  static_assert(static_cast<i32>(impw::ELightType::Point) == IMPAWS_LIGHT_POINT);
-  static_assert(static_cast<i32>(impw::ELightType::Spot) == IMPAWS_LIGHT_SPOT);
+  static_assert(static_cast<i32>(impaws::LightType::Directional) == IMPAWS_LIGHT_DIRECTIONAL);
+  static_assert(static_cast<i32>(impaws::LightType::Point) == IMPAWS_LIGHT_POINT);
+  static_assert(static_cast<i32>(impaws::LightType::Spot) == IMPAWS_LIGHT_SPOT);
 
-  static_assert(static_cast<i32>(impw::EMetaType::Bool) == IMPAWS_META_BOOL);
-  static_assert(static_cast<i32>(impw::EMetaType::I64) == IMPAWS_META_I64);
-  static_assert(static_cast<i32>(impw::EMetaType::F64) == IMPAWS_META_F64);
-  static_assert(static_cast<i32>(impw::EMetaType::String) == IMPAWS_META_STRING);
-  static_assert(static_cast<i32>(impw::EMetaType::Vec3) == IMPAWS_META_VEC3);
-  static_assert(static_cast<i32>(impw::EMetaType::Bytes) == IMPAWS_META_BYTES);
+  static_assert(static_cast<i32>(impaws::MetaType::Bool) == IMPAWS_META_BOOL);
+  static_assert(static_cast<i32>(impaws::MetaType::I64) == IMPAWS_META_I64);
+  static_assert(static_cast<i32>(impaws::MetaType::F64) == IMPAWS_META_F64);
+  static_assert(static_cast<i32>(impaws::MetaType::String) == IMPAWS_META_STRING);
+  static_assert(static_cast<i32>(impaws::MetaType::Vec3) == IMPAWS_META_VEC3);
+  static_assert(static_cast<i32>(impaws::MetaType::Bytes) == IMPAWS_META_BYTES);
 
-  static_assert(static_cast<i32>(impw::EPixelFormat::Rgba8) == IMPAWS_PIXEL_FORMAT_RGBA8);
-  static_assert(static_cast<i32>(impw::EPixelFormat::Rgba16) == IMPAWS_PIXEL_FORMAT_RGBA16);
-  static_assert(static_cast<i32>(impw::EPixelFormat::Rgba32F) == IMPAWS_PIXEL_FORMAT_RGBA32F);
+  static_assert(static_cast<i32>(impaws::PixelFormat::Rgba8) == IMPAWS_PIXEL_FORMAT_RGBA8);
+  static_assert(static_cast<i32>(impaws::PixelFormat::Rgba16) == IMPAWS_PIXEL_FORMAT_RGBA16);
+  static_assert(static_cast<i32>(impaws::PixelFormat::Rgba32F) == IMPAWS_PIXEL_FORMAT_RGBA32F);
 
-  static_assert(static_cast<u32>(impw::ENodeFlags::NonTrs) == IMPAWS_NODE_NON_TRS);
+  static_assert(static_cast<u32>(impaws::NodeFlags::NonTrs) == IMPAWS_NODE_NON_TRS);
 
-  static_assert(static_cast<u32>(impw::EMaterialFlags::DoubleSided) == IMPAWS_MATERIAL_DOUBLE_SIDED);
-  static_assert(static_cast<u32>(impw::EMaterialFlags::Unlit) == IMPAWS_MATERIAL_UNLIT);
+  static_assert(static_cast<u32>(impaws::MaterialFlags::DoubleSided) == IMPAWS_MATERIAL_DOUBLE_SIDED);
+  static_assert(static_cast<u32>(impaws::MaterialFlags::Unlit) == IMPAWS_MATERIAL_UNLIT);
 
-  static_assert(static_cast<u32>(impw::EMaterialExtensions::Ior) == IMPAWS_MATERIAL_EXT_IOR);
-  static_assert(static_cast<u32>(impw::EMaterialExtensions::Specular) == IMPAWS_MATERIAL_EXT_SPECULAR);
-  static_assert(static_cast<u32>(impw::EMaterialExtensions::Clearcoat) == IMPAWS_MATERIAL_EXT_CLEARCOAT);
-  static_assert(static_cast<u32>(impw::EMaterialExtensions::Sheen) == IMPAWS_MATERIAL_EXT_SHEEN);
-  static_assert(static_cast<u32>(impw::EMaterialExtensions::Transmission) == IMPAWS_MATERIAL_EXT_TRANSMISSION);
-  static_assert(static_cast<u32>(impw::EMaterialExtensions::Volume) == IMPAWS_MATERIAL_EXT_VOLUME);
-  static_assert(static_cast<u32>(impw::EMaterialExtensions::Anisotropy) == IMPAWS_MATERIAL_EXT_ANISOTROPY);
-  static_assert(static_cast<u32>(impw::EMaterialExtensions::Iridescence) == IMPAWS_MATERIAL_EXT_IRIDESCENCE);
-  static_assert(static_cast<u32>(impw::EMaterialExtensions::EmissiveStrength) == IMPAWS_MATERIAL_EXT_EMISSIVE_STRENGTH);
-  static_assert(static_cast<u32>(impw::EMaterialExtensions::Legacy) == IMPAWS_MATERIAL_EXT_LEGACY);
+  static_assert(static_cast<u32>(impaws::MaterialExtensions::Ior) == IMPAWS_MATERIAL_EXT_IOR);
+  static_assert(static_cast<u32>(impaws::MaterialExtensions::Specular) == IMPAWS_MATERIAL_EXT_SPECULAR);
+  static_assert(static_cast<u32>(impaws::MaterialExtensions::Clearcoat) == IMPAWS_MATERIAL_EXT_CLEARCOAT);
+  static_assert(static_cast<u32>(impaws::MaterialExtensions::Sheen) == IMPAWS_MATERIAL_EXT_SHEEN);
+  static_assert(static_cast<u32>(impaws::MaterialExtensions::Transmission) == IMPAWS_MATERIAL_EXT_TRANSMISSION);
+  static_assert(static_cast<u32>(impaws::MaterialExtensions::Volume) == IMPAWS_MATERIAL_EXT_VOLUME);
+  static_assert(static_cast<u32>(impaws::MaterialExtensions::Anisotropy) == IMPAWS_MATERIAL_EXT_ANISOTROPY);
+  static_assert(static_cast<u32>(impaws::MaterialExtensions::Iridescence) == IMPAWS_MATERIAL_EXT_IRIDESCENCE);
+  static_assert(static_cast<u32>(impaws::MaterialExtensions::EmissiveStrength) ==
+                IMPAWS_MATERIAL_EXT_EMISSIVE_STRENGTH);
+  static_assert(static_cast<u32>(impaws::MaterialExtensions::Legacy) == IMPAWS_MATERIAL_EXT_LEGACY);
 
-  static_assert(static_cast<u32>(impw::EImportFlags::NoExternalFiles) == IMPAWS_IMPORT_NO_EXTERNAL_FILES);
-  static_assert(static_cast<u32>(impw::EImportFlags::RebaseLargeCoordinates) == IMPAWS_IMPORT_REBASE_LARGE_COORDINATES);
+  static_assert(static_cast<u32>(impaws::ImportFlags::NoExternalFiles) == IMPAWS_IMPORT_NO_EXTERNAL_FILES);
+  static_assert(static_cast<u32>(impaws::ImportFlags::RebaseLargeCoordinates) ==
+                IMPAWS_IMPORT_REBASE_LARGE_COORDINATES);
 
-  static_assert(static_cast<u32>(impw::EProcessSteps::GenerateNormals) == IMPAWS_PROCESS_GENERATE_NORMALS);
-  static_assert(static_cast<u32>(impw::EProcessSteps::GenerateTangents) == IMPAWS_PROCESS_GENERATE_TANGENTS);
-  static_assert(static_cast<u32>(impw::EProcessSteps::WeldVertices) == IMPAWS_PROCESS_WELD_VERTICES);
-  static_assert(static_cast<u32>(impw::EProcessSteps::LimitWeights) == IMPAWS_PROCESS_LIMIT_WEIGHTS);
-  static_assert(static_cast<u32>(impw::EProcessSteps::OptimizeVertexCache) == IMPAWS_PROCESS_OPTIMIZE_VERTEX_CACHE);
-  static_assert(static_cast<u32>(impw::EProcessSteps::OptimizeOverdraw) == IMPAWS_PROCESS_OPTIMIZE_OVERDRAW);
-  static_assert(static_cast<u32>(impw::EProcessSteps::OptimizeVertexFetch) == IMPAWS_PROCESS_OPTIMIZE_VERTEX_FETCH);
-  static_assert(static_cast<u32>(impw::EProcessSteps::FlattenHierarchy) == IMPAWS_PROCESS_FLATTEN_HIERARCHY);
-  static_assert(static_cast<u32>(impw::EProcessSteps::OptimizeScene) == IMPAWS_PROCESS_OPTIMIZE_SCENE);
-  static_assert(static_cast<u32>(impw::EProcessSteps::BakeAnimation) == IMPAWS_PROCESS_BAKE_ANIMATION);
-  static_assert(static_cast<u32>(impw::EProcessSteps::ConvertToLeftHanded) == IMPAWS_PROCESS_CONVERT_TO_LEFT_HANDED);
-  static_assert(static_cast<u32>(impw::EProcessSteps::FlipUvOrigin) == IMPAWS_PROCESS_FLIP_UV_ORIGIN);
-  static_assert(static_cast<u32>(impw::EProcessSteps::FlipWindingOrder) == IMPAWS_PROCESS_FLIP_WINDING_ORDER);
+  static_assert(static_cast<u32>(impaws::ProcessSteps::GenerateNormals) == IMPAWS_PROCESS_GENERATE_NORMALS);
+  static_assert(static_cast<u32>(impaws::ProcessSteps::GenerateTangents) == IMPAWS_PROCESS_GENERATE_TANGENTS);
+  static_assert(static_cast<u32>(impaws::ProcessSteps::WeldVertices) == IMPAWS_PROCESS_WELD_VERTICES);
+  static_assert(static_cast<u32>(impaws::ProcessSteps::LimitWeights) == IMPAWS_PROCESS_LIMIT_WEIGHTS);
+  static_assert(static_cast<u32>(impaws::ProcessSteps::OptimizeVertexCache) == IMPAWS_PROCESS_OPTIMIZE_VERTEX_CACHE);
+  static_assert(static_cast<u32>(impaws::ProcessSteps::OptimizeOverdraw) == IMPAWS_PROCESS_OPTIMIZE_OVERDRAW);
+  static_assert(static_cast<u32>(impaws::ProcessSteps::OptimizeVertexFetch) == IMPAWS_PROCESS_OPTIMIZE_VERTEX_FETCH);
+  static_assert(static_cast<u32>(impaws::ProcessSteps::FlattenHierarchy) == IMPAWS_PROCESS_FLATTEN_HIERARCHY);
+  static_assert(static_cast<u32>(impaws::ProcessSteps::OptimizeScene) == IMPAWS_PROCESS_OPTIMIZE_SCENE);
+  static_assert(static_cast<u32>(impaws::ProcessSteps::BakeAnimation) == IMPAWS_PROCESS_BAKE_ANIMATION);
+  static_assert(static_cast<u32>(impaws::ProcessSteps::ConvertToLeftHanded) == IMPAWS_PROCESS_CONVERT_TO_LEFT_HANDED);
+  static_assert(static_cast<u32>(impaws::ProcessSteps::FlipUvOrigin) == IMPAWS_PROCESS_FLIP_UV_ORIGIN);
+  static_assert(static_cast<u32>(impaws::ProcessSteps::FlipWindingOrder) == IMPAWS_PROCESS_FLIP_WINDING_ORDER);
 
-  static_assert(static_cast<u32>(impw::EExportFlags::Ascii) == IMPAWS_EXPORT_ASCII);
-  static_assert(static_cast<u32>(impw::EExportFlags::EmbedImages) == IMPAWS_EXPORT_EMBED_IMAGES);
+  static_assert(static_cast<u32>(impaws::ExportFlags::Ascii) == IMPAWS_EXPORT_ASCII);
+  static_assert(static_cast<u32>(impaws::ExportFlags::EmbedImages) == IMPAWS_EXPORT_EMBED_IMAGES);
 
-  static_assert(impw::INVALID_INDEX == IMPAWS_INVALID_INDEX);
-  static_assert(impw::VERSION_MAJOR == IMPAWS_VERSION_MAJOR);
-  static_assert(impw::VERSION_MINOR == IMPAWS_VERSION_MINOR);
-  static_assert(impw::VERSION_PATCH == IMPAWS_VERSION_PATCH);
-  static_assert(impw::VERSION == IMPAWS_HEADER_VERSION);
+  static_assert(impaws::INVALID_INDEX == IMPAWS_INVALID_INDEX);
+  static_assert(impaws::VERSION_MAJOR == IMPAWS_VERSION_MAJOR);
+  static_assert(impaws::VERSION_MINOR == IMPAWS_VERSION_MINOR);
+  static_assert(impaws::VERSION_PATCH == IMPAWS_VERSION_PATCH);
+  static_assert(impaws::VERSION == IMPAWS_HEADER_VERSION);
 
   // -----------------------------------------------------------------------------
   // Small conversions
   // -----------------------------------------------------------------------------
 
-  auto to_c(au::StringView text) -> ImpawsStringView
+  auto to_c(au::StringView text) -> ImpawsText
   {
-    return capi::to_c_text<ImpawsStringView>(text);
+    return capi::to_c_text<ImpawsText>(text);
   }
 
-  auto to_c(const au::String &text) -> ImpawsStringView
+  auto to_c(const au::String &text) -> ImpawsText
   {
-    return capi::to_c_text<ImpawsStringView>(text);
+    return capi::to_c_text<ImpawsText>(text);
   }
 
   auto to_c(au::Span<const au::u8> bytes) -> ImpawsBytes
@@ -236,7 +245,7 @@ namespace
     return capi::to_c_list<ImpawsF32Span>(span);
   }
 
-  auto to_c(const impw::IndexStream &indices) -> ImpawsIndexSpan
+  auto to_c(const impaws::IndexStream &indices) -> ImpawsIndexSpan
   {
     const auto count = capi::to_count(indices.count());
     if (count == 0)
@@ -245,12 +254,12 @@ namespace
                                   : ImpawsIndexSpan{indices.narrow.data(), count, 2};
   }
 
-  auto to_c(const impw::MetaRange &range) -> ImpawsMetaRange
+  auto to_c(const impaws::MetaRange &range) -> ImpawsMetaRange
   {
     return ImpawsMetaRange{range.begin, range.count};
   }
 
-  auto to_c(const impw::TextureRef &ref) -> ImpawsTextureRef
+  auto to_c(const impaws::TextureRef &ref) -> ImpawsTextureRef
   {
     ImpawsTextureRef out{};
     out.texture = ref.texture;
@@ -272,9 +281,16 @@ namespace
     return capi::write_struct(view, out) ? IMPAWS_STATUS_OK : IMPAWS_STATUS_INVALID_ARGUMENT;
   }
 
-  auto convert_limits(const ImpawsLimits *limits, impw::Limits &out) -> bool
+  /** @brief The answer to a wrong argument: zeros in the caller's view, but for its struct_size. */
+  template<typename T> auto refuse(T *out) -> ImpawsStatus
   {
-    out = impw::Limits{};
+    AU_UNUSED(capi::write_struct(T{}, out));
+    return IMPAWS_STATUS_INVALID_ARGUMENT;
+  }
+
+  auto convert_limits(const ImpawsLimits *limits, impaws::Limits &out) -> bool
+  {
+    out = impaws::Limits{};
     if (limits == nullptr)
       return true;
     ImpawsLimits in{};
@@ -299,18 +315,16 @@ namespace
 
   auto bad_struct(const char *what) -> au::Error
   {
-    return au::Error(au::ErrorDomain::App, IMPAWS_STATUS_INVALID_ARGUMENT,
-                     au::String::format("{}: struct_size is smaller than a uint32_t", what));
+    return au::Error::with_status(impaws::Status::InvalidArgument,
+                                  au::String::format("{}: struct_size is smaller than a uint32_t", what));
   }
 
-  auto to_c(const impw::ReportEntry &entry) -> ImpawsReportEntry
+  auto to_c(const impaws::ReportEntry &entry) -> ImpawsReportEntry
   {
     ImpawsReportEntry out{};
     out.struct_size = sizeof(ImpawsReportEntry);
     out.severity = static_cast<ImpawsSeverity>(entry.severity);
     out.status = static_cast<ImpawsStatus>(entry.status);
-    out.domain = static_cast<int32_t>(entry.domain);
-    out.code = entry.code;
     out.message = to_c(entry.message);
     out.source_file = to_c(entry.location.file);
     out.byte_offset = entry.location.byte_offset;
@@ -319,7 +333,7 @@ namespace
   }
 
   /** @brief Asks the C callbacks of an operation. Those that are null do nothing. */
-  class AU_TRUSTED("it lives for one call, and the caller's pointers do too") CallbackHost final : public impw::Host
+  class AU_TRUSTED("it lives for one call, and the caller's pointers do too") CallbackHost final : public impaws::Host
   {
 public:
     ImpawsFileSystem files{};
@@ -338,6 +352,8 @@ public:
       void *file = nullptr;
       if (files.open(files.user_data, name.c_str(), &file) != 0)
         return failed("cannot open", path);
+      if (file == nullptr)
+        return au::Option<au::Vec<au::u8>>();
       auto contents = read_open_file(file, path, max_bytes);
       files.close(files.user_data, file);
       return contents;
@@ -348,7 +364,7 @@ public:
       return progress_callback == nullptr || progress_callback(progress_user_data, fraction) != 0;
     }
 
-    auto log(const impw::ReportEntry &entry) -> void override
+    auto log(const impaws::ReportEntry &entry) -> void override
     {
       if (log_callback == nullptr)
         return;
@@ -359,7 +375,7 @@ public:
 private:
     static auto failed(const char *what, au::StringView path) -> au::Result<au::Option<au::Vec<au::u8>>>
     {
-      return au::fail(impw::make_error(impw::EStatus::IoError, au::String::format("{} '{}'", what, path)));
+      return au::fail(au::Error::with_status(impaws::Status::IoError, au::String::format("{} '{}'", what, path)));
     }
 
     auto read_open_file(void *file, au::StringView path, au::u64 max_bytes) -> au::Result<au::Option<au::Vec<au::u8>>>
@@ -368,9 +384,9 @@ private:
       if (files.size(files.user_data, file, &size) != 0)
         return failed("cannot get the size of", path);
       if (size > max_bytes)
-        return au::fail(
-            impw::make_error(impw::EStatus::LimitExceeded,
-                             au::String::format("'{}' is {} bytes, the limit is {}", path, au::u64{size}, max_bytes)));
+        return au::fail(au::Error::with_status(
+            impaws::Status::LimitExceeded,
+            au::String::format("'{}' is {} bytes, the limit is {}", path, au::u64{size}, max_bytes)));
 
       au::Vec<au::u8> bytes(static_cast<au::usize>(size));
       uint64_t done = 0;
@@ -394,24 +410,15 @@ private:
       return au::fail(bad_struct("file_system"));
     if (host.files.open == nullptr || host.files.size == nullptr || host.files.read == nullptr ||
         host.files.close == nullptr)
-      return au::fail(impw::make_error(impw::EStatus::InvalidArgument,
-                                       au::String("file_system: open, size, read and close must all be set")));
-    return {};
-  }
-
-  /** @brief Scenes always use Auxid's heap for now, and a caller with an own allocator has to know that. */
-  auto check_allocator(const ImpawsAllocator *in) -> au::Result<void>
-  {
-    if (in != nullptr)
-      return au::fail(
-          impw::make_error(impw::EStatus::Unsupported, au::String("allocator: own allocators are not supported yet")));
+      return au::fail(au::Error::with_status(impaws::Status::InvalidArgument,
+                                             au::String("file_system: open, size, read and close must all be set")));
     return {};
   }
 
   /** @brief Import options after conversion, with the storage their pointers refer to. */
   struct ImportRequest
   {
-    impw::ImportOptions options{};
+    impaws::ImportOptions options{};
     CallbackHost host{};
   };
 
@@ -421,16 +428,16 @@ private:
     if (!capi::read_struct(in, local))
       return au::fail(bad_struct("options"));
 
-    out.options.flags = static_cast<impw::EImportFlags>(local.flags);
-    out.options.scene_index = local.scene_index == 0 ? impw::INVALID_INDEX : local.scene_index - 1;
+    out.options.flags = static_cast<impaws::ImportFlags>(local.flags);
+    // Options that end before scene_index do not say which scene.
+    if (local.struct_size >= offsetof(ImpawsImportOptions, scene_index) + sizeof(local.scene_index))
+      out.options.scene_index = local.scene_index;
     if (local.curve_tolerance != 0.0f)
       out.options.curve_tolerance = local.curve_tolerance;
     if (!convert_limits(local.limits, out.options.limits))
       return au::fail(bad_struct("limits"));
 
     AU_TRY(convert_file_system(local.file_system, out.host));
-    AU_TRY(check_allocator(local.allocator));
-
     out.host.progress_callback = local.progress;
     out.host.progress_user_data = local.progress_user_data;
     out.host.log_callback = local.log;
@@ -440,7 +447,7 @@ private:
 
   struct ProcessRequest
   {
-    impw::ProcessOptions options{};
+    impaws::ProcessOptions options{};
     CallbackHost host{};
   };
 
@@ -450,7 +457,7 @@ private:
     if (!capi::read_struct(in, local))
       return au::fail(bad_struct("options"));
 
-    out.options.steps = static_cast<impw::EProcessSteps>(local.steps);
+    out.options.steps = static_cast<impaws::ProcessSteps>(local.steps);
     if (local.normal_smoothing_angle != 0.0f)
       out.options.normal_smoothing_angle = local.normal_smoothing_angle;
     out.options.weld_epsilon = local.weld_epsilon;
@@ -458,11 +465,9 @@ private:
       out.options.max_weights = local.max_weights;
     if (local.bake_frame_rate != 0.0f)
       out.options.bake_frame_rate = local.bake_frame_rate;
-    out.options.bake_layout = static_cast<impw::EBakeLayout>(local.bake_layout);
+    out.options.bake_layout = static_cast<impaws::BakeLayout>(local.bake_layout);
     if (!convert_limits(local.limits, out.options.limits))
       return au::fail(bad_struct("limits"));
-
-    AU_TRY(check_allocator(local.allocator));
 
     out.host.progress_callback = local.progress;
     out.host.progress_user_data = local.progress_user_data;
@@ -473,7 +478,7 @@ private:
 
   struct ExportRequest
   {
-    impw::ExportOptions options{};
+    impaws::ExportOptions options{};
     CallbackHost host{};
   };
 
@@ -483,9 +488,7 @@ private:
     if (!capi::read_struct(in, local))
       return au::fail(bad_struct("options"));
 
-    out.options.flags = static_cast<impw::EExportFlags>(local.flags);
-    AU_TRY(check_allocator(local.allocator));
-
+    out.options.flags = static_cast<impaws::ExportFlags>(local.flags);
     out.host.log_callback = local.log;
     out.host.log_user_data = local.log_user_data;
     return {};
@@ -493,7 +496,7 @@ private:
 
   struct DecodeRequest
   {
-    impw::DecodeOptions options{};
+    impaws::DecodeOptions options{};
     CallbackHost host{};
   };
 
@@ -503,7 +506,7 @@ private:
     if (!capi::read_struct(in, local))
       return au::fail(bad_struct("options"));
 
-    out.options.format = static_cast<impw::EPixelFormat>(local.format);
+    out.options.format = static_cast<impaws::PixelFormat>(local.format);
     out.options.resize_width = local.resize_width;
     out.options.resize_height = local.resize_height;
     if (!convert_limits(local.limits, out.options.limits))
@@ -527,7 +530,7 @@ public:
     }
 
     /** @brief The report for the C++ call to fill. */
-    auto get() -> impw::Report &
+    auto get() -> impaws::Report &
     {
       return m_report;
     }
@@ -535,14 +538,12 @@ public:
     /** @brief Records a failure that the C layer found itself, such as a bad argument. */
     auto record(const au::Error &error) -> ImpawsStatus
     {
-      const impw::EStatus status = impw::status_of(error);
+      const impaws::Status status = error.status();
       if (m_out != nullptr)
       {
-        impw::ReportEntry entry{};
-        entry.severity = impw::ESeverity::Error;
+        impaws::ReportEntry entry{};
+        entry.severity = impaws::Severity::Error;
         entry.status = status;
-        entry.domain = error.domain;
-        entry.code = error.code;
         entry.message = error.message.has_value() ? error.message->clone() : error.describe();
         m_report.add(std::move(entry));
       }
@@ -550,9 +551,9 @@ public:
     }
 
     /** @brief Records a failure that the C layer found itself, with an explicit status and message. */
-    auto record(impw::EStatus status, const char *message) -> ImpawsStatus
+    auto record(impaws::Status status, const char *message) -> ImpawsStatus
     {
-      return record(au::Error(au::ErrorDomain::App, static_cast<i32>(status), au::String(message)));
+      return record(au::Error::with_status(status, au::String(message)));
     }
 
     /** @brief Hands the report to the caller. Call once, whether the operation worked or not. */
@@ -560,38 +561,23 @@ public:
     {
       if (m_out == nullptr)
         return;
-      auto box = au::make_box<ImpawsReport>();
-      box->report = std::move(m_report);
-      *m_out = box.release();
+      *m_out = capi::make_handle<ImpawsReport>(std::move(m_report));
     }
 
 private:
     ImpawsReport **m_out;
-    impw::Report m_report{};
+    impaws::Report m_report{};
   };
 
-  auto scene_data(const ImpawsScene *scene) -> const impw::SceneData *
+  auto scene_data(const ImpawsScene *scene) -> const impaws::SceneData *
   {
-    if (scene == nullptr || !scene->scene.is_valid())
-      return nullptr;
-    return &scene->scene.data();
+    return scene == nullptr ? nullptr : &scene->scene.data();
   }
 
   /** @brief Wraps a Scene made by an operation into a handle. */
-  auto wrap_scene(impw::Scene &&scene) -> ImpawsScene *
+  auto wrap_scene(impaws::Scene &&scene) -> ImpawsScene *
   {
-    auto box = au::make_box<ImpawsScene>();
-    box->scene = std::move(scene);
-    return box.release();
-  }
-
-  /** @brief The arguments every operation checks first. */
-  auto check_scene_argument(const ImpawsScene *scene, const char *what) -> au::Result<void>
-  {
-    if (scene == nullptr)
-      return au::fail(au::Error(au::ErrorDomain::App, IMPAWS_STATUS_INVALID_ARGUMENT,
-                                au::String::format("{}: scene is NULL", what)));
-    return {};
+    return capi::make_handle<ImpawsScene>(std::move(scene));
   }
 } // namespace
 
@@ -601,7 +587,7 @@ private:
 
 uint32_t impaws_version(void)
 {
-  return impw::VERSION;
+  return impaws::VERSION;
 }
 
 void impaws_set_panic_hook(ImpawsPanicHook hook)
@@ -611,7 +597,7 @@ void impaws_set_panic_hook(ImpawsPanicHook hook)
 
 int32_t impaws_check_version(uint32_t header_version)
 {
-  return capi::is_compatible(header_version, impw::VERSION) ? IMPAWS_STATUS_OK : IMPAWS_STATUS_UNSUPPORTED;
+  return capi::is_compatible(header_version, impaws::VERSION) ? IMPAWS_STATUS_OK : IMPAWS_STATUS_UNSUPPORTED;
 }
 
 // -----------------------------------------------------------------------------
@@ -620,14 +606,14 @@ int32_t impaws_check_version(uint32_t header_version)
 
 const char *impaws_status_name(ImpawsStatus status)
 {
-  return impw::status_name(static_cast<impw::EStatus>(status)).data(); // A literal, so it ends with a NUL.
+  return au::status_name(static_cast<au::Status>(status));
 }
 
 // -----------------------------------------------------------------------------
 // Reports
 // -----------------------------------------------------------------------------
 
-uint32_t impaws_report_entry_count(const ImpawsReport *report)
+uint32_t impaws_report_get_entry_count(const ImpawsReport *report)
 {
   if (report == nullptr)
     return 0;
@@ -637,10 +623,10 @@ uint32_t impaws_report_entry_count(const ImpawsReport *report)
 ImpawsStatus impaws_report_get_entry(const ImpawsReport *report, uint32_t index, ImpawsReportEntry *out_entry)
 {
   if (report == nullptr || out_entry == nullptr)
-    return IMPAWS_STATUS_INVALID_ARGUMENT;
+    return refuse(out_entry);
   const auto entries = report->report.entries();
   if (index >= entries.size())
-    return IMPAWS_STATUS_INVALID_ARGUMENT;
+    return refuse(out_entry);
   return write_view(to_c(entries[index]), out_entry);
 }
 
@@ -658,9 +644,9 @@ void impaws_report_destroy(ImpawsReport *report)
 ImpawsStatus impaws_limits_get_defaults(ImpawsLimits *out_limits)
 {
   if (out_limits == nullptr)
-    return IMPAWS_STATUS_INVALID_ARGUMENT;
+    return refuse(out_limits);
 
-  const impw::Limits defaults{};
+  const impaws::Limits defaults{};
   ImpawsLimits view{};
   view.struct_size = sizeof(ImpawsLimits);
   view.max_input_bytes = defaults.max_input_bytes;
@@ -678,9 +664,8 @@ ImpawsStatus impaws_limits_get_defaults(ImpawsLimits *out_limits)
 // Import
 // -----------------------------------------------------------------------------
 
-ImpawsStatus impaws_import_memory(const void *data, uint64_t size, const char *format_hint,
-                                  const ImpawsImportOptions *options, ImpawsScene **out_scene,
-                                  ImpawsReport **out_report)
+ImpawsStatus impaws_scene_parse(const void *data, uint64_t size, const char *format_hint,
+                                const ImpawsImportOptions *options, ImpawsScene **out_scene, ImpawsReport **out_report)
 {
   if (out_scene != nullptr)
     *out_scene = nullptr;
@@ -689,11 +674,11 @@ ImpawsStatus impaws_import_memory(const void *data, uint64_t size, const char *f
   ImpawsStatus status = IMPAWS_STATUS_OK;
   if (out_scene == nullptr)
   {
-    status = sink.record(impw::EStatus::InvalidArgument, "impaws_import_memory: out_scene is NULL");
+    status = sink.record(impaws::Status::InvalidArgument, "impaws_scene_parse: out_scene is NULL");
   }
   else if (data == nullptr && size != 0)
   {
-    status = sink.record(impw::EStatus::InvalidArgument, "impaws_import_memory: data is NULL");
+    status = sink.record(impaws::Status::InvalidArgument, "impaws_scene_parse: data is NULL");
   }
   else
   {
@@ -707,11 +692,11 @@ ImpawsStatus impaws_import_memory(const void *data, uint64_t size, const char *f
     {
       // SAFETY: the caller promises that data points at size readable bytes.
       AU_UNSAFE const au::Span<const au::u8> bytes(static_cast<const au::u8 *>(data), static_cast<au::usize>(size));
-      auto result = impw::import_memory(bytes, au::StringView(format_hint), request.options, sink.get(), request.host);
+      auto result = impaws::Scene::parse(bytes, au::StringView(format_hint), request.options, sink.get(), request.host);
       if (result.is_ok())
         *out_scene = wrap_scene(std::move(result.unwrap()));
       else
-        status = static_cast<ImpawsStatus>(impw::status_of(result.unwrap_err()));
+        status = static_cast<ImpawsStatus>(result.unwrap_err().status());
     }
   }
 
@@ -719,8 +704,8 @@ ImpawsStatus impaws_import_memory(const void *data, uint64_t size, const char *f
   return status;
 }
 
-ImpawsStatus impaws_import_file(const char *path, const ImpawsImportOptions *options, ImpawsScene **out_scene,
-                                ImpawsReport **out_report)
+ImpawsStatus impaws_scene_load(const char *path, const ImpawsImportOptions *options, ImpawsScene **out_scene,
+                               ImpawsReport **out_report)
 {
   if (out_scene != nullptr)
     *out_scene = nullptr;
@@ -729,11 +714,11 @@ ImpawsStatus impaws_import_file(const char *path, const ImpawsImportOptions *opt
   ImpawsStatus status = IMPAWS_STATUS_OK;
   if (out_scene == nullptr)
   {
-    status = sink.record(impw::EStatus::InvalidArgument, "impaws_import_file: out_scene is NULL");
+    status = sink.record(impaws::Status::InvalidArgument, "impaws_scene_load: out_scene is NULL");
   }
   else if (path == nullptr)
   {
-    status = sink.record(impw::EStatus::InvalidArgument, "impaws_import_file: path is NULL");
+    status = sink.record(impaws::Status::InvalidArgument, "impaws_scene_load: path is NULL");
   }
   else
   {
@@ -745,11 +730,11 @@ ImpawsStatus impaws_import_file(const char *path, const ImpawsImportOptions *opt
     }
     else
     {
-      auto result = impw::import_file(au::StringView(path), request.options, sink.get(), request.host);
+      auto result = impaws::Scene::load(au::StringView(path), request.options, sink.get(), request.host);
       if (result.is_ok())
         *out_scene = wrap_scene(std::move(result.unwrap()));
       else
-        status = static_cast<ImpawsStatus>(impw::status_of(result.unwrap_err()));
+        status = static_cast<ImpawsStatus>(result.unwrap_err().status());
     }
   }
 
@@ -770,9 +755,9 @@ void impaws_scene_destroy(ImpawsScene *scene)
 
 ImpawsStatus impaws_scene_get_counts(const ImpawsScene *scene, ImpawsSceneCounts *out_counts)
 {
-  const impw::SceneData *data = scene_data(scene);
+  const impaws::SceneData *data = scene_data(scene);
   if (data == nullptr || out_counts == nullptr)
-    return IMPAWS_STATUS_INVALID_ARGUMENT;
+    return refuse(out_counts);
 
   ImpawsSceneCounts view{};
   view.struct_size = sizeof(view);
@@ -793,9 +778,9 @@ ImpawsStatus impaws_scene_get_counts(const ImpawsScene *scene, ImpawsSceneCounts
 
 ImpawsStatus impaws_scene_get_info(const ImpawsScene *scene, ImpawsSceneInfo *out_info)
 {
-  const impw::SceneData *data = scene_data(scene);
+  const impaws::SceneData *data = scene_data(scene);
   if (data == nullptr || out_info == nullptr)
-    return IMPAWS_STATUS_INVALID_ARGUMENT;
+    return refuse(out_info);
 
   ImpawsSceneInfo view{};
   view.struct_size = sizeof(view);
@@ -816,10 +801,10 @@ ImpawsStatus impaws_scene_get_info(const ImpawsScene *scene, ImpawsSceneInfo *ou
 
 ImpawsStatus impaws_scene_get_node(const ImpawsScene *scene, uint32_t index, ImpawsNode *out_node)
 {
-  const impw::SceneData *data = scene_data(scene);
+  const impaws::SceneData *data = scene_data(scene);
   if (data == nullptr || out_node == nullptr || index >= data->nodes.size())
-    return IMPAWS_STATUS_INVALID_ARGUMENT;
-  const impw::Node &node = data->nodes[index];
+    return refuse(out_node);
+  const impaws::Node &node = data->nodes[index];
 
   ImpawsNode view{};
   view.struct_size = sizeof(view);
@@ -844,9 +829,9 @@ ImpawsStatus impaws_scene_get_node(const ImpawsScene *scene, uint32_t index, Imp
 namespace
 {
   /** @brief Mesh @p index of a scene, or null for a bad scene or index. */
-  auto find_mesh(const ImpawsScene *scene, uint32_t index) -> const impw::Mesh *
+  auto find_mesh(const ImpawsScene *scene, uint32_t index) -> const impaws::Mesh *
   {
-    const impw::SceneData *data = scene_data(scene);
+    const impaws::SceneData *data = scene_data(scene);
     if (data == nullptr || index >= data->meshes.size())
       return nullptr;
     return &data->meshes[index];
@@ -855,9 +840,9 @@ namespace
 
 ImpawsStatus impaws_scene_get_mesh(const ImpawsScene *scene, uint32_t index, ImpawsMesh *out_mesh)
 {
-  const impw::Mesh *mesh = find_mesh(scene, index);
+  const impaws::Mesh *mesh = find_mesh(scene, index);
   if (mesh == nullptr || out_mesh == nullptr)
-    return IMPAWS_STATUS_INVALID_ARGUMENT;
+    return refuse(out_mesh);
 
   ImpawsMesh view{};
   view.struct_size = sizeof(view);
@@ -882,11 +867,11 @@ ImpawsStatus impaws_scene_get_mesh(const ImpawsScene *scene, uint32_t index, Imp
   return write_view(view, out_mesh);
 }
 
-ImpawsStatus impaws_mesh_get_uv_set(const ImpawsScene *scene, uint32_t mesh, uint32_t set, ImpawsUvSet *out_set)
+ImpawsStatus impaws_scene_get_uv_set(const ImpawsScene *scene, uint32_t mesh, uint32_t set, ImpawsUvSet *out_set)
 {
-  const impw::Mesh *m = find_mesh(scene, mesh);
+  const impaws::Mesh *m = find_mesh(scene, mesh);
   if (m == nullptr || out_set == nullptr || set >= m->uv_sets.size())
-    return IMPAWS_STATUS_INVALID_ARGUMENT;
+    return refuse(out_set);
 
   ImpawsUvSet view{};
   view.struct_size = sizeof(view);
@@ -895,11 +880,11 @@ ImpawsStatus impaws_mesh_get_uv_set(const ImpawsScene *scene, uint32_t mesh, uin
   return write_view(view, out_set);
 }
 
-ImpawsStatus impaws_mesh_get_color_set(const ImpawsScene *scene, uint32_t mesh, uint32_t set, ImpawsColorSet *out_set)
+ImpawsStatus impaws_scene_get_color_set(const ImpawsScene *scene, uint32_t mesh, uint32_t set, ImpawsColorSet *out_set)
 {
-  const impw::Mesh *m = find_mesh(scene, mesh);
+  const impaws::Mesh *m = find_mesh(scene, mesh);
   if (m == nullptr || out_set == nullptr || set >= m->color_sets.size())
-    return IMPAWS_STATUS_INVALID_ARGUMENT;
+    return refuse(out_set);
 
   ImpawsColorSet view{};
   view.struct_size = sizeof(view);
@@ -908,11 +893,11 @@ ImpawsStatus impaws_mesh_get_color_set(const ImpawsScene *scene, uint32_t mesh, 
   return write_view(view, out_set);
 }
 
-ImpawsStatus impaws_mesh_get_skin_set(const ImpawsScene *scene, uint32_t mesh, uint32_t set, ImpawsSkinSet *out_set)
+ImpawsStatus impaws_scene_get_skin_set(const ImpawsScene *scene, uint32_t mesh, uint32_t set, ImpawsSkinSet *out_set)
 {
-  const impw::Mesh *m = find_mesh(scene, mesh);
+  const impaws::Mesh *m = find_mesh(scene, mesh);
   if (m == nullptr || out_set == nullptr || set >= m->skin.size())
-    return IMPAWS_STATUS_INVALID_ARGUMENT;
+    return refuse(out_set);
 
   ImpawsSkinSet view{};
   view.struct_size = sizeof(view);
@@ -921,13 +906,13 @@ ImpawsStatus impaws_mesh_get_skin_set(const ImpawsScene *scene, uint32_t mesh, u
   return write_view(view, out_set);
 }
 
-ImpawsStatus impaws_mesh_get_morph_target(const ImpawsScene *scene, uint32_t mesh, uint32_t target,
-                                          ImpawsMorphTarget *out_target)
+ImpawsStatus impaws_scene_get_morph_target(const ImpawsScene *scene, uint32_t mesh, uint32_t target,
+                                           ImpawsMorphTarget *out_target)
 {
-  const impw::Mesh *m = find_mesh(scene, mesh);
+  const impaws::Mesh *m = find_mesh(scene, mesh);
   if (m == nullptr || out_target == nullptr || target >= m->morph_targets.size())
-    return IMPAWS_STATUS_INVALID_ARGUMENT;
-  const impw::MorphTarget &morph = m->morph_targets[target];
+    return refuse(out_target);
+  const impaws::MorphTarget &morph = m->morph_targets[target];
 
   ImpawsMorphTarget view{};
   view.struct_size = sizeof(view);
@@ -938,13 +923,13 @@ ImpawsStatus impaws_mesh_get_morph_target(const ImpawsScene *scene, uint32_t mes
   return write_view(view, out_target);
 }
 
-ImpawsStatus impaws_mesh_get_custom_attribute(const ImpawsScene *scene, uint32_t mesh, uint32_t attribute,
-                                              ImpawsCustomAttribute *out_attribute)
+ImpawsStatus impaws_scene_get_custom_attribute(const ImpawsScene *scene, uint32_t mesh, uint32_t attribute,
+                                               ImpawsCustomAttribute *out_attribute)
 {
-  const impw::Mesh *m = find_mesh(scene, mesh);
+  const impaws::Mesh *m = find_mesh(scene, mesh);
   if (m == nullptr || out_attribute == nullptr || attribute >= m->custom.size())
-    return IMPAWS_STATUS_INVALID_ARGUMENT;
-  const impw::CustomAttribute &custom = m->custom[attribute];
+    return refuse(out_attribute);
+  const impaws::CustomAttribute &custom = m->custom[attribute];
 
   ImpawsCustomAttribute view{};
   view.struct_size = sizeof(view);
@@ -960,7 +945,7 @@ ImpawsStatus impaws_mesh_get_custom_attribute(const ImpawsScene *scene, uint32_t
 
 namespace
 {
-  auto to_c(const impw::SpecularParams &in) -> ImpawsSpecularParams
+  auto to_c(const impaws::SpecularParams &in) -> ImpawsSpecularParams
   {
     ImpawsSpecularParams out{};
     out.factor = in.factor;
@@ -970,7 +955,7 @@ namespace
     return out;
   }
 
-  auto to_c(const impw::ClearcoatParams &in) -> ImpawsClearcoatParams
+  auto to_c(const impaws::ClearcoatParams &in) -> ImpawsClearcoatParams
   {
     ImpawsClearcoatParams out{};
     out.factor = in.factor;
@@ -981,7 +966,7 @@ namespace
     return out;
   }
 
-  auto to_c(const impw::SheenParams &in) -> ImpawsSheenParams
+  auto to_c(const impaws::SheenParams &in) -> ImpawsSheenParams
   {
     ImpawsSheenParams out{};
     out.color_factor = capi::to_c<ImpawsVec3>(in.color_factor);
@@ -991,7 +976,7 @@ namespace
     return out;
   }
 
-  auto to_c(const impw::TransmissionParams &in) -> ImpawsTransmissionParams
+  auto to_c(const impaws::TransmissionParams &in) -> ImpawsTransmissionParams
   {
     ImpawsTransmissionParams out{};
     out.factor = in.factor;
@@ -999,7 +984,7 @@ namespace
     return out;
   }
 
-  auto to_c(const impw::VolumeParams &in) -> ImpawsVolumeParams
+  auto to_c(const impaws::VolumeParams &in) -> ImpawsVolumeParams
   {
     ImpawsVolumeParams out{};
     out.thickness_factor = in.thickness_factor;
@@ -1009,7 +994,7 @@ namespace
     return out;
   }
 
-  auto to_c(const impw::AnisotropyParams &in) -> ImpawsAnisotropyParams
+  auto to_c(const impaws::AnisotropyParams &in) -> ImpawsAnisotropyParams
   {
     ImpawsAnisotropyParams out{};
     out.strength = in.strength;
@@ -1018,7 +1003,7 @@ namespace
     return out;
   }
 
-  auto to_c(const impw::IridescenceParams &in) -> ImpawsIridescenceParams
+  auto to_c(const impaws::IridescenceParams &in) -> ImpawsIridescenceParams
   {
     ImpawsIridescenceParams out{};
     out.factor = in.factor;
@@ -1030,7 +1015,7 @@ namespace
     return out;
   }
 
-  auto to_c(const impw::LegacyParams &in) -> ImpawsLegacyParams
+  auto to_c(const impaws::LegacyParams &in) -> ImpawsLegacyParams
   {
     ImpawsLegacyParams out{};
     out.shading = static_cast<ImpawsLegacyShading>(in.shading);
@@ -1053,10 +1038,10 @@ namespace
 
 ImpawsStatus impaws_scene_get_material(const ImpawsScene *scene, uint32_t index, ImpawsMaterial *out_material)
 {
-  const impw::SceneData *data = scene_data(scene);
+  const impaws::SceneData *data = scene_data(scene);
   if (data == nullptr || out_material == nullptr || index >= data->materials.size())
-    return IMPAWS_STATUS_INVALID_ARGUMENT;
-  const impw::Material &material = data->materials[index];
+    return refuse(out_material);
+  const impaws::Material &material = data->materials[index];
 
   ImpawsMaterial view{};
   view.struct_size = sizeof(view);
@@ -1092,10 +1077,10 @@ ImpawsStatus impaws_scene_get_material(const ImpawsScene *scene, uint32_t index,
 
 ImpawsStatus impaws_scene_get_texture(const ImpawsScene *scene, uint32_t index, ImpawsTexture *out_texture)
 {
-  const impw::SceneData *data = scene_data(scene);
+  const impaws::SceneData *data = scene_data(scene);
   if (data == nullptr || out_texture == nullptr || index >= data->textures.size())
-    return IMPAWS_STATUS_INVALID_ARGUMENT;
-  const impw::Texture &texture = data->textures[index];
+    return refuse(out_texture);
+  const impaws::Texture &texture = data->textures[index];
 
   ImpawsTexture view{};
   view.struct_size = sizeof(view);
@@ -1112,10 +1097,10 @@ ImpawsStatus impaws_scene_get_texture(const ImpawsScene *scene, uint32_t index, 
 
 ImpawsStatus impaws_scene_get_image(const ImpawsScene *scene, uint32_t index, ImpawsImage *out_image)
 {
-  const impw::SceneData *data = scene_data(scene);
+  const impaws::SceneData *data = scene_data(scene);
   if (data == nullptr || out_image == nullptr || index >= data->images.size())
-    return IMPAWS_STATUS_INVALID_ARGUMENT;
-  const impw::ImageData &image = data->images[index];
+    return refuse(out_image);
+  const impaws::ImageData &image = data->images[index];
 
   ImpawsImage view{};
   view.struct_size = sizeof(view);
@@ -1134,10 +1119,10 @@ ImpawsStatus impaws_scene_get_image(const ImpawsScene *scene, uint32_t index, Im
 
 ImpawsStatus impaws_scene_get_skeleton(const ImpawsScene *scene, uint32_t index, ImpawsSkeleton *out_skeleton)
 {
-  const impw::SceneData *data = scene_data(scene);
+  const impaws::SceneData *data = scene_data(scene);
   if (data == nullptr || out_skeleton == nullptr || index >= data->skeletons.size())
-    return IMPAWS_STATUS_INVALID_ARGUMENT;
-  const impw::Skeleton &skeleton = data->skeletons[index];
+    return refuse(out_skeleton);
+  const impaws::Skeleton &skeleton = data->skeletons[index];
 
   ImpawsSkeleton view{};
   view.struct_size = sizeof(view);
@@ -1154,10 +1139,10 @@ ImpawsStatus impaws_scene_get_skeleton(const ImpawsScene *scene, uint32_t index,
 
 ImpawsStatus impaws_scene_get_clip(const ImpawsScene *scene, uint32_t index, ImpawsAnimationClip *out_clip)
 {
-  const impw::SceneData *data = scene_data(scene);
+  const impaws::SceneData *data = scene_data(scene);
   if (data == nullptr || out_clip == nullptr || index >= data->clips.size())
-    return IMPAWS_STATUS_INVALID_ARGUMENT;
-  const impw::AnimationClip &clip = data->clips[index];
+    return refuse(out_clip);
+  const impaws::AnimationClip &clip = data->clips[index];
 
   ImpawsAnimationClip view{};
   view.struct_size = sizeof(view);
@@ -1170,14 +1155,14 @@ ImpawsStatus impaws_scene_get_clip(const ImpawsScene *scene, uint32_t index, Imp
   return write_view(view, out_clip);
 }
 
-ImpawsStatus impaws_clip_get_channel(const ImpawsScene *scene, uint32_t clip, uint32_t channel,
-                                     ImpawsChannel *out_channel)
+ImpawsStatus impaws_scene_get_channel(const ImpawsScene *scene, uint32_t clip, uint32_t channel,
+                                      ImpawsChannel *out_channel)
 {
-  const impw::SceneData *data = scene_data(scene);
+  const impaws::SceneData *data = scene_data(scene);
   if (data == nullptr || out_channel == nullptr || clip >= data->clips.size() ||
       channel >= data->clips[clip].channels.size())
-    return IMPAWS_STATUS_INVALID_ARGUMENT;
-  const impw::Channel &source = data->clips[clip].channels[channel];
+    return refuse(out_channel);
+  const impaws::Channel &source = data->clips[clip].channels[channel];
 
   ImpawsChannel view{};
   view.struct_size = sizeof(view);
@@ -1194,10 +1179,10 @@ ImpawsStatus impaws_clip_get_channel(const ImpawsScene *scene, uint32_t clip, ui
 
 ImpawsStatus impaws_scene_get_baked_clip(const ImpawsScene *scene, uint32_t index, ImpawsBakedClip *out_clip)
 {
-  const impw::SceneData *data = scene_data(scene);
+  const impaws::SceneData *data = scene_data(scene);
   if (data == nullptr || out_clip == nullptr || index >= data->baked_clips.size())
-    return IMPAWS_STATUS_INVALID_ARGUMENT;
-  const impw::BakedClip &baked = data->baked_clips[index];
+    return refuse(out_clip);
+  const impaws::BakedClip &baked = data->baked_clips[index];
 
   ImpawsBakedClip view{};
   view.struct_size = sizeof(view);
@@ -1215,10 +1200,10 @@ ImpawsStatus impaws_scene_get_baked_clip(const ImpawsScene *scene, uint32_t inde
 
 ImpawsStatus impaws_scene_get_camera(const ImpawsScene *scene, uint32_t index, ImpawsCamera *out_camera)
 {
-  const impw::SceneData *data = scene_data(scene);
+  const impaws::SceneData *data = scene_data(scene);
   if (data == nullptr || out_camera == nullptr || index >= data->cameras.size())
-    return IMPAWS_STATUS_INVALID_ARGUMENT;
-  const impw::Camera &camera = data->cameras[index];
+    return refuse(out_camera);
+  const impaws::Camera &camera = data->cameras[index];
 
   ImpawsCamera view{};
   view.struct_size = sizeof(view);
@@ -1236,10 +1221,10 @@ ImpawsStatus impaws_scene_get_camera(const ImpawsScene *scene, uint32_t index, I
 
 ImpawsStatus impaws_scene_get_light(const ImpawsScene *scene, uint32_t index, ImpawsLight *out_light)
 {
-  const impw::SceneData *data = scene_data(scene);
+  const impaws::SceneData *data = scene_data(scene);
   if (data == nullptr || out_light == nullptr || index >= data->lights.size())
-    return IMPAWS_STATUS_INVALID_ARGUMENT;
-  const impw::Light &light = data->lights[index];
+    return refuse(out_light);
+  const impaws::Light &light = data->lights[index];
 
   ImpawsLight view{};
   view.struct_size = sizeof(view);
@@ -1258,10 +1243,10 @@ ImpawsStatus impaws_scene_get_light(const ImpawsScene *scene, uint32_t index, Im
 
 ImpawsStatus impaws_scene_get_metadata(const ImpawsScene *scene, uint32_t index, ImpawsMetadataEntry *out_entry)
 {
-  const impw::SceneData *data = scene_data(scene);
+  const impaws::SceneData *data = scene_data(scene);
   if (data == nullptr || out_entry == nullptr || index >= data->metadata.size())
-    return IMPAWS_STATUS_INVALID_ARGUMENT;
-  const impw::MetadataEntry &entry = data->metadata[index];
+    return refuse(out_entry);
+  const impaws::MetadataEntry &entry = data->metadata[index];
 
   ImpawsMetadataEntry view{};
   view.struct_size = sizeof(view);
@@ -1280,8 +1265,8 @@ ImpawsStatus impaws_scene_get_metadata(const ImpawsScene *scene, uint32_t index,
 // Process
 // -----------------------------------------------------------------------------
 
-ImpawsStatus impaws_process(const ImpawsScene *scene, const ImpawsProcessOptions *options, ImpawsScene **out_scene,
-                            ImpawsReport **out_report)
+ImpawsStatus impaws_scene_process(const ImpawsScene *scene, const ImpawsProcessOptions *options,
+                                  ImpawsScene **out_scene, ImpawsReport **out_report)
 {
   if (out_scene != nullptr)
     *out_scene = nullptr;
@@ -1289,14 +1274,13 @@ ImpawsStatus impaws_process(const ImpawsScene *scene, const ImpawsProcessOptions
 
   ImpawsStatus status = IMPAWS_STATUS_OK;
   ProcessRequest request;
-  auto argument = check_scene_argument(scene, "impaws_process");
-  if (argument.is_err())
+  if (scene == nullptr)
   {
-    status = sink.record(argument.unwrap_err());
+    status = sink.record(impaws::Status::InvalidArgument, "impaws_scene_process: scene is NULL");
   }
   else if (out_scene == nullptr)
   {
-    status = sink.record(impw::EStatus::InvalidArgument, "impaws_process: out_scene is NULL");
+    status = sink.record(impaws::Status::InvalidArgument, "impaws_scene_process: out_scene is NULL");
   }
   else
   {
@@ -1307,11 +1291,11 @@ ImpawsStatus impaws_process(const ImpawsScene *scene, const ImpawsProcessOptions
     }
     else
     {
-      auto result = impw::process(scene->scene, request.options, sink.get(), request.host);
+      auto result = scene->scene.process(request.options, sink.get(), request.host);
       if (result.is_ok())
         *out_scene = wrap_scene(std::move(result.unwrap()));
       else
-        status = static_cast<ImpawsStatus>(impw::status_of(result.unwrap_err()));
+        status = static_cast<ImpawsStatus>(result.unwrap_err().status());
     }
   }
 
@@ -1323,8 +1307,9 @@ ImpawsStatus impaws_process(const ImpawsScene *scene, const ImpawsProcessOptions
 // Export
 // -----------------------------------------------------------------------------
 
-ImpawsStatus impaws_export_memory(const ImpawsScene *scene, ImpawsFormat format, const ImpawsExportOptions *options,
-                                  ImpawsExportResult **out_result, ImpawsReport **out_report)
+ImpawsStatus impaws_scene_export_memory(const ImpawsScene *scene, ImpawsFormat format,
+                                        const ImpawsExportOptions *options, ImpawsExportResult **out_result,
+                                        ImpawsReport **out_report)
 {
   if (out_result != nullptr)
     *out_result = nullptr;
@@ -1332,14 +1317,13 @@ ImpawsStatus impaws_export_memory(const ImpawsScene *scene, ImpawsFormat format,
 
   ImpawsStatus status = IMPAWS_STATUS_OK;
   ExportRequest request;
-  auto argument = check_scene_argument(scene, "impaws_export_memory");
-  if (argument.is_err())
+  if (scene == nullptr)
   {
-    status = sink.record(argument.unwrap_err());
+    status = sink.record(impaws::Status::InvalidArgument, "impaws_scene_export_memory: scene is NULL");
   }
   else if (out_result == nullptr)
   {
-    status = sink.record(impw::EStatus::InvalidArgument, "impaws_export_memory: out_result is NULL");
+    status = sink.record(impaws::Status::InvalidArgument, "impaws_scene_export_memory: out_result is NULL");
   }
   else
   {
@@ -1350,17 +1334,15 @@ ImpawsStatus impaws_export_memory(const ImpawsScene *scene, ImpawsFormat format,
     }
     else
     {
-      auto result = impw::export_memory(scene->scene, static_cast<impw::EFormat>(format), request.options, sink.get(),
-                                        request.host);
+      auto result =
+          scene->scene.export_memory(static_cast<impaws::Format>(format), request.options, sink.get(), request.host);
       if (result.is_ok())
       {
-        auto box = au::make_box<ImpawsExportResult>();
-        box->files = std::move(result.unwrap());
-        *out_result = box.release();
+        *out_result = capi::make_handle<ImpawsExportResult>(std::move(result.unwrap()));
       }
       else
       {
-        status = static_cast<ImpawsStatus>(impw::status_of(result.unwrap_err()));
+        status = static_cast<ImpawsStatus>(result.unwrap_err().status());
       }
     }
   }
@@ -1369,21 +1351,20 @@ ImpawsStatus impaws_export_memory(const ImpawsScene *scene, ImpawsFormat format,
   return status;
 }
 
-ImpawsStatus impaws_export_file(const ImpawsScene *scene, const char *path, const ImpawsExportOptions *options,
-                                ImpawsReport **out_report)
+ImpawsStatus impaws_scene_export_file(const ImpawsScene *scene, const char *path, const ImpawsExportOptions *options,
+                                      ImpawsReport **out_report)
 {
   ReportSink sink(out_report);
 
   ImpawsStatus status = IMPAWS_STATUS_OK;
   ExportRequest request;
-  auto argument = check_scene_argument(scene, "impaws_export_file");
-  if (argument.is_err())
+  if (scene == nullptr)
   {
-    status = sink.record(argument.unwrap_err());
+    status = sink.record(impaws::Status::InvalidArgument, "impaws_scene_export_file: scene is NULL");
   }
   else if (path == nullptr)
   {
-    status = sink.record(impw::EStatus::InvalidArgument, "impaws_export_file: path is NULL");
+    status = sink.record(impaws::Status::InvalidArgument, "impaws_scene_export_file: path is NULL");
   }
   else
   {
@@ -1394,9 +1375,9 @@ ImpawsStatus impaws_export_file(const ImpawsScene *scene, const char *path, cons
     }
     else
     {
-      auto result = impw::export_file(scene->scene, au::StringView(path), request.options, sink.get(), request.host);
+      auto result = scene->scene.export_file(au::StringView(path), request.options, sink.get(), request.host);
       if (result.is_err())
-        status = static_cast<ImpawsStatus>(impw::status_of(result.unwrap_err()));
+        status = static_cast<ImpawsStatus>(result.unwrap_err().status());
     }
   }
 
@@ -1404,7 +1385,7 @@ ImpawsStatus impaws_export_file(const ImpawsScene *scene, const char *path, cons
   return status;
 }
 
-uint32_t impaws_export_result_file_count(const ImpawsExportResult *result)
+uint32_t impaws_export_result_get_file_count(const ImpawsExportResult *result)
 {
   if (result == nullptr)
     return 0;
@@ -1415,8 +1396,8 @@ ImpawsStatus impaws_export_result_get_file(const ImpawsExportResult *result, uin
                                            ImpawsExportedFile *out_file)
 {
   if (result == nullptr || out_file == nullptr || index >= result->files.size())
-    return IMPAWS_STATUS_INVALID_ARGUMENT;
-  const impw::ExportedFile &file = result->files[index];
+    return refuse(out_file);
+  const impaws::ExportedFile &file = result->files[index];
 
   ImpawsExportedFile view{};
   view.struct_size = sizeof(view);
@@ -1436,8 +1417,8 @@ void impaws_export_result_destroy(ImpawsExportResult *result)
 // Images
 // -----------------------------------------------------------------------------
 
-ImpawsStatus impaws_image_decode(const ImpawsScene *scene, uint32_t image, const ImpawsDecodeOptions *options,
-                                 ImpawsDecodedImage **out_image, ImpawsReport **out_report)
+ImpawsStatus impaws_scene_decode_image(const ImpawsScene *scene, uint32_t image, const ImpawsDecodeOptions *options,
+                                       ImpawsDecodedImage **out_image, ImpawsReport **out_report)
 {
   if (out_image != nullptr)
     *out_image = nullptr;
@@ -1445,14 +1426,13 @@ ImpawsStatus impaws_image_decode(const ImpawsScene *scene, uint32_t image, const
 
   ImpawsStatus status = IMPAWS_STATUS_OK;
   DecodeRequest request;
-  auto argument = check_scene_argument(scene, "impaws_image_decode");
-  if (argument.is_err())
+  if (scene == nullptr)
   {
-    status = sink.record(argument.unwrap_err());
+    status = sink.record(impaws::Status::InvalidArgument, "impaws_scene_decode_image: scene is NULL");
   }
   else if (out_image == nullptr)
   {
-    status = sink.record(impw::EStatus::InvalidArgument, "impaws_image_decode: out_image is NULL");
+    status = sink.record(impaws::Status::InvalidArgument, "impaws_scene_decode_image: out_image is NULL");
   }
   else
   {
@@ -1463,16 +1443,14 @@ ImpawsStatus impaws_image_decode(const ImpawsScene *scene, uint32_t image, const
     }
     else
     {
-      auto result = impw::decode_image(scene->scene, image, request.options, sink.get(), request.host);
+      auto result = scene->scene.decode_image(image, request.options, sink.get(), request.host);
       if (result.is_ok())
       {
-        auto box = au::make_box<ImpawsDecodedImage>();
-        box->image = std::move(result.unwrap());
-        *out_image = box.release();
+        *out_image = capi::make_handle<ImpawsDecodedImage>(std::move(result.unwrap()));
       }
       else
       {
-        status = static_cast<ImpawsStatus>(impw::status_of(result.unwrap_err()));
+        status = static_cast<ImpawsStatus>(result.unwrap_err().status());
       }
     }
   }
@@ -1484,7 +1462,7 @@ ImpawsStatus impaws_image_decode(const ImpawsScene *scene, uint32_t image, const
 ImpawsStatus impaws_decoded_image_get_view(const ImpawsDecodedImage *image, ImpawsDecodedImageView *out_view)
 {
   if (image == nullptr || out_view == nullptr)
-    return IMPAWS_STATUS_INVALID_ARGUMENT;
+    return refuse(out_view);
 
   ImpawsDecodedImageView view{};
   view.struct_size = sizeof(view);

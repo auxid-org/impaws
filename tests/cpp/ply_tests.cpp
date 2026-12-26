@@ -24,26 +24,26 @@ namespace
 {
   struct Outcome
   {
-    impw::Scene scene{};
-    impw::EStatus status{impw::EStatus::Ok};
+    Option<impaws::Scene> scene{};
+    impaws::Status status{impaws::Status::Ok};
     String message{};
     u32 line{0};
     u32 warnings{0};
   };
 
-  auto import_bytes(Span<const u8> bytes, const impw::ImportOptions &options = {}) -> Outcome
+  auto import_bytes(Span<const u8> bytes, const impaws::ImportOptions &options = {}) -> Outcome
   {
-    impw::Report report;
-    impw::Host host;
+    impaws::Report report;
+    impaws::Host host;
     Outcome out;
-    auto result = impw::import_memory(bytes, "ply", options, report, host);
+    auto result = impaws::Scene::parse(bytes, "ply", options, report, host);
     if (result.is_ok())
       out.scene = std::move(*result);
     else
-      out.status = impw::status_of(result.unwrap_err());
-    for (const impw::ReportEntry &entry : report.entries())
+      out.status = result.unwrap_err().status();
+    for (const impaws::ReportEntry &entry : report.entries())
     {
-      if (entry.severity == impw::ESeverity::Warning)
+      if (entry.severity == impaws::Severity::Warning)
       {
         ++out.warnings;
         continue;
@@ -54,7 +54,7 @@ namespace
     return out;
   }
 
-  auto import_text(StringView text, const impw::ImportOptions &options = {}) -> Outcome
+  auto import_text(StringView text, const impaws::ImportOptions &options = {}) -> Outcome
   {
     const String copy(text);
     return import_bytes(copy.as_bytes(), options);
@@ -122,7 +122,7 @@ private:
   };
 
   // If all triangles go counter-clockwise and their areas add up to that of the polygon, they cover it exactly once.
-  auto areas_of(const impw::Mesh &mesh) -> Areas
+  auto areas_of(const impaws::Mesh &mesh) -> Areas
   {
     Areas out;
     for (usize i = 0; i + 2 < mesh.indices.count(); i += 3)
@@ -153,10 +153,10 @@ private:
     auto cloud() -> bool
     {
       const Outcome out = import_text(CLOUD);
-      if (!check(out.scene.is_valid(), "a cloud of points is read"))
+      if (!check(out.scene.has_value(), "a cloud of points is read"))
         return false;
-      const impw::Mesh &mesh = out.scene.data().meshes[0];
-      bool ok = check(mesh.primitive == impw::EPrimitive::Points, "points");
+      const impaws::Mesh &mesh = out.scene->data().meshes[0];
+      bool ok = check(mesh.primitive == impaws::Primitive::Points, "points");
       ok &= check_eq(mesh.indices.count(), usize{0}, "without indices");
       ok &= check(same(mesh.positions[1], -1.0f, -2.0f, -3.0f), "the position");
       if (!check(mesh.color_sets.size() == 1 && mesh.custom.size() == 2, "one colour set, two custom attributes"))
@@ -166,7 +166,7 @@ private:
       ok &= check(near(color.x, 0.0f) && near(color.y, 0.215861f) && near(color.z, 1.0f) && near(color.w, 1.0f),
                   "colours are linear, and opaque without alpha");
       ok &= check_eq(mesh.custom[0].name, StringView("f_dc_0"), "a splat parameter keeps its name");
-      ok &= check(mesh.custom[1].type == impw::EScalarType::I16 && mesh.custom[1].bytes.size() == 4, "a short");
+      ok &= check(mesh.custom[1].type == impaws::ScalarType::I16 && mesh.custom[1].bytes.size() == 4, "a short");
       ok &= check(mesh.custom[1].bytes[0] == 0xF9 && mesh.custom[1].bytes[1] == 0xFF && mesh.custom[1].bytes[2] == 9,
                   "-7 and 9");
       return ok;
@@ -199,9 +199,9 @@ private:
         for (u32 i = 0; i < 4; ++i)
           file.put(i, 4);
         const Outcome out = file.import();
-        if (!check(out.scene.is_valid(), big_endian ? "big endian" : "little endian"))
+        if (!check(out.scene.has_value(), big_endian ? "big endian" : "little endian"))
           return false;
-        const impw::Mesh &mesh = out.scene.data().meshes[0];
+        const impaws::Mesh &mesh = out.scene->data().meshes[0];
         ok &= check_eq(mesh.vertex_count, 4u, "four vertices");
         ok &= check_eq(mesh.indices.count(), usize{6}, "a square is two triangles");
         ok &= check(same(mesh.positions[2], 2.0f, 1.0f, 0.0f), "a double and a float");
@@ -231,9 +231,9 @@ private:
       for (const auto &[corners, area] : {std::pair(ell, 7.0), std::pair(arrow, 6.0), std::pair(comb, 36.0)})
       {
         const Outcome out = polygon(corners);
-        if (!check(out.scene.is_valid(), "a polygon that is not convex"))
+        if (!check(out.scene.has_value(), "a polygon that is not convex"))
           return false;
-        const impw::Mesh &mesh = out.scene.data().meshes[0];
+        const impaws::Mesh &mesh = out.scene->data().meshes[0];
         const Areas areas = areas_of(mesh);
         ok &= check_eq(mesh.indices.count(), (corners.size() - 2) * 3, "two triangles fewer than corners");
         ok &= check(areas.all_positive, "all triangles face the same way");
@@ -246,8 +246,8 @@ private:
     auto crossing_itself() -> bool
     {
       const Outcome out = polygon({{0, 0}, {4, 4}, {4, 0}, {0, 4}, {2, 9}});
-      return check(out.scene.is_valid(), "a polygon that crosses itself still ends") &&
-             check_eq(out.scene.data().meshes[0].indices.count(), usize{9}, "with as many triangles as any other");
+      return check(out.scene.has_value(), "a polygon that crosses itself still ends") &&
+             check_eq(out.scene->data().meshes[0].indices.count(), usize{9}, "with as many triangles as any other");
     }
 
     auto takes_no_hours() -> bool
@@ -266,8 +266,9 @@ private:
       for (i32 i = 0; i < count; ++i)
         text.append(String::format(" {}", i));
       const Outcome out = import_text(text);
-      return check(out.scene.is_valid(), "a huge polygon") &&
-             check_eq(out.scene.data().meshes[0].indices.count(), static_cast<usize>(count - 2) * 3, "all triangles") &&
+      return check(out.scene.has_value(), "a huge polygon") &&
+             check_eq(out.scene->data().meshes[0].indices.count(), static_cast<usize>(count - 2) * 3,
+                      "all triangles") &&
              check_eq(out.warnings, 1u, "a warning that they may be wrong");
     }
 
@@ -276,31 +277,31 @@ private:
       constexpr StringView TRIANGLE = "ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\n"
                                       "property float z\nelement face 1\nproperty list uchar int vertex_indices\n"
                                       "end_header\n0 0 0\n1 0 0\n0 1 0\n";
-      const auto with_face = [&](StringView face) -> impw::EStatus {
+      const auto with_face = [&](StringView face) -> impaws::Status {
         String text(TRIANGLE);
         text.append(face);
         return import_text(text).status;
       };
-      bool ok = check(with_face("3 0 1 2") == impw::EStatus::Ok, "a good face");
-      ok &= check(with_face("3 0 1 3") == impw::EStatus::ParseError, "a corner that is not there");
-      ok &= check(with_face("3 0 1 -1") == impw::EStatus::ParseError, "a negative corner");
-      ok &= check(with_face("3 0 1") == impw::EStatus::ParseError, "a face that is cut off");
-      ok &= check(with_face("4000000000 0 1") == impw::EStatus::ParseError, "more corners than the file has bytes");
-      ok &= check(with_face("-1") == impw::EStatus::ParseError, "a negative number of corners");
-      ok &= check(import_text("ply\nformat ascii 1.0\n").status == impw::EStatus::ParseError, "no end of the header");
-      ok &= check(import_text("ply\nend_header\n").status == impw::EStatus::ParseError, "no format");
+      bool ok = check(with_face("3 0 1 2") == impaws::Status::Ok, "a good face");
+      ok &= check(with_face("3 0 1 3") == impaws::Status::ParseError, "a corner that is not there");
+      ok &= check(with_face("3 0 1 -1") == impaws::Status::ParseError, "a negative corner");
+      ok &= check(with_face("3 0 1") == impaws::Status::ParseError, "a face that is cut off");
+      ok &= check(with_face("4000000000 0 1") == impaws::Status::ParseError, "more corners than the file has bytes");
+      ok &= check(with_face("-1") == impaws::Status::ParseError, "a negative number of corners");
+      ok &= check(import_text("ply\nformat ascii 1.0\n").status == impaws::Status::ParseError, "no end of the header");
+      ok &= check(import_text("ply\nend_header\n").status == impaws::Status::ParseError, "no format");
       ok &= check(import_text("ply\nformat ascii 1.0\nelement vertex 99999999999999999999\nend_header\n").status ==
-                      impw::EStatus::ParseError,
+                      impaws::Status::ParseError,
                   "a number of vertices that does not fit");
       ok &= check(import_text("ply\nformat ascii 1.0\nelement nothing 18446744073709551615\nend_header\n").status ==
-                      impw::EStatus::Ok,
+                      impaws::Status::Ok,
                   "any number of nothing takes no time");
       const Outcome word = import_text("ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\nproperty float y\n"
                                        "property float z\nend_header\n0 zero 0\n");
-      ok &= check(word.status == impw::EStatus::ParseError, "a word is not a number");
+      ok &= check(word.status == impaws::Status::ParseError, "a word is not a number");
       ok &= check(import_text("ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\nproperty float y\n"
                               "property float z\nend_header\n0 nan 0\n")
-                          .status == impw::EStatus::ValidationFailed,
+                          .status == impaws::Status::ValidationFailed,
                   "nan does not get out");
       return ok;
     }

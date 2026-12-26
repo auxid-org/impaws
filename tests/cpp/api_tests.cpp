@@ -18,6 +18,8 @@
 import auxid;
 import auxid.test;
 import impaws;
+import impaws.arena;
+import impaws.scene;
 
 #include "impaws_c_handles.hpp"
 
@@ -43,96 +45,98 @@ namespace
     return text_of(text).find(needle) != StringView::npos;
   }
 
-  auto view_equals(ImpawsStringView view, const char *text) -> bool
+  auto view_equals(ImpawsText view, const char *text) -> bool
   {
     const StringView expected(text);
     return view.size == expected.size() && StringView(view.data, view.size) == expected;
   }
 
   /** @brief A host that does nothing. */
-  auto silent() -> impw::Host &
+  auto silent() -> impaws::Host &
   {
-    static impw::Host host;
+    static impaws::Host host;
     return host;
   }
 
-  template<typename T> auto keep(const impw::Arena &arena, std::initializer_list<T> values) -> Span<const T>
+  template<typename T> auto keep(const impaws::internal::Arena &arena, std::initializer_list<T> values) -> Span<const T>
   {
     auto kept = arena.keep(Vec<T>(values));
     return kept.is_ok() ? *kept : Span<const T>();
   }
 
   /** @brief A small scene: 2 nodes, 1 triangle mesh, 1 material, 1 metadata entry. */
-  auto fill_test_scene(const impw::Arena &arena) -> Result<impw::SceneData>
+  auto fill_test_scene(const impaws::internal::Arena &arena) -> Result<impaws::SceneData>
   {
-    impw::UvSet uv_set;
+    impaws::UvSet uv_set;
     uv_set.name = "uv0";
     uv_set.uv = keep<iamath::vec2>(arena, {{0.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}});
 
-    impw::Node root;
+    impaws::Node root;
     root.name = "root";
     root.children = keep<u32>(arena, {1});
     root.translation = iamath::vec3(1.0f, 2.0f, 3.0f);
     root.world_matrix.w = iamath::vec4(1.0f, 2.0f, 3.0f, 1.0f);
     root.metadata = {0, 1};
 
-    impw::Node child;
+    impaws::Node child;
     child.name = "child";
     child.parent = 0;
     child.meshes = keep<u32>(arena, {0});
     child.scale = iamath::filled(2.0f);
-    child.flags = impw::ENodeFlags::NonTrs;
+    child.flags = impaws::NodeFlags::NonTrs;
 
-    impw::Mesh mesh;
+    impaws::Mesh mesh;
     mesh.name = "tri";
-    mesh.primitive = impw::EPrimitive::Triangles;
+    mesh.primitive = impaws::Primitive::Triangles;
     mesh.vertex_count = 3;
     mesh.material = 0;
     mesh.bounds.max = iamath::vec3(1.0f, 1.0f, 0.0f);
     mesh.indices.narrow = keep<u16>(arena, {0, 1, 2});
     mesh.positions = keep<iamath::vec3>(arena, {{0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}});
-    mesh.uv_sets = keep<impw::UvSet>(arena, {uv_set});
+    mesh.uv_sets = keep<impaws::UvSet>(arena, {uv_set});
 
-    impw::Material paint;
+    impaws::Material paint;
     paint.name = "paint";
-    paint.alpha_mode = impw::EAlphaMode::Mask;
+    paint.alpha_mode = impaws::AlphaMode::Mask;
     paint.alpha_cutoff = 0.4f;
-    paint.flags = impw::EMaterialFlags::DoubleSided;
-    paint.extensions = impw::EMaterialExtensions::Ior;
+    paint.flags = impaws::MaterialFlags::DoubleSided;
+    paint.extensions = impaws::MaterialExtensions::Ior;
     paint.base_color_factor = iamath::vec4(0.25f, 0.5f, 0.75f, 1.0f);
     paint.roughness_factor = 0.5f;
     paint.ior = 1.4f;
 
-    impw::MetadataEntry author;
+    impaws::MetadataEntry author;
     author.key = "author";
-    author.type = impw::EMetaType::String;
+    author.type = impaws::MetaType::String;
     author.string = "ias";
 
-    impw::SceneData data;
-    data.info.source_format = impw::EFormat::Glb;
+    impaws::SceneData data;
+    data.info.source_format = impaws::Format::Glb;
     data.info.generator = "tests";
-    data.nodes = keep<impw::Node>(arena, {root, child});
+    data.nodes = keep<impaws::Node>(arena, {root, child});
     data.root_nodes = keep<u32>(arena, {0});
-    data.meshes = keep<impw::Mesh>(arena, {mesh});
-    data.materials = keep<impw::Material>(arena, {paint});
-    data.metadata = keep<impw::MetadataEntry>(arena, {author});
+    data.meshes = keep<impaws::Mesh>(arena, {mesh});
+    data.materials = keep<impaws::Material>(arena, {paint});
+    data.metadata = keep<impaws::MetadataEntry>(arena, {author});
     data.scene_metadata = {0, 1};
     return data;
   }
 
-  auto make_test_scene() -> impw::Scene
+  auto make_test_scene() -> impaws::Scene
   {
-    const auto arena = make_arc<impw::Arena>(u64{1} << 20);
+    const auto arena = make_arc<impaws::internal::Arena>(u64{1} << 20);
     const auto data = fill_test_scene(*arena);
-    return data.is_ok() ? impw::make_scene(arena, *data) : impw::Scene();
+    if (data.is_err())
+      panic("the test scene does not fit");
+    return impaws::internal::make_scene(arena, *data);
   }
 
-  struct LogCounter final : impw::Host
+  struct LogCounter final : impaws::Host
   {
     i32 calls{0};
-    impw::EStatus last_status{impw::EStatus::Ok};
+    impaws::Status last_status{impaws::Status::Ok};
 
-    auto log(const impw::ReportEntry &entry) -> void override
+    auto log(const impaws::ReportEntry &entry) -> void override
     {
       ++calls;
       last_status = entry.status;
@@ -157,13 +161,13 @@ namespace
     {
       add_test("format_from_extension", [this] { return format_from_extension(); });
       add_test("detect_format", [this] { return detect_format(); });
-      add_test("status_name_and_status_of", [this] { return status_name_and_status_of(); });
       add_test("import_memory_empty_input", [this] { return import_memory_empty_input(); });
       add_test("import_memory_limit_exceeded", [this] { return import_memory_limit_exceeded(); });
       add_test("import_memory_unsupported", [this] { return import_memory_unsupported(); });
       add_test("import_memory_hint_and_log", [this] { return import_memory_hint_and_log(); });
       add_test("import_file_missing", [this] { return import_file_missing(); });
-      add_test("scene_default_and_move", [this] { return scene_default_and_move(); });
+      add_test("scene_and_move", [this] { return scene_and_move(); });
+      add_test("progress_and_cancel", [this] { return progress_and_cancel(); });
       add_test("unfinished_operations", [this] { return unfinished_operations(); });
       add_test("c_version_and_status", [this] { return c_version_and_status(); });
       add_test("c_null_handling", [this] { return c_null_handling(); });
@@ -183,121 +187,85 @@ namespace
     auto format_from_extension() -> bool
     {
       bool ok = true;
-      ok &= check(impw::format_from_extension("gltf") == impw::EFormat::Gltf, "gltf");
-      ok &= check(impw::format_from_extension("glb") == impw::EFormat::Glb, "glb");
-      ok &= check(impw::format_from_extension("fbx") == impw::EFormat::Fbx, "fbx");
-      ok &= check(impw::format_from_extension("obj") == impw::EFormat::Obj, "obj");
-      ok &= check(impw::format_from_extension("stl") == impw::EFormat::Stl, "stl");
-      ok &= check(impw::format_from_extension("ply") == impw::EFormat::Ply, "ply");
-      ok &= check(impw::format_from_extension(".glb") == impw::EFormat::Glb, "leading dot is optional");
-      ok &= check(impw::format_from_extension("GLTF") == impw::EFormat::Gltf, "upper case");
-      ok &= check(impw::format_from_extension(".PlY") == impw::EFormat::Ply, "mixed case with dot");
-      ok &= check(impw::format_from_extension("") == impw::EFormat::Unknown, "empty");
-      ok &= check(impw::format_from_extension(".") == impw::EFormat::Unknown, "only a dot");
-      ok &= check(impw::format_from_extension("glbx") == impw::EFormat::Unknown, "longer than a known name");
-      ok &= check(impw::format_from_extension("gl") == impw::EFormat::Unknown, "shorter than a known name");
-      ok &= check(impw::format_from_extension("..glb") == impw::EFormat::Unknown, "two dots");
-      ok &= check(impw::format_from_extension("3ds") == impw::EFormat::Unknown, "unknown extension");
+      ok &= check(impaws::format_from_extension("gltf") == impaws::Format::Gltf, "gltf");
+      ok &= check(impaws::format_from_extension("glb") == impaws::Format::Glb, "glb");
+      ok &= check(impaws::format_from_extension("fbx") == impaws::Format::Fbx, "fbx");
+      ok &= check(impaws::format_from_extension("obj") == impaws::Format::Obj, "obj");
+      ok &= check(impaws::format_from_extension("stl") == impaws::Format::Stl, "stl");
+      ok &= check(impaws::format_from_extension("ply") == impaws::Format::Ply, "ply");
+      ok &= check(impaws::format_from_extension(".glb") == impaws::Format::Glb, "leading dot is optional");
+      ok &= check(impaws::format_from_extension("GLTF") == impaws::Format::Gltf, "upper case");
+      ok &= check(impaws::format_from_extension(".PlY") == impaws::Format::Ply, "mixed case with dot");
+      ok &= check(impaws::format_from_extension("") == impaws::Format::Unknown, "empty");
+      ok &= check(impaws::format_from_extension(".") == impaws::Format::Unknown, "only a dot");
+      ok &= check(impaws::format_from_extension("glbx") == impaws::Format::Unknown, "longer than a known name");
+      ok &= check(impaws::format_from_extension("gl") == impaws::Format::Unknown, "shorter than a known name");
+      ok &= check(impaws::format_from_extension("..glb") == impaws::Format::Unknown, "two dots");
+      ok &= check(impaws::format_from_extension("3ds") == impaws::Format::Unknown, "unknown extension");
       return ok;
     }
 
     auto detect_format() -> bool
     {
       bool ok = true;
-      ok &= check(impw::detect_format(bytes_of("glTF\x02\x00\x00\x00")) == impw::EFormat::Glb, "glb magic");
-      ok &= check(impw::detect_format(bytes_of("Kaydara FBX Binary  \x00")) == impw::EFormat::Fbx, "binary fbx");
-      ok &= check(impw::detect_format(bytes_of("ply\nformat ascii 1.0")) == impw::EFormat::Ply, "ply with LF");
-      ok &= check(impw::detect_format(bytes_of("ply\r\nformat ascii 1.0")) == impw::EFormat::Ply, "ply with CRLF");
-      ok &= check(impw::detect_format(bytes_of("plyx")) == impw::EFormat::Unknown, "ply without a line break");
-      ok &= check(impw::detect_format(bytes_of("{\"asset\":{}}")) == impw::EFormat::Gltf, "json");
-      ok &= check(impw::detect_format(bytes_of("  \r\n\t {\"asset\":{}}")) == impw::EFormat::Gltf,
+      ok &= check(impaws::detect_format(bytes_of("glTF\x02\x00\x00\x00")) == impaws::Format::Glb, "glb magic");
+      ok &= check(impaws::detect_format(bytes_of("Kaydara FBX Binary  \x00")) == impaws::Format::Fbx, "binary fbx");
+      ok &= check(impaws::detect_format(bytes_of("ply\nformat ascii 1.0")) == impaws::Format::Ply, "ply with LF");
+      ok &= check(impaws::detect_format(bytes_of("ply\r\nformat ascii 1.0")) == impaws::Format::Ply, "ply with CRLF");
+      ok &= check(impaws::detect_format(bytes_of("plyx")) == impaws::Format::Unknown, "ply without a line break");
+      ok &= check(impaws::detect_format(bytes_of("{\"asset\":{}}")) == impaws::Format::Gltf, "json");
+      ok &= check(impaws::detect_format(bytes_of("  \r\n\t {\"asset\":{}}")) == impaws::Format::Gltf,
                   "json after white space");
-      ok &= check(impw::detect_format(bytes_of("\xEF\xBB\xBF{\"asset\":{}}")) == impw::EFormat::Gltf,
+      ok &= check(impaws::detect_format(bytes_of("\xEF\xBB\xBF{\"asset\":{}}")) == impaws::Format::Gltf,
                   "json after a byte order mark");
-      ok &= check(impw::detect_format(bytes_of("solid cube\nfacet normal 0 0 1")) == impw::EFormat::Stl, "ascii stl");
-      ok &= check(impw::detect_format(bytes_of("# a comment\nv 0 0 0")) == impw::EFormat::Unknown, "obj");
-      ok &= check(impw::detect_format(bytes_of("glT")) == impw::EFormat::Unknown, "truncated glb magic");
-      ok &= check(impw::detect_format(bytes_of("   ")) == impw::EFormat::Unknown, "only white space");
-      ok &= check(impw::detect_format(Span<const u8>()) == impw::EFormat::Unknown, "no bytes");
-      return ok;
-    }
-
-    auto status_name_and_status_of() -> bool
-    {
-      bool ok = true;
-      ok &= check_eq(StringView(impw::status_name(impw::EStatus::Ok)), StringView("ok"), "ok");
-      ok &= check_eq(StringView(impw::status_name(impw::EStatus::InvalidArgument)), StringView("invalid_argument"),
-                     "invalid_argument");
-      ok &= check_eq(StringView(impw::status_name(impw::EStatus::OutOfMemory)), StringView("out_of_memory"),
-                     "out_of_memory");
-      ok &= check_eq(StringView(impw::status_name(impw::EStatus::IoError)), StringView("io_error"), "io_error");
       ok &=
-          check_eq(StringView(impw::status_name(impw::EStatus::Unsupported)), StringView("unsupported"), "unsupported");
-      ok &=
-          check_eq(StringView(impw::status_name(impw::EStatus::ParseError)), StringView("parse_error"), "parse_error");
-      ok &= check_eq(StringView(impw::status_name(impw::EStatus::LimitExceeded)), StringView("limit_exceeded"),
-                     "limit_exceeded");
-      ok &= check_eq(StringView(impw::status_name(impw::EStatus::ValidationFailed)), StringView("validation_failed"),
-                     "validation_failed");
-      ok &= check_eq(StringView(impw::status_name(impw::EStatus::Cancelled)), StringView("cancelled"), "cancelled");
-      ok &= check_eq(StringView(impw::status_name(impw::EStatus::Internal)), StringView("internal"), "internal");
-      ok &= check_eq(StringView(impw::status_name(static_cast<impw::EStatus>(77))), StringView("unknown"),
-                     "out of range value");
-      ok &= check_eq(StringView(impw::status_name(static_cast<impw::EStatus>(-1))), StringView("unknown"),
-                     "negative value");
-
-      const Error parse_error(ErrorDomain::App, static_cast<i32>(impw::EStatus::ParseError), String("bad"));
-      ok &= check(impw::status_of(parse_error) == impw::EStatus::ParseError, "App error with a status code");
-      const Error out_of_range(ErrorDomain::App, 99, String("bad"));
-      ok &= check(impw::status_of(out_of_range) == impw::EStatus::Internal, "App error with an unknown code");
-      const Error zero(ErrorDomain::App, 0, String("bad"));
-      ok &= check(impw::status_of(zero) == impw::EStatus::Internal, "App error with code 0");
-      const Error foreign(ErrorDomain::Fs, static_cast<i32>(impw::EStatus::ParseError), String("bad"));
-      ok &= check(impw::status_of(foreign) == impw::EStatus::Internal, "an error of another domain");
-      const Error generic("just text");
-      ok &= check(impw::status_of(generic) == impw::EStatus::Internal, "a generic error");
+          check(impaws::detect_format(bytes_of("solid cube\nfacet normal 0 0 1")) == impaws::Format::Stl, "ascii stl");
+      ok &= check(impaws::detect_format(bytes_of("# a comment\nv 0 0 0")) == impaws::Format::Unknown, "obj");
+      ok &= check(impaws::detect_format(bytes_of("glT")) == impaws::Format::Unknown, "truncated glb magic");
+      ok &= check(impaws::detect_format(bytes_of("   ")) == impaws::Format::Unknown, "only white space");
+      ok &= check(impaws::detect_format(Span<const u8>()) == impaws::Format::Unknown, "no bytes");
       return ok;
     }
 
     auto import_memory_empty_input() -> bool
     {
-      impw::Report report;
-      auto result = impw::import_memory(Span<const u8>(), "glb", {}, report, silent());
+      impaws::Report report;
+      auto result = impaws::Scene::parse(Span<const u8>(), "glb", {}, report, silent());
       bool ok = check(result.is_err(), "an empty input fails");
       if (!ok)
         return false;
-      ok &= check(impw::status_of(result.unwrap_err()) == impw::EStatus::InvalidArgument, "InvalidArgument");
+      ok &= check(result.unwrap_err().status() == impaws::Status::InvalidArgument, "InvalidArgument");
       ok &= eq(report.entries().size(), 1, "one report entry");
       ok &= check(report.has_errors(), "the report has errors");
       ok &= eq(report.entries().size(), 1, "one report entry");
       if (report.entries().size() == 1)
-        ok &= check(report.entries()[0].status == impw::EStatus::InvalidArgument, "entry status");
+        ok &= check(report.entries()[0].status == impaws::Status::InvalidArgument, "entry status");
 
-      auto without_report = impw::import_memory(Span<const u8>(), "glb");
+      auto without_report = impaws::Scene::parse(Span<const u8>(), "glb");
       ok &= check(without_report.is_err(), "a null report is fine");
       return ok;
     }
 
     auto import_memory_limit_exceeded() -> bool
     {
-      impw::ImportOptions options;
+      impaws::ImportOptions options;
       options.limits.max_input_bytes = 4;
-      impw::Report report;
-      auto result = impw::import_memory(bytes_of("glTF-too-long"), "", options, report, silent());
+      impaws::Report report;
+      auto result = impaws::Scene::parse(bytes_of("glTF-too-long"), "", options, report, silent());
       bool ok = check(result.is_err(), "an input over the limit fails");
       if (!ok)
         return false;
-      ok &= check(impw::status_of(result.unwrap_err()) == impw::EStatus::LimitExceeded, "LimitExceeded");
+      ok &= check(result.unwrap_err().status() == impaws::Status::LimitExceeded, "LimitExceeded");
       ok &= eq(report.entries().size(), 1, "one report entry");
       if (report.entries().size() == 1)
       {
-        ok &= check(report.entries()[0].severity == impw::ESeverity::Error, "entry severity");
-        ok &= check(report.entries()[0].status == impw::EStatus::LimitExceeded, "entry status");
+        ok &= check(report.entries()[0].severity == impaws::Severity::Error, "entry severity");
+        ok &= check(report.entries()[0].status == impaws::Status::LimitExceeded, "entry status");
       }
 
       // Exactly at the limit is allowed (and then fails for another reason).
-      auto at_limit = impw::import_memory(bytes_of("glTF"), "", options);
-      ok &= check(at_limit.is_err() && impw::status_of(at_limit.unwrap_err()) == impw::EStatus::ParseError,
+      auto at_limit = impaws::Scene::parse(bytes_of("glTF"), "", options);
+      ok &= check(at_limit.is_err() && at_limit.unwrap_err().status() == impaws::Status::ParseError,
                   "an input at the limit is not a limit error");
       return ok;
     }
@@ -306,29 +274,26 @@ namespace
     {
       bool ok = true;
       {
-        impw::Report report;
-        auto result = impw::import_memory(bytes_of("some unknown bytes"), "", {}, report, silent());
+        impaws::Report report;
+        auto result = impaws::Scene::parse(bytes_of("some unknown bytes"), "", {}, report, silent());
         ok &= check(result.is_err(), "unknown bytes fail");
         if (result.is_err())
         {
-          ok &= check(impw::status_of(result.unwrap_err()) == impw::EStatus::Unsupported, "Unsupported");
-          ok &= check(result.unwrap_err().domain == ErrorDomain::App, "App domain");
+          ok &= check(result.unwrap_err().status() == impaws::Status::Unsupported, "Unsupported");
         }
         ok &= eq(report.entries().size(), 1, "one report entry");
         if (report.entries().size() == 1)
         {
-          const impw::ReportEntry &entry = report.entries()[0];
-          ok &= check(entry.severity == impw::ESeverity::Error, "severity");
-          ok &= check(entry.status == impw::EStatus::Unsupported, "status");
-          ok &= check(entry.domain == ErrorDomain::App, "domain");
-          ok &= eq(static_cast<u64>(entry.code), static_cast<u64>(impw::EStatus::Unsupported), "code");
+          const impaws::ReportEntry &entry = report.entries()[0];
+          ok &= check(entry.severity == impaws::Severity::Error, "severity");
+          ok &= check(entry.status == impaws::Status::Unsupported, "status");
           ok &= check(contains(entry.message, "unrecognised format"), "the message says why");
         }
       }
       {
-        impw::Report report;
-        auto result = impw::import_memory(bytes_of("not a model at all"), "", {}, report, silent());
-        ok &= check(result.is_err() && impw::status_of(result.unwrap_err()) == impw::EStatus::Unsupported,
+        impaws::Report report;
+        auto result = impaws::Scene::parse(bytes_of("not a model at all"), "", {}, report, silent());
+        ok &= check(result.is_err() && result.unwrap_err().status() == impaws::Status::Unsupported,
                     "unrecognised bytes are Unsupported");
         ok &= eq(report.entries().size(), 1, "one report entry for unrecognised bytes");
         if (report.entries().size() == 1)
@@ -343,23 +308,23 @@ namespace
       LogCounter counter;
 
       // The hint wins over the bytes.
-      impw::Report report;
-      auto hinted = impw::import_memory(bytes_of("some bytes"), ".FBX", {}, report, counter);
+      impaws::Report report;
+      auto hinted = impaws::Scene::parse(bytes_of("some bytes"), ".FBX", {}, report, counter);
       ok &= check(hinted.is_err(), "fails");
       ok &= eq(report.entries().size(), 1, "one entry");
       if (report.entries().size() == 1)
         ok &= check(contains(report.entries()[0].message, "FBX"), "the hint picks the format");
       ok &= eq(static_cast<u64>(counter.calls), 1, "the log callback ran once");
-      ok &= check(counter.last_status == impw::status_of(hinted.unwrap_err()), "the log callback saw the status");
+      ok &= check(counter.last_status == hinted.unwrap_err().status(), "the log callback saw the status");
 
       // A hint that isn't a known extension falls back to detecting the format.
-      impw::Report fallback_report;
-      auto fallback = impw::import_memory(bytes_of("some unknown bytes"), "tmp", {}, fallback_report, silent());
+      impaws::Report fallback_report;
+      auto fallback = impaws::Scene::parse(bytes_of("some unknown bytes"), "tmp", {}, fallback_report, silent());
       ok &= check(fallback.is_err(), "fails with an unknown hint");
       ok &= eq(fallback_report.entries().size(), 2, "a warning and an error");
       if (fallback_report.entries().size() == 2)
       {
-        ok &= check(fallback_report.entries()[0].severity == impw::ESeverity::Warning, "the hint is warned about");
+        ok &= check(fallback_report.entries()[0].severity == impaws::Severity::Warning, "the hint is warned about");
         ok &= check(contains(fallback_report.entries()[0].message, "tmp"), "the warning names the hint");
         ok &= check(contains(fallback_report.entries()[1].message, "unrecognised format"),
                     "unknown hint falls back to detection");
@@ -370,104 +335,113 @@ namespace
     auto import_file_missing() -> bool
     {
       bool ok = true;
-      impw::Report report;
-      auto result = impw::import_file("/nonexistent-impaws-dir/none.glb", {}, report, silent());
+      impaws::Report report;
+      auto result = impaws::Scene::load("/nonexistent-impaws-dir/none.glb", {}, report, silent());
       ok &= check(result.is_err(), "a missing file fails");
       if (result.is_err())
-        ok &= check(impw::status_of(result.unwrap_err()) == impw::EStatus::IoError, "IoError");
+        ok &= check(result.unwrap_err().status() == impaws::Status::IoError, "IoError");
       ok &= eq(report.entries().size(), 1, "one entry");
       if (report.entries().size() == 1)
       {
-        ok &= check(report.entries()[0].status == impw::EStatus::IoError, "entry status");
+        ok &= check(report.entries()[0].status == impaws::Status::IoError, "entry status");
         ok &= check(contains(report.entries()[0].message, "none.glb"), "the message names the file");
       }
 
-      auto empty_path = impw::import_file("");
-      ok &= check(empty_path.is_err() && impw::status_of(empty_path.unwrap_err()) == impw::EStatus::InvalidArgument,
+      auto empty_path = impaws::Scene::load("");
+      ok &= check(empty_path.is_err() && empty_path.unwrap_err().status() == impaws::Status::InvalidArgument,
                   "an empty path is InvalidArgument");
       return ok;
     }
 
-    auto scene_default_and_move() -> bool
+    struct Impatient final : impaws::Host
+    {
+      f32 stop_at{0.0f};
+      Vec<f32> seen{};
+
+      [[nodiscard]] auto progress(f32 fraction) -> bool override
+      {
+        seen.push_back(fraction);
+        return fraction < stop_at;
+      }
+    };
+
+    auto progress_and_cancel() -> bool
     {
       bool ok = true;
-      impw::Scene empty;
-      ok &= check(!empty.is_valid(), "default Scene is empty");
+      constexpr char model[] = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
+      Impatient patient;
+      patient.stop_at = 2.0f;
+      impaws::Report report;
+      ok &= check(impaws::Scene::parse(bytes_of(model), "obj", {}, report, patient).is_ok(), "nobody stops it");
+      ok &= check(patient.seen.size() >= 2 && patient.seen.front() == 0.0f && patient.seen.back() == 1.0f,
+                  "progress goes from 0 to 1");
+      for (const f32 stop_at : {0.0f, 0.5f, 1.0f})
+      {
+        Impatient host;
+        host.stop_at = stop_at;
+        impaws::Report cancelled;
+        const auto result = impaws::Scene::parse(bytes_of(model), "obj", {}, cancelled, host);
+        ok &= check(result.is_err() && result.unwrap_err().status() == impaws::Status::Cancelled, "cancelled");
+        ok &= eq(cancelled.entries().size(), 1, "and the report says so");
+      }
+      return ok;
+    }
 
-      impw::Scene a = make_test_scene();
-      ok &= check(a.is_valid(), "made Scene is valid");
+    auto scene_and_move() -> bool
+    {
+      bool ok = true;
+      impaws::Scene a = make_test_scene();
       ok &= eq(a->nodes.size(), 2, "operator-> reaches the data");
       ok &= eq((*a).meshes.size(), 1, "operator* reaches the data");
-      ok &= check(a.data().info.source_format == impw::EFormat::Glb, "data()");
+      ok &= check(a.data().info.source_format == impaws::Format::Glb, "data()");
 
-      impw::Scene b(std::move(a));
-      ok &= check(!a.is_valid(), "moved-from Scene is empty");
-      ok &= check(b.is_valid(), "move constructor takes the data");
-      ok &= eq(b->nodes.size(), 2, "data after move");
+      const impaws::Node *const nodes = a->nodes.data();
+      impaws::Scene b(std::move(a));
+      ok &= check(b->nodes.data() == nodes, "a move leaves the data where it is");
 
-      impw::Scene c;
+      impaws::Scene c = make_test_scene();
       c = std::move(b);
-      ok &= check(!b.is_valid(), "moved-from after assignment is empty");
-      ok &= check(c.is_valid(), "move assignment takes the data");
-
-      impw::Scene d = make_test_scene();
-      d = std::move(c);
-      ok &= check(d.is_valid() && !c.is_valid(), "move assignment over a valid Scene");
-
-      c = std::move(empty);
-      ok &= check(!c.is_valid(), "moving an empty Scene in");
+      ok &= check(c->nodes.data() == nodes, "so does a move over another scene");
       return ok;
     }
 
     auto unfinished_operations() -> bool
     {
       bool ok = true;
-      const impw::Scene empty;
-      const impw::Scene scene = make_test_scene();
+      const impaws::Scene scene = make_test_scene();
 
       {
-        impw::Report report;
-        auto r = impw::process(empty, {}, report, silent());
-        ok &= check(r.is_err() && impw::status_of(r.unwrap_err()) == impw::EStatus::InvalidArgument,
-                    "process on an empty scene");
-        ok &= eq(report.entries().size(), 1, "process report");
-      }
-      {
-        impw::Report report;
-        auto r = impw::process(scene, {}, report, silent());
-        ok &= check(r.is_err() && impw::status_of(r.unwrap_err()) == impw::EStatus::Unsupported, "process");
+        impaws::Report report;
+        auto r = scene.process({}, report, silent());
+        ok &= check(r.is_err() && r.unwrap_err().status() == impaws::Status::Unsupported, "process");
         ok &= eq(report.entries().size(), 1, "process report");
         if (report.entries().size() == 1)
           ok &= check(contains(report.entries()[0].message, "not implemented yet"), "process message");
       }
       {
-        impw::Report report;
-        auto r = impw::export_memory(empty, impw::EFormat::Glb, {}, report, silent());
-        ok &= check(r.is_err() && impw::status_of(r.unwrap_err()) == impw::EStatus::InvalidArgument,
-                    "export_memory on an empty scene");
-        auto r2 = impw::export_memory(scene, impw::EFormat::Glb, {}, report, silent());
-        ok &= check(r2.is_err() && impw::status_of(r2.unwrap_err()) == impw::EStatus::Unsupported, "export_memory");
-        ok &= eq(report.entries().size(), 2, "export_memory reports");
+        impaws::Report report;
+        auto r = scene.export_memory(impaws::Format::Glb, {}, report, silent());
+        ok &= check(r.is_err() && r.unwrap_err().status() == impaws::Status::Unsupported, "export_memory");
+        ok &= eq(report.entries().size(), 1, "export_memory report");
       }
       {
-        impw::Report report;
-        auto r = impw::export_file(empty, "out.glb", {}, report, silent());
-        ok &= check(r.is_err() && impw::status_of(r.unwrap_err()) == impw::EStatus::InvalidArgument,
-                    "export_file on an empty scene");
-        auto r2 = impw::export_file(scene, "out.glb", {}, report, silent());
-        ok &= check(r2.is_err() && impw::status_of(r2.unwrap_err()) == impw::EStatus::Unsupported, "export_file");
-        ok &= eq(report.entries().size(), 2, "export_file reports");
+        impaws::Report report;
+        auto r = scene.export_file("out.glb", {}, report, silent());
+        ok &= check(r.is_err() && r.unwrap_err().status() == impaws::Status::Unsupported, "export_file");
+        ok &= eq(report.entries().size(), 1, "export_file report");
       }
       {
-        impw::Report report;
-        auto r = impw::decode_image(empty, 0, {}, report, silent());
-        ok &= check(r.is_err() && impw::status_of(r.unwrap_err()) == impw::EStatus::InvalidArgument,
-                    "decode_image on an empty scene");
-        auto r2 = impw::decode_image(scene, 0, {}, report, silent());
-        ok &= check(r2.is_err() && impw::status_of(r2.unwrap_err()) == impw::EStatus::InvalidArgument,
+        impaws::Report report;
+        auto r = scene.decode_image(0, {}, report, silent());
+        ok &= check(r.is_err() && r.unwrap_err().status() == impaws::Status::InvalidArgument,
                     "decode_image with an image index out of range");
-        ok &= eq(report.entries().size(), 2, "decode_image reports");
+        ok &= eq(report.entries().size(), 1, "decode_image report");
       }
+
+      // The short forms do the same.
+      ok &= check(scene.process({}).is_err() && scene.export_memory(impaws::Format::Glb).is_err() &&
+                      scene.export_file("out.glb").is_err() && scene.decode_image(0).is_err(),
+                  "the short forms");
       return ok;
     }
 
@@ -490,9 +464,9 @@ namespace
                      "status name unsupported");
       ok &= check_eq(StringView(impaws_status_name(1234)), StringView("unknown"), "status name unknown");
 
-      ImpawsLimits limits = IMPAWS_LIMITS_INIT;
+      ImpawsLimits limits = impaws_limits_init();
       ok &= eq(static_cast<u64>(impaws_limits_get_defaults(&limits)), IMPAWS_STATUS_OK, "limits defaults");
-      const impw::Limits defaults;
+      const impaws::Limits defaults;
       ok &= eq(limits.max_input_bytes, defaults.max_input_bytes, "max_input_bytes");
       ok &= eq(limits.max_arena_bytes, defaults.max_arena_bytes, "max_arena_bytes");
       ok &= eq(limits.max_vertices, defaults.max_vertices, "max_vertices");
@@ -512,25 +486,25 @@ namespace
       impaws_report_destroy(nullptr);
       impaws_export_result_destroy(nullptr);
       impaws_decoded_image_destroy(nullptr);
-      ok &= eq(impaws_report_entry_count(nullptr), 0, "NULL report count");
-      ok &= eq(impaws_export_result_file_count(nullptr), 0, "NULL export result count");
+      ok &= eq(impaws_report_get_entry_count(nullptr), 0, "NULL report count");
+      ok &= eq(impaws_export_result_get_file_count(nullptr), 0, "NULL export result count");
 
-      ImpawsSceneCounts counts = IMPAWS_SCENE_COUNTS_INIT;
+      ImpawsSceneCounts counts = impaws_scene_counts_init();
       ok &=
           eq(static_cast<u64>(impaws_scene_get_counts(nullptr, &counts)), IMPAWS_STATUS_INVALID_ARGUMENT, "NULL scene");
       ImpawsScene handle{make_test_scene()};
       ok &= eq(static_cast<u64>(impaws_scene_get_counts(&handle, nullptr)), IMPAWS_STATUS_INVALID_ARGUMENT, "NULL out");
 
-      ImpawsReportEntry entry = IMPAWS_REPORT_ENTRY_INIT;
+      ImpawsReportEntry entry = impaws_report_entry_init();
       ok &= eq(static_cast<u64>(impaws_report_get_entry(nullptr, 0, &entry)), IMPAWS_STATUS_INVALID_ARGUMENT,
                "NULL report entry");
 
       ImpawsScene *scene = nullptr;
-      ok &= eq(static_cast<u64>(impaws_import_memory("abc", 3, nullptr, nullptr, nullptr, nullptr)),
+      ok &= eq(static_cast<u64>(impaws_scene_parse("abc", 3, nullptr, nullptr, nullptr, nullptr)),
                IMPAWS_STATUS_INVALID_ARGUMENT, "NULL out_scene");
-      ok &= eq(static_cast<u64>(impaws_import_memory(nullptr, 3, nullptr, nullptr, &scene, nullptr)),
+      ok &= eq(static_cast<u64>(impaws_scene_parse(nullptr, 3, nullptr, nullptr, &scene, nullptr)),
                IMPAWS_STATUS_INVALID_ARGUMENT, "NULL data");
-      ok &= eq(static_cast<u64>(impaws_import_file(nullptr, nullptr, &scene, nullptr)), IMPAWS_STATUS_INVALID_ARGUMENT,
+      ok &= eq(static_cast<u64>(impaws_scene_load(nullptr, nullptr, &scene, nullptr)), IMPAWS_STATUS_INVALID_ARGUMENT,
                "NULL path");
       ok &= check(scene == nullptr, "out_scene stays NULL");
       return ok;
@@ -540,9 +514,9 @@ namespace
     {
       bool ok = true;
       ImpawsScene handle{make_test_scene()};
-      const impw::SceneData &source = handle.scene.data();
+      const impaws::SceneData &source = handle.scene.data();
 
-      ImpawsSceneCounts counts = IMPAWS_SCENE_COUNTS_INIT;
+      ImpawsSceneCounts counts = impaws_scene_counts_init();
       ok &= eq(static_cast<u64>(impaws_scene_get_counts(&handle, &counts)), IMPAWS_STATUS_OK, "counts");
       ok &= eq(counts.nodes, 2, "nodes");
       ok &= eq(counts.root_nodes, 1, "root_nodes");
@@ -558,7 +532,7 @@ namespace
       ok &= eq(counts.metadata, 1, "metadata");
       ok &= eq(counts.struct_size, sizeof(ImpawsSceneCounts), "counts struct_size kept");
 
-      ImpawsSceneInfo info = IMPAWS_SCENE_INFO_INIT;
+      ImpawsSceneInfo info = impaws_scene_info_init();
       ok &= eq(static_cast<u64>(impaws_scene_get_info(&handle, &info)), IMPAWS_STATUS_OK, "info");
       ok &= eq(static_cast<u64>(info.source_format), IMPAWS_FORMAT_GLB, "source_format");
       ok &= check(view_equals(info.generator, "tests"), "generator");
@@ -568,7 +542,7 @@ namespace
       ok &= eq(info.metadata.count, 1, "scene metadata count");
       ok &= check(info.source_unit_to_metres == 1.0, "unit");
 
-      ImpawsNode root = IMPAWS_NODE_INIT;
+      ImpawsNode root = impaws_node_init();
       ok &= eq(static_cast<u64>(impaws_scene_get_node(&handle, 0, &root)), IMPAWS_STATUS_OK, "node 0");
       ok &= check(view_equals(root.name, "root"), "node 0 name");
       ok &= eq(root.parent, IMPAWS_INVALID_INDEX, "node 0 parent");
@@ -588,7 +562,7 @@ namespace
       ok &= check(root.local_matrix.m[0] == 1.0f && root.local_matrix.m[5] == 1.0f, "node 0 local matrix");
       ok &= eq(root.metadata.count, 1, "node 0 metadata");
 
-      ImpawsNode child = IMPAWS_NODE_INIT;
+      ImpawsNode child = impaws_node_init();
       ok &= eq(static_cast<u64>(impaws_scene_get_node(&handle, 1, &child)), IMPAWS_STATUS_OK, "node 1");
       ok &= check(view_equals(child.name, "child"), "node 1 name");
       ok &= eq(child.parent, 0, "node 1 parent");
@@ -597,7 +571,7 @@ namespace
       ok &= check(child.scale.x == 2.0f && child.scale.y == 2.0f && child.scale.z == 2.0f, "node 1 scale");
       ok &= eq(child.flags, IMPAWS_NODE_NON_TRS, "node 1 flags");
 
-      ImpawsMesh mesh = IMPAWS_MESH_INIT;
+      ImpawsMesh mesh = impaws_mesh_init();
       ok &= eq(static_cast<u64>(impaws_scene_get_mesh(&handle, 0, &mesh)), IMPAWS_STATUS_OK, "mesh");
       ok &= check(view_equals(mesh.name, "tri"), "mesh name");
       ok &= eq(static_cast<u64>(mesh.primitive), IMPAWS_PRIMITIVE_TRIANGLES, "mesh primitive");
@@ -621,13 +595,13 @@ namespace
       ok &= eq(mesh.morph_target_count, 0, "morph_target_count");
       ok &= eq(mesh.custom_attribute_count, 0, "custom_attribute_count");
 
-      ImpawsUvSet uv = IMPAWS_UV_SET_INIT;
-      ok &= eq(static_cast<u64>(impaws_mesh_get_uv_set(&handle, 0, 0, &uv)), IMPAWS_STATUS_OK, "uv set");
+      ImpawsUvSet uv = impaws_uv_set_init();
+      ok &= eq(static_cast<u64>(impaws_scene_get_uv_set(&handle, 0, 0, &uv)), IMPAWS_STATUS_OK, "uv set");
       ok &= check(view_equals(uv.name, "uv0"), "uv set name");
       ok &= eq(uv.uv.count, 3, "uv count");
       ok &= check(uv.uv.data[1].x == 1.0f && uv.uv.data[2].y == 1.0f, "uv values");
 
-      ImpawsMaterial material = IMPAWS_MATERIAL_INIT;
+      ImpawsMaterial material = impaws_material_init();
       ok &= eq(static_cast<u64>(impaws_scene_get_material(&handle, 0, &material)), IMPAWS_STATUS_OK, "material");
       ok &= check(view_equals(material.name, "paint"), "material name");
       ok &= eq(static_cast<u64>(material.alpha_mode), IMPAWS_ALPHA_MODE_MASK, "alpha mode");
@@ -644,7 +618,7 @@ namespace
                   "texture ref defaults");
       ok &= check(material.emissive_strength == 1.0f, "emissive strength default");
 
-      ImpawsMetadataEntry meta = IMPAWS_METADATA_ENTRY_INIT;
+      ImpawsMetadataEntry meta = impaws_metadata_entry_init();
       ok &= eq(static_cast<u64>(impaws_scene_get_metadata(&handle, 0, &meta)), IMPAWS_STATUS_OK, "metadata");
       ok &= check(view_equals(meta.key, "author"), "metadata key");
       ok &= eq(static_cast<u64>(meta.type), IMPAWS_META_STRING, "metadata type");
@@ -659,51 +633,55 @@ namespace
       ImpawsScene handle{make_test_scene()};
       const u64 bad = IMPAWS_STATUS_INVALID_ARGUMENT;
 
-      ImpawsNode node = IMPAWS_NODE_INIT;
+      ImpawsNode node = impaws_node_init();
       ok &= eq(static_cast<u64>(impaws_scene_get_node(&handle, 2, &node)), bad, "node 2");
       ok &= eq(static_cast<u64>(impaws_scene_get_node(&handle, IMPAWS_INVALID_INDEX, &node)), bad, "node -1");
-      ImpawsMesh mesh = IMPAWS_MESH_INIT;
+      ImpawsMesh mesh = impaws_mesh_init();
       ok &= eq(static_cast<u64>(impaws_scene_get_mesh(&handle, 1, &mesh)), bad, "mesh 1");
-      ImpawsMaterial material = IMPAWS_MATERIAL_INIT;
+      ImpawsMaterial material = impaws_material_init();
       ok &= eq(static_cast<u64>(impaws_scene_get_material(&handle, 1, &material)), bad, "material 1");
-      ImpawsMetadataEntry meta = IMPAWS_METADATA_ENTRY_INIT;
+      ImpawsMetadataEntry meta = impaws_metadata_entry_init();
       ok &= eq(static_cast<u64>(impaws_scene_get_metadata(&handle, 1, &meta)), bad, "metadata 1");
-      ImpawsUvSet uv = IMPAWS_UV_SET_INIT;
-      ok &= eq(static_cast<u64>(impaws_mesh_get_uv_set(&handle, 0, 1, &uv)), bad, "uv set 1");
-      ok &= eq(static_cast<u64>(impaws_mesh_get_uv_set(&handle, 1, 0, &uv)), bad, "uv set of mesh 1");
-      ImpawsColorSet colors = IMPAWS_COLOR_SET_INIT;
-      ok &= eq(static_cast<u64>(impaws_mesh_get_color_set(&handle, 0, 0, &colors)), bad, "color set 0");
-      ImpawsSkinSet skin = IMPAWS_SKIN_SET_INIT;
-      ok &= eq(static_cast<u64>(impaws_mesh_get_skin_set(&handle, 0, 0, &skin)), bad, "skin set 0");
-      ImpawsMorphTarget morph = IMPAWS_MORPH_TARGET_INIT;
-      ok &= eq(static_cast<u64>(impaws_mesh_get_morph_target(&handle, 0, 0, &morph)), bad, "morph target 0");
-      ImpawsCustomAttribute custom = IMPAWS_CUSTOM_ATTRIBUTE_INIT;
-      ok &= eq(static_cast<u64>(impaws_mesh_get_custom_attribute(&handle, 0, 0, &custom)), bad, "custom 0");
-      ImpawsTexture texture = IMPAWS_TEXTURE_INIT;
+      ImpawsUvSet uv = impaws_uv_set_init();
+      ok &= eq(static_cast<u64>(impaws_scene_get_uv_set(&handle, 0, 1, &uv)), bad, "uv set 1");
+      ok &= eq(static_cast<u64>(impaws_scene_get_uv_set(&handle, 1, 0, &uv)), bad, "uv set of mesh 1");
+      ImpawsColorSet colors = impaws_color_set_init();
+      ok &= eq(static_cast<u64>(impaws_scene_get_color_set(&handle, 0, 0, &colors)), bad, "color set 0");
+      ImpawsSkinSet skin = impaws_skin_set_init();
+      ok &= eq(static_cast<u64>(impaws_scene_get_skin_set(&handle, 0, 0, &skin)), bad, "skin set 0");
+      ImpawsMorphTarget morph = impaws_morph_target_init();
+      ok &= eq(static_cast<u64>(impaws_scene_get_morph_target(&handle, 0, 0, &morph)), bad, "morph target 0");
+      ImpawsCustomAttribute custom = impaws_custom_attribute_init();
+      ok &= eq(static_cast<u64>(impaws_scene_get_custom_attribute(&handle, 0, 0, &custom)), bad, "custom 0");
+      ImpawsTexture texture = impaws_texture_init();
       ok &= eq(static_cast<u64>(impaws_scene_get_texture(&handle, 0, &texture)), bad, "texture 0");
-      ImpawsImage image = IMPAWS_IMAGE_INIT;
+      ImpawsImage image = impaws_image_init();
       ok &= eq(static_cast<u64>(impaws_scene_get_image(&handle, 0, &image)), bad, "image 0");
-      ImpawsSkeleton skeleton = IMPAWS_SKELETON_INIT;
+      ImpawsSkeleton skeleton = impaws_skeleton_init();
       ok &= eq(static_cast<u64>(impaws_scene_get_skeleton(&handle, 0, &skeleton)), bad, "skeleton 0");
-      ImpawsAnimationClip clip = IMPAWS_ANIMATION_CLIP_INIT;
+      ImpawsAnimationClip clip = impaws_animation_clip_init();
       ok &= eq(static_cast<u64>(impaws_scene_get_clip(&handle, 0, &clip)), bad, "clip 0");
-      ImpawsChannel channel = IMPAWS_CHANNEL_INIT;
-      ok &= eq(static_cast<u64>(impaws_clip_get_channel(&handle, 0, 0, &channel)), bad, "channel of clip 0");
-      ImpawsBakedClip baked = IMPAWS_BAKED_CLIP_INIT;
+      ImpawsChannel channel = impaws_channel_init();
+      ok &= eq(static_cast<u64>(impaws_scene_get_channel(&handle, 0, 0, &channel)), bad, "channel of clip 0");
+      ImpawsBakedClip baked = impaws_baked_clip_init();
       ok &= eq(static_cast<u64>(impaws_scene_get_baked_clip(&handle, 0, &baked)), bad, "baked clip 0");
-      ImpawsCamera camera = IMPAWS_CAMERA_INIT;
+      ImpawsCamera camera = impaws_camera_init();
       ok &= eq(static_cast<u64>(impaws_scene_get_camera(&handle, 0, &camera)), bad, "camera 0");
-      ImpawsLight light = IMPAWS_LIGHT_INIT;
+      ImpawsLight light = impaws_light_init();
       ok &= eq(static_cast<u64>(impaws_scene_get_light(&handle, 0, &light)), bad, "light 0");
-      ImpawsReportEntry entry = IMPAWS_REPORT_ENTRY_INIT;
+      ImpawsReportEntry entry = impaws_report_entry_init();
       ok &= eq(static_cast<u64>(impaws_scene_get_node(&handle, 0, nullptr)), bad, "NULL out node");
       ok &= eq(static_cast<u64>(impaws_report_get_entry(nullptr, 0, &entry)), bad, "NULL report");
       ok &= eq(static_cast<u64>(impaws_export_result_get_file(nullptr, 0, nullptr)), bad, "NULL export result");
       ok &= eq(static_cast<u64>(impaws_decoded_image_get_view(nullptr, nullptr)), bad, "NULL decoded image");
 
-      // A failed getter leaves the view alone.
+      // A failed getter clears the view.
+      ok &= eq(static_cast<u64>(impaws_scene_get_node(&handle, 1, &node)), IMPAWS_STATUS_OK, "node 1");
+      ok &= check(node.scale.x == 2.0f, "node 1 is there");
+      ok &= eq(static_cast<u64>(impaws_scene_get_node(&handle, 2, &node)), bad, "node 2 again");
+      ok &= check(node.scale.x == 0.0f && node.name.data == nullptr, "a failed getter leaves nothing old");
       ok &= eq(node.struct_size, sizeof(ImpawsNode), "failed getter keeps struct_size");
-      ok &= eq(node.parent, 0, "failed getter writes nothing");
+      ok &= eq(node.parent, 0, "failed getter clears");
       return ok;
     }
 
@@ -773,23 +751,23 @@ namespace
       ImpawsReport *report = nullptr;
 
       // Defaults: NULL options and zeroed options work, and reach the unsupported importer.
-      ok &= eq(static_cast<u64>(impaws_import_memory(data, 18, nullptr, nullptr, &scene, &report)),
+      ok &= eq(static_cast<u64>(impaws_scene_parse(data, 18, nullptr, nullptr, &scene, &report)),
                IMPAWS_STATUS_UNSUPPORTED, "NULL options");
       impaws_report_destroy(report);
-      ImpawsImportOptions options = IMPAWS_IMPORT_OPTIONS_INIT;
-      ok &= eq(static_cast<u64>(impaws_import_memory(data, 18, "", &options, &scene, nullptr)),
-               IMPAWS_STATUS_UNSUPPORTED, "zeroed options");
+      ImpawsImportOptions options = impaws_import_options_init();
+      ok &= eq(static_cast<u64>(impaws_scene_parse(data, 18, "", &options, &scene, nullptr)), IMPAWS_STATUS_UNSUPPORTED,
+               "zeroed options");
 
       // A zero limit means the default; a set one is applied.
-      ImpawsLimits limits = IMPAWS_LIMITS_INIT;
+      ImpawsLimits limits = impaws_limits_init();
       limits.max_input_bytes = 4;
       options.limits = &limits;
-      ok &= eq(static_cast<u64>(impaws_import_memory(data, 18, nullptr, &options, &scene, nullptr)),
+      ok &= eq(static_cast<u64>(impaws_scene_parse(data, 18, nullptr, &options, &scene, nullptr)),
                IMPAWS_STATUS_LIMIT_EXCEEDED, "max_input_bytes");
 
       // Fields beyond struct_size are not read, even when they are set.
       options.struct_size = static_cast<uint32_t>(offsetof(ImpawsImportOptions, limits));
-      ok &= eq(static_cast<u64>(impaws_import_memory(data, 18, nullptr, &options, &scene, nullptr)),
+      ok &= eq(static_cast<u64>(impaws_scene_parse(data, 18, nullptr, &options, &scene, nullptr)),
                IMPAWS_STATUS_UNSUPPORTED, "limits beyond struct_size are ignored");
 
       // A larger struct_size (a newer header) only has sizeof read.
@@ -802,25 +780,25 @@ namespace
       std::memset(&bigger, 0, sizeof(bigger));
       bigger.options.struct_size = sizeof(Bigger);
       bigger.options.limits = &limits;
-      ok &= eq(static_cast<u64>(impaws_import_memory(data, 18, nullptr, &bigger.options, &scene, nullptr)),
+      ok &= eq(static_cast<u64>(impaws_scene_parse(data, 18, nullptr, &bigger.options, &scene, nullptr)),
                IMPAWS_STATUS_LIMIT_EXCEEDED, "larger struct_size");
 
       // A struct_size that can't hold itself is an invalid argument, and the report says so.
       options.struct_size = 2;
-      ok &= eq(static_cast<u64>(impaws_import_memory(data, 18, nullptr, &options, &scene, &report)),
+      ok &= eq(static_cast<u64>(impaws_scene_parse(data, 18, nullptr, &options, &scene, &report)),
                IMPAWS_STATUS_INVALID_ARGUMENT, "struct_size too small");
-      ok &= eq(impaws_report_entry_count(report), 1, "report for a bad struct_size");
+      ok &= eq(impaws_report_get_entry_count(report), 1, "report for a bad struct_size");
       impaws_report_destroy(report);
       options.struct_size = 0;
-      ok &= eq(static_cast<u64>(impaws_import_memory(data, 18, nullptr, &options, &scene, nullptr)),
+      ok &= eq(static_cast<u64>(impaws_scene_parse(data, 18, nullptr, &options, &scene, nullptr)),
                IMPAWS_STATUS_INVALID_ARGUMENT, "struct_size zero");
 
       // scene_index and curve_tolerance conversions are not observable yet, but must be accepted.
-      options = ImpawsImportOptions{sizeof(ImpawsImportOptions)};
+      options = impaws_import_options_init();
       options.scene_index = 3;
       options.curve_tolerance = 0.01f;
       options.flags = IMPAWS_IMPORT_NO_EXTERNAL_FILES;
-      ok &= eq(static_cast<u64>(impaws_import_memory(data, 18, nullptr, &options, &scene, nullptr)),
+      ok &= eq(static_cast<u64>(impaws_scene_parse(data, 18, nullptr, &options, &scene, nullptr)),
                IMPAWS_STATUS_UNSUPPORTED, "scene_index and curve_tolerance");
       ok &= check(scene == nullptr, "no scene on failure");
       return ok;
@@ -843,23 +821,21 @@ namespace
       ImpawsReport *report = nullptr;
       CLogCounter counter;
 
-      ImpawsImportOptions options = IMPAWS_IMPORT_OPTIONS_INIT;
+      ImpawsImportOptions options = impaws_import_options_init();
       options.log = &ApiBlock::c_log;
       options.log_user_data = &counter;
-      ok &= eq(static_cast<u64>(impaws_import_memory(data, 18, nullptr, &options, &scene, &report)),
+      ok &= eq(static_cast<u64>(impaws_scene_parse(data, 18, nullptr, &options, &scene, &report)),
                IMPAWS_STATUS_UNSUPPORTED, "import");
       ok &= eq(static_cast<u64>(counter.calls), 1, "the C log callback ran once");
       ok &= eq(static_cast<u64>(counter.last_status), IMPAWS_STATUS_UNSUPPORTED, "log status");
       ok &= check(counter.message_ok, "the log entry is complete");
 
       ok &= check(report != nullptr, "a report is produced");
-      ok &= eq(impaws_report_entry_count(report), 1, "one entry");
-      ImpawsReportEntry entry = IMPAWS_REPORT_ENTRY_INIT;
+      ok &= eq(impaws_report_get_entry_count(report), 1, "one entry");
+      ImpawsReportEntry entry = impaws_report_entry_init();
       ok &= eq(static_cast<u64>(impaws_report_get_entry(report, 0, &entry)), IMPAWS_STATUS_OK, "get entry");
       ok &= eq(static_cast<u64>(entry.severity), IMPAWS_SEVERITY_ERROR, "severity");
       ok &= eq(static_cast<u64>(entry.status), IMPAWS_STATUS_UNSUPPORTED, "status");
-      ok &= eq(static_cast<u64>(entry.domain), 5, "domain is App");
-      ok &= eq(static_cast<u64>(entry.code), IMPAWS_STATUS_UNSUPPORTED, "code");
       ok &= check(entry.message.size > 0 && entry.message.data != nullptr, "message");
       ok &= check(view_equals(entry.message, "import: unrecognised format"), "message text");
       ok &= eq(entry.source_file.size, 0, "no source file");
@@ -870,16 +846,16 @@ namespace
 
       // A C-level argument error also lands in the report.
       report = nullptr;
-      ok &= eq(static_cast<u64>(impaws_import_file(nullptr, nullptr, &scene, &report)), IMPAWS_STATUS_INVALID_ARGUMENT,
+      ok &= eq(static_cast<u64>(impaws_scene_load(nullptr, nullptr, &scene, &report)), IMPAWS_STATUS_INVALID_ARGUMENT,
                "NULL path");
-      ok &= eq(impaws_report_entry_count(report), 1, "argument error report");
+      ok &= eq(impaws_report_get_entry_count(report), 1, "argument error report");
       impaws_report_destroy(report);
 
       // A missing file.
       report = nullptr;
-      ok &= eq(static_cast<u64>(impaws_import_file("/nonexistent-impaws-dir/none.glb", nullptr, &scene, &report)),
+      ok &= eq(static_cast<u64>(impaws_scene_load("/nonexistent-impaws-dir/none.glb", nullptr, &scene, &report)),
                IMPAWS_STATUS_IO_ERROR, "missing file");
-      ok &= eq(impaws_report_entry_count(report), 1, "missing file report");
+      ok &= eq(impaws_report_get_entry_count(report), 1, "missing file report");
       impaws_report_destroy(report);
       return ok;
     }
@@ -891,26 +867,26 @@ namespace
       ImpawsReport *report = nullptr;
       ImpawsScene *out_scene = nullptr;
 
-      ImpawsProcessOptions process_options = IMPAWS_PROCESS_OPTIONS_INIT;
-      ok &= eq(static_cast<u64>(impaws_process(&handle, &process_options, &out_scene, &report)),
+      ImpawsProcessOptions process_options = impaws_process_options_init();
+      ok &= eq(static_cast<u64>(impaws_scene_process(&handle, &process_options, &out_scene, &report)),
                IMPAWS_STATUS_UNSUPPORTED, "process");
-      ok &= eq(impaws_report_entry_count(report), 1, "process report");
+      ok &= eq(impaws_report_get_entry_count(report), 1, "process report");
       impaws_report_destroy(report);
-      ok &= eq(static_cast<u64>(impaws_process(nullptr, nullptr, &out_scene, nullptr)), IMPAWS_STATUS_INVALID_ARGUMENT,
-               "process NULL scene");
+      ok &= eq(static_cast<u64>(impaws_scene_process(nullptr, nullptr, &out_scene, nullptr)),
+               IMPAWS_STATUS_INVALID_ARGUMENT, "process NULL scene");
 
       ImpawsExportResult *result = nullptr;
       report = nullptr;
-      ok &= eq(static_cast<u64>(impaws_export_memory(&handle, IMPAWS_FORMAT_GLB, nullptr, &result, &report)),
+      ok &= eq(static_cast<u64>(impaws_scene_export_memory(&handle, IMPAWS_FORMAT_GLB, nullptr, &result, &report)),
                IMPAWS_STATUS_UNSUPPORTED, "export_memory");
       ok &= check(result == nullptr, "no export result on failure");
-      ok &= eq(impaws_report_entry_count(report), 1, "export report");
+      ok &= eq(impaws_report_get_entry_count(report), 1, "export report");
       impaws_report_destroy(report);
-      ok &= eq(static_cast<u64>(impaws_export_file(&handle, "out.glb", nullptr, nullptr)), IMPAWS_STATUS_UNSUPPORTED,
-               "export_file");
+      ok &= eq(static_cast<u64>(impaws_scene_export_file(&handle, "out.glb", nullptr, nullptr)),
+               IMPAWS_STATUS_UNSUPPORTED, "export_file");
 
       ImpawsDecodedImage *image = nullptr;
-      ok &= eq(static_cast<u64>(impaws_image_decode(&handle, 0, nullptr, &image, nullptr)),
+      ok &= eq(static_cast<u64>(impaws_scene_decode_image(&handle, 0, nullptr, &image, nullptr)),
                IMPAWS_STATUS_INVALID_ARGUMENT, "decode with no images");
       ok &= check(image == nullptr, "no decoded image on failure");
       return ok;

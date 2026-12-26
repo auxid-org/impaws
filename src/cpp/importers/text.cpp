@@ -18,7 +18,7 @@ module;
 
 module impaws.importers;
 
-namespace impw::internal
+namespace impaws::internal
 {
   namespace
   {
@@ -198,10 +198,10 @@ namespace impw::internal
     return out;
   }
 
-  auto encoding_of(StringView path) -> EImageEncoding
+  auto encoding_of(StringView path) -> ImageEncoding
   {
-    AU_EXAMPLE(encoding_of("a.b/c.JPG") == EImageEncoding::Jpeg);
-    AU_EXAMPLE(encoding_of("png") == EImageEncoding::Unknown);
+    AU_EXAMPLE(encoding_of("a.b/c.JPG") == ImageEncoding::Jpeg);
+    AU_EXAMPLE(encoding_of("png") == ImageEncoding::Unknown);
     const auto ends = [path](StringView lower) -> bool {
       if (path.size() < lower.size())
         return false;
@@ -212,31 +212,31 @@ namespace impw::internal
       return true;
     };
     if (ends(".png"))
-      return EImageEncoding::Png;
+      return ImageEncoding::Png;
     if (ends(".jpg") || ends(".jpeg"))
-      return EImageEncoding::Jpeg;
+      return ImageEncoding::Jpeg;
     if (ends(".ktx2"))
-      return EImageEncoding::Ktx2;
+      return ImageEncoding::Ktx2;
     if (ends(".dds"))
-      return EImageEncoding::Dds;
+      return ImageEncoding::Dds;
     if (ends(".webp"))
-      return EImageEncoding::Webp;
-    return EImageEncoding::Unknown;
+      return ImageEncoding::Webp;
+    return ImageEncoding::Unknown;
   }
 
-  auto encoding_of(Span<const u8> bytes) -> EImageEncoding
+  auto encoding_of(Span<const u8> bytes) -> ImageEncoding
   {
     const StringView text = text_of(bytes);
     if (text.starts_with("\x89PNG\r\n\x1A\n"))
-      return EImageEncoding::Png;
+      return ImageEncoding::Png;
     if (text.starts_with("\xFF\xD8\xFF"))
-      return EImageEncoding::Jpeg;
+      return ImageEncoding::Jpeg;
     if (text.starts_with("\xABKTX 20\xBB\r\n\x1A\n"))
-      return EImageEncoding::Ktx2;
+      return ImageEncoding::Ktx2;
     if (text.starts_with("DDS "))
-      return EImageEncoding::Dds;
+      return ImageEncoding::Dds;
     if (text.starts_with("RIFF") && text.size() >= 12 && text.substr(8, 4) == "WEBP")
-      return EImageEncoding::Webp;
-    return EImageEncoding::Unknown;
+      return ImageEncoding::Webp;
+    return ImageEncoding::Unknown;
   }
-} // namespace impw::internal
+} // namespace impaws::internal

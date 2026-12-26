@@ -24,12 +24,12 @@ module;
 module impaws.fbx;
 
 import impaws.importers;
-import impaws.scene;
+import impaws.arena;
 
 AU_PROFILE(trusted, "ufbx is a C library: its lists are a pointer and a count, and every pointer in a scene is null or "
                     "leads to an element of the same scene, which is freed after everything is copied");
 
-namespace impw::internal::fbx
+namespace impaws::internal::fbx
 {
   namespace
   {
@@ -55,7 +55,7 @@ namespace impw::internal::fbx
 
     auto broken(StringView what) -> Error
     {
-      return make_error(EStatus::ParseError, String::format("FBX: {}", what));
+      return Error::with_status(Status::ParseError, String::format("FBX: {}", what));
     }
 
     auto text(const ufbx_string &from) -> String
@@ -94,14 +94,14 @@ namespace impw::internal::fbx
         switch (prop.type)
         {
         case UFBX_PROP_BOOLEAN:
-          record.type = EMetaType::Bool;
+          record.type = MetaType::Bool;
           break;
         case UFBX_PROP_INTEGER:
-          record.type = EMetaType::I64;
+          record.type = MetaType::I64;
           break;
         case UFBX_PROP_NUMBER:
         case UFBX_PROP_DISTANCE:
-          record.type = EMetaType::F64;
+          record.type = MetaType::F64;
           break;
         case UFBX_PROP_VECTOR:
         case UFBX_PROP_COLOR:
@@ -109,11 +109,11 @@ namespace impw::internal::fbx
         case UFBX_PROP_TRANSLATION:
         case UFBX_PROP_ROTATION:
         case UFBX_PROP_SCALING:
-          record.type = EMetaType::Vec3;
+          record.type = MetaType::Vec3;
           break;
         case UFBX_PROP_STRING:
         case UFBX_PROP_DATE_TIME:
-          record.type = EMetaType::String;
+          record.type = MetaType::String;
           record.string = text(prop.value_str);
           break;
         default:
@@ -170,7 +170,7 @@ namespace impw::internal::fbx
     }
 
     template<typename T>
-    auto add_layer(MeshRecord &mesh, ELayer kind, const ufbx_string &name, const T &from) -> Result<void>
+    auto add_layer(MeshRecord &mesh, LayerKind kind, const ufbx_string &name, const T &from) -> Result<void>
     {
       if (!from.exists)
         return {};
@@ -218,17 +218,17 @@ namespace impw::internal::fbx
               Face{face.index_begin, face.num_indices, i < from.face_material.count ? from.face_material.data[i] : 0});
       }
 
-      AU_TRY_DISCARD(add_layer(out, ELayer::Normal, ufbx_empty_string, from.vertex_normal));
+      AU_TRY_DISCARD(add_layer(out, LayerKind::Normal, ufbx_empty_string, from.vertex_normal));
       // Without all three, a tangent doesn't say which way the texture is turned.
       if (from.vertex_normal.exists && from.vertex_tangent.exists && from.vertex_bitangent.exists)
       {
-        AU_TRY_DISCARD(add_layer(out, ELayer::Tangent, ufbx_empty_string, from.vertex_tangent));
-        AU_TRY_DISCARD(add_layer(out, ELayer::Bitangent, ufbx_empty_string, from.vertex_bitangent));
+        AU_TRY_DISCARD(add_layer(out, LayerKind::Tangent, ufbx_empty_string, from.vertex_tangent));
+        AU_TRY_DISCARD(add_layer(out, LayerKind::Bitangent, ufbx_empty_string, from.vertex_bitangent));
       }
       for (const ufbx_uv_set &set : from.uv_sets)
-        AU_TRY_DISCARD(add_layer(out, ELayer::TexCoord, set.name, set.vertex_uv));
+        AU_TRY_DISCARD(add_layer(out, LayerKind::TexCoord, set.name, set.vertex_uv));
       for (const ufbx_color_set &set : from.color_sets)
-        AU_TRY_DISCARD(add_layer(out, ELayer::Color, set.name, set.vertex_color));
+        AU_TRY_DISCARD(add_layer(out, LayerKind::Color, set.name, set.vertex_color));
 
       if (from.skin_deformers.count != 0)
         out.skin = index_of(from.skin_deformers.data[0]);
@@ -338,11 +338,11 @@ namespace impw::internal::fbx
       return out;
     }
 
-    auto shading_of(ufbx_shader_type type) -> ELegacyShading
+    auto shading_of(ufbx_shader_type type) -> LegacyShading
     {
-      return type == UFBX_SHADER_FBX_LAMBERT                                      ? ELegacyShading::Lambert
-             : type == UFBX_SHADER_FBX_PHONG || type == UFBX_SHADER_BLENDER_PHONG ? ELegacyShading::Phong
-                                                                                  : ELegacyShading::Unknown;
+      return type == UFBX_SHADER_FBX_LAMBERT                                      ? LegacyShading::Lambert
+             : type == UFBX_SHADER_FBX_PHONG || type == UFBX_SHADER_BLENDER_PHONG ? LegacyShading::Phong
+                                                                                  : LegacyShading::Unknown;
     }
 
     auto material_of(const ufbx_material &from) -> MaterialRecord
@@ -407,8 +407,8 @@ namespace impw::internal::fbx
     auto camera_of(const ufbx_camera &from) -> Camera
     {
       Camera out{};
-      out.type = from.projection_mode == UFBX_PROJECTION_MODE_ORTHOGRAPHIC ? ECameraType::Orthographic
-                                                                           : ECameraType::Perspective;
+      out.type = from.projection_mode == UFBX_PROJECTION_MODE_ORTHOGRAPHIC ? CameraType::Orthographic
+                                                                           : CameraType::Perspective;
       out.yfov = f(from.field_of_view_deg.y) * RADIANS;
       out.aspect_ratio = f(from.aspect_ratio);
       out.xmag = f(from.orthographic_size.x) * 0.5f;
@@ -421,9 +421,9 @@ namespace impw::internal::fbx
     auto light_of(const ufbx_light &from) -> Light
     {
       Light out{};
-      out.type = from.type == UFBX_LIGHT_DIRECTIONAL ? ELightType::Directional
-                 : from.type == UFBX_LIGHT_SPOT      ? ELightType::Spot
-                                                     : ELightType::Point;
+      out.type = from.type == UFBX_LIGHT_DIRECTIONAL ? LightType::Directional
+                 : from.type == UFBX_LIGHT_SPOT      ? LightType::Spot
+                                                     : LightType::Point;
       out.color = vec3(from.color);
       out.intensity = from.cast_light ? f(from.intensity) : 0.0f;
       // FBX has the angle from side to side, and a Light has the one from the middle.
@@ -433,19 +433,19 @@ namespace impw::internal::fbx
     }
 
     /** @brief What the file says. ufbx only has the axes after its conversion. */
-    auto up_axis(const ufbx_props &settings) -> EUpAxis
+    auto up_axis(const ufbx_props &settings) -> UpAxis
     {
       const bool is_negative = ufbx_find_int(&settings, "UpAxisSign", 1) < 0;
       switch (ufbx_find_int(&settings, "UpAxis", -1))
       {
       case 0:
-        return is_negative ? EUpAxis::NegativeX : EUpAxis::PositiveX;
+        return is_negative ? UpAxis::NegativeX : UpAxis::PositiveX;
       case 1:
-        return is_negative ? EUpAxis::NegativeY : EUpAxis::PositiveY;
+        return is_negative ? UpAxis::NegativeY : UpAxis::PositiveY;
       case 2:
-        return is_negative ? EUpAxis::NegativeZ : EUpAxis::PositiveZ;
+        return is_negative ? UpAxis::NegativeZ : UpAxis::PositiveZ;
       default:
-        return EUpAxis::Unknown;
+        return UpAxis::Unknown;
       }
     }
 
@@ -456,11 +456,11 @@ namespace impw::internal::fbx
       case UFBX_ERROR_OUT_OF_MEMORY:
       case UFBX_ERROR_MEMORY_LIMIT:
       case UFBX_ERROR_ALLOCATION_LIMIT:
-        return make_error(EStatus::LimitExceeded, String("FBX: the file needs more memory than the limit"));
+        return Error::with_status(Status::LimitExceeded, String("FBX: the file needs more memory than the limit"));
       case UFBX_ERROR_NODE_DEPTH_LIMIT:
-        return make_error(EStatus::LimitExceeded, String("FBX: the nodes are deeper than the limit"));
+        return Error::with_status(Status::LimitExceeded, String("FBX: the nodes are deeper than the limit"));
       case UFBX_ERROR_UNSUPPORTED_VERSION:
-        return make_error(EStatus::Unsupported, String("FBX: this version of the format is not supported"));
+        return Error::with_status(Status::Unsupported, String("FBX: this version of the format is not supported"));
       default:
         return broken(StringView(error.description.data, error.description.length));
       }
@@ -619,4 +619,4 @@ namespace impw::internal::fbx
     AU_TRY_DISCARD(add_animations(*scene, limits.max_arena_bytes, tolerance, out));
     return out;
   }
-} // namespace impw::internal::fbx
+} // namespace impaws::internal::fbx

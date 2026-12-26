@@ -17,9 +17,10 @@
  * - Functions that can fail return an ImpawsStatus; 0 (IMPAWS_STATUS_OK) is success.
  * - Operations take an optional `ImpawsReport **out_report`. A report is produced on success and on
  *   failure; free it with impaws_report_destroy(). Pass NULL to ignore it.
- * - Every options and view struct starts with `uint32_t struct_size`. Set it to sizeof the struct
- *   (the IMPAWS_*_INIT macros do). Impaws reads or fills only the fields inside struct_size, and a zero field always
+ * - Every options and view struct starts with `uint32_t struct_size`. Get one from its function, such as
+ *   impaws_mesh_init(), which sets it. Impaws reads or fills only the fields inside struct_size, and a zero field
  *   means the default.
+ * - If a function fails, everything that it would have given out is NULL or 0.
  * - Records in a scene refer to each other by uint32_t index; IMPAWS_INVALID_INDEX means "none".
  * - Pointers handed out by the getters point into the scene and stay valid until
  *   impaws_scene_destroy(). The same call always returns the same pointers.
@@ -55,12 +56,19 @@
 #  define IMPAWS_API
 #endif
 
-/** @brief Sets struct_size, which is always the first member, and everything else to zero. */
+/* Defines a function that returns a struct with its struct_size set, and with zeros in everything else. */
 #if defined(__cplusplus)
-#  define IMPAWS_STRUCT_INIT(type) {sizeof(type)} /* C++ before C++20 has no designated initializers */
+#  define IMPAWS_ZEROS {}
 #else
-#  define IMPAWS_STRUCT_INIT(type) {.struct_size = sizeof(type)}
+#  define IMPAWS_ZEROS {0}
 #endif
+#define IMPAWS_DEFINE_INIT(type, name)           \
+  static inline type name(void)                  \
+  {                                              \
+    type value = IMPAWS_ZEROS;                   \
+    value.struct_size = (uint32_t) sizeof(type); \
+    return value;                                \
+  }
 
 #ifdef __cplusplus
 extern "C" {
@@ -108,6 +116,7 @@ IMPAWS_API void impaws_set_panic_hook(ImpawsPanicHook hook);
 /* Status                                                                     */
 /* -------------------------------------------------------------------------- */
 
+/** @brief Numbers that mean the same in all libraries of auxid-org. New ones may come. */
 typedef int32_t ImpawsStatus;
 #define IMPAWS_STATUS_OK 0
 #define IMPAWS_STATUS_INVALID_ARGUMENT 1  /**< The caller passed something invalid. */
@@ -119,6 +128,13 @@ typedef int32_t ImpawsStatus;
 #define IMPAWS_STATUS_VALIDATION_FAILED 7 /**< The validator rejected the scene. */
 #define IMPAWS_STATUS_CANCELLED 8         /**< The progress callback asked to stop. */
 #define IMPAWS_STATUS_INTERNAL 9          /**< A bug in Impaws. */
+#define IMPAWS_STATUS_NOT_FOUND 10        /**< Something that was asked for is not there. */
+#define IMPAWS_STATUS_TIMEOUT 11          /**< The time was over. */
+#define IMPAWS_STATUS_CLOSED 12           /**< The other side has closed. */
+#define IMPAWS_STATUS_PERMISSION_DENIED 13 /**< This program may not do that. */
+#define IMPAWS_STATUS_ALREADY_EXISTS 14   /**< It is there already. */
+#define IMPAWS_STATUS_INVALID_STATE 15    /**< Not possible now. */
+#define IMPAWS_STATUS_FAILED 16           /**< Something else. The text says what. */
 
 /** @brief A stable name for a status, such as "parse_error"; "unknown" for other values. */
 IMPAWS_API const char *impaws_status_name(ImpawsStatus status);
@@ -127,7 +143,7 @@ IMPAWS_API const char *impaws_status_name(ImpawsStatus status);
 /* Basic types                                                                */
 /* -------------------------------------------------------------------------- */
 
-typedef struct ImpawsStringView { const char *data; uint32_t size; } ImpawsStringView;
+typedef struct ImpawsText { const char *data; uint32_t size; } ImpawsText;
 /** @brief A byte buffer. Byte sizes are 64-bit. */
 typedef struct ImpawsBytes { const uint8_t *data; uint64_t size; } ImpawsBytes;
 
@@ -159,7 +175,7 @@ typedef struct ImpawsMetaRange { uint32_t begin, count; } ImpawsMetaRange;
 typedef struct ImpawsScene ImpawsScene;               /**< An imported scene. */
 typedef struct ImpawsReport ImpawsReport;             /**< Errors and warnings of one operation. */
 typedef struct ImpawsExportResult ImpawsExportResult; /**< The files written by an export. */
-typedef struct ImpawsDecodedImage ImpawsDecodedImage; /**< Pixels from impaws_image_decode. */
+typedef struct ImpawsDecodedImage ImpawsDecodedImage; /**< Pixels from impaws_scene_decode_image. */
 
 /* -------------------------------------------------------------------------- */
 /* Enums                                                                      */
@@ -337,8 +353,6 @@ typedef int32_t ImpawsPixelFormat;
 
 /**
  * @brief One error, warning or note.
- * @param domain, code The underlying Auxid error's domain (0 generic, 1 os, 2 fs, 3 net, 4 parse,
- * 5 app) and code.
  * @param message The full message, including the error's context chain.
  * @param source_file, byte_offset, line Where in the source it points; empty or 0 if unknown.
  */
@@ -347,18 +361,16 @@ typedef struct ImpawsReportEntry
   uint32_t struct_size;
   ImpawsSeverity severity;
   ImpawsStatus status;
-  int32_t domain;
-  int32_t code;
-  ImpawsStringView message;
-  ImpawsStringView source_file;
+  ImpawsText message;
+  ImpawsText source_file;
   uint64_t byte_offset;
   uint32_t line;
 } ImpawsReportEntry;
 
-#define IMPAWS_REPORT_ENTRY_INIT IMPAWS_STRUCT_INIT(ImpawsReportEntry)
+IMPAWS_DEFINE_INIT(ImpawsReportEntry, impaws_report_entry_init)
 
 /** @brief Number of entries in a report. 0 for NULL. */
-IMPAWS_API uint32_t impaws_report_entry_count(const ImpawsReport *report);
+IMPAWS_API uint32_t impaws_report_get_entry_count(const ImpawsReport *report);
 
 /** @brief Reads entry @p index. Strings stay valid until the report is destroyed. */
 IMPAWS_API ImpawsStatus impaws_report_get_entry(const ImpawsReport *report, uint32_t index, ImpawsReportEntry *out_entry);
@@ -367,10 +379,14 @@ IMPAWS_API ImpawsStatus impaws_report_get_entry(const ImpawsReport *report, uint
 IMPAWS_API void impaws_report_destroy(ImpawsReport *report);
 
 /* -------------------------------------------------------------------------- */
-/* Callbacks, file system, allocator, limits                                  */
+/* Callbacks, file system, limits                                             */
 /* -------------------------------------------------------------------------- */
 
-/** @brief Progress in [0, 1]. Return 0 to cancel (the operation fails with IMPAWS_STATUS_CANCELLED). */
+/**
+ * @brief Progress in [0, 1]. Return 0 to cancel (the operation fails with IMPAWS_STATUS_CANCELLED).
+ *
+ * For now it is only called between the steps of an operation, so a large file is read to its end first.
+ */
 typedef int32_t (*ImpawsProgressCallback)(void *user_data, float fraction);
 
 /** @brief Called for every report entry as soon as it is produced. The entry is only valid during the call. */
@@ -378,7 +394,8 @@ typedef void (*ImpawsLogCallback)(void *user_data, const ImpawsReportEntry *entr
 
 /**
  * @brief Callbacks for reading the files a model refers to. Paths are relative to the main file
- * and already checked against the sandbox. Every callback returns 0 on success.
+ * and already checked against the sandbox. Every callback returns 0 on success. If open succeeds but leaves *out_file
+ * NULL, Impaws reads that file itself, as it does without callbacks.
  */
 typedef struct ImpawsFileSystem
 {
@@ -390,14 +407,7 @@ typedef struct ImpawsFileSystem
   void (*close)(void *user_data, void *file);
 } ImpawsFileSystem;
 
-/** @brief An allocator. free() receives the size and alignment given to alloc(). */
-typedef struct ImpawsAllocator
-{
-  uint32_t struct_size;
-  void *user_data;
-  void *(*alloc)(void *user_data, size_t size, size_t align);
-  void (*free)(void *user_data, void *ptr, size_t size, size_t align);
-} ImpawsAllocator;
+IMPAWS_DEFINE_INIT(ImpawsFileSystem, impaws_file_system_init)
 
 /**
  * @brief Safety limits, passed to an operation by pointer (NULL: the defaults). A zero field means the
@@ -415,7 +425,7 @@ typedef struct ImpawsLimits
   uint32_t max_external_files;
 } ImpawsLimits;
 
-#define IMPAWS_LIMITS_INIT IMPAWS_STRUCT_INIT(ImpawsLimits)
+IMPAWS_DEFINE_INIT(ImpawsLimits, impaws_limits_init)
 
 /** @brief Fills @p out_limits with the default limits. */
 IMPAWS_API ImpawsStatus impaws_limits_get_defaults(ImpawsLimits *out_limits);
@@ -425,11 +435,11 @@ IMPAWS_API ImpawsStatus impaws_limits_get_defaults(ImpawsLimits *out_limits);
 /* -------------------------------------------------------------------------- */
 
 /**
- * @brief Import options. Zero means the default for every field.
- * @param scene_index glTF: which scene to import; 0 = the file's default, otherwise index + 1.
+ * @brief Import options. Zero means the default for every field but scene_index.
+ * @param scene_index glTF: which scene to import. IMPAWS_INVALID_INDEX, which impaws_import_options_init() sets, is the
+ * file's default.
  * @param curve_tolerance Allowed error when converting Euler and per-axis curves; 0 = 1e-4.
  * @param file_system NULL: the sandboxed default.
- * @param allocator NULL: Auxid's heap.
  */
 typedef struct ImpawsImportOptions
 {
@@ -439,14 +449,19 @@ typedef struct ImpawsImportOptions
   float curve_tolerance;
   const ImpawsLimits *limits; /**< NULL: the defaults */
   const ImpawsFileSystem *file_system;
-  const ImpawsAllocator *allocator;
   ImpawsProgressCallback progress;
   void *progress_user_data;
   ImpawsLogCallback log;
   void *log_user_data;
 } ImpawsImportOptions;
 
-#define IMPAWS_IMPORT_OPTIONS_INIT IMPAWS_STRUCT_INIT(ImpawsImportOptions)
+static inline ImpawsImportOptions impaws_import_options_init(void)
+{
+  ImpawsImportOptions value = IMPAWS_ZEROS;
+  value.struct_size = (uint32_t) sizeof(value);
+  value.scene_index = IMPAWS_INVALID_INDEX;
+  return value;
+}
 
 /**
  * @brief Imports a scene from memory.
@@ -456,12 +471,12 @@ typedef struct ImpawsImportOptions
  * @param out_scene Receives the scene on success, NULL on failure.
  * @param out_report Optional (may be NULL).
  */
-IMPAWS_API ImpawsStatus impaws_import_memory(const void *data, uint64_t size, const char *format_hint,
+IMPAWS_API ImpawsStatus impaws_scene_parse(const void *data, uint64_t size, const char *format_hint,
                                              const ImpawsImportOptions *options, ImpawsScene **out_scene,
                                              ImpawsReport **out_report);
 
-/** @brief Imports a scene from a file (UTF-8 path). Otherwise like impaws_import_memory. */
-IMPAWS_API ImpawsStatus impaws_import_file(const char *path, const ImpawsImportOptions *options,
+/** @brief Imports a scene from a file (UTF-8 path). Otherwise like impaws_scene_parse. */
+IMPAWS_API ImpawsStatus impaws_scene_load(const char *path, const ImpawsImportOptions *options,
                                            ImpawsScene **out_scene, ImpawsReport **out_report);
 
 /** @brief Frees a scene and everything in it. NULL is allowed. */
@@ -489,7 +504,7 @@ typedef struct ImpawsSceneCounts
   uint32_t metadata;
 } ImpawsSceneCounts;
 
-#define IMPAWS_SCENE_COUNTS_INIT IMPAWS_STRUCT_INIT(ImpawsSceneCounts)
+IMPAWS_DEFINE_INIT(ImpawsSceneCounts, impaws_scene_counts_init)
 
 IMPAWS_API ImpawsStatus impaws_scene_get_counts(const ImpawsScene *scene, ImpawsSceneCounts *out_counts);
 
@@ -498,9 +513,9 @@ typedef struct ImpawsSceneInfo
 {
   uint32_t struct_size;
   ImpawsFormat source_format;
-  ImpawsStringView format_version;
-  ImpawsStringView generator;
-  ImpawsStringView copyright;
+  ImpawsText format_version;
+  ImpawsText generator;
+  ImpawsText copyright;
   ImpawsUpAxis source_up_axis;
   ImpawsHandedness source_handedness;
   double source_unit_to_metres;
@@ -509,7 +524,7 @@ typedef struct ImpawsSceneInfo
   ImpawsMetaRange metadata;
 } ImpawsSceneInfo;
 
-#define IMPAWS_SCENE_INFO_INIT IMPAWS_STRUCT_INIT(ImpawsSceneInfo)
+IMPAWS_DEFINE_INIT(ImpawsSceneInfo, impaws_scene_info_init)
 
 IMPAWS_API ImpawsStatus impaws_scene_get_info(const ImpawsScene *scene, ImpawsSceneInfo *out_info);
 
@@ -518,7 +533,7 @@ IMPAWS_API ImpawsStatus impaws_scene_get_info(const ImpawsScene *scene, ImpawsSc
 typedef struct ImpawsNode
 {
   uint32_t struct_size;
-  ImpawsStringView name;
+  ImpawsText name;
   uint32_t parent;
   ImpawsU32Span children;
   ImpawsU32Span meshes;
@@ -533,7 +548,7 @@ typedef struct ImpawsNode
   ImpawsMetaRange metadata;
 } ImpawsNode;
 
-#define IMPAWS_NODE_INIT IMPAWS_STRUCT_INIT(ImpawsNode)
+IMPAWS_DEFINE_INIT(ImpawsNode, impaws_node_init)
 
 IMPAWS_API ImpawsStatus impaws_scene_get_node(const ImpawsScene *scene, uint32_t index, ImpawsNode *out_node);
 
@@ -545,7 +560,7 @@ typedef struct ImpawsIndexSpan { const void *data; uint32_t count; uint32_t inde
 typedef struct ImpawsMesh
 {
   uint32_t struct_size;
-  ImpawsStringView name;
+  ImpawsText name;
   ImpawsPrimitive primitive;
   uint32_t vertex_count;
   uint32_t material;
@@ -555,40 +570,40 @@ typedef struct ImpawsMesh
   ImpawsVec3Span positions;
   ImpawsVec3Span normals;
   ImpawsVec4Span tangents;
-  uint32_t uv_set_count;       /**< impaws_mesh_get_uv_set */
-  uint32_t color_set_count;    /**< impaws_mesh_get_color_set */
-  uint32_t skin_set_count;     /**< impaws_mesh_get_skin_set */
-  uint32_t morph_target_count; /**< impaws_mesh_get_morph_target */
+  uint32_t uv_set_count;       /**< impaws_scene_get_uv_set */
+  uint32_t color_set_count;    /**< impaws_scene_get_color_set */
+  uint32_t skin_set_count;     /**< impaws_scene_get_skin_set */
+  uint32_t morph_target_count; /**< impaws_scene_get_morph_target */
   ImpawsF32Span morph_default_weights;
-  uint32_t custom_attribute_count; /**< impaws_mesh_get_custom_attribute */
+  uint32_t custom_attribute_count; /**< impaws_scene_get_custom_attribute */
   ImpawsMetaRange metadata;
 } ImpawsMesh;
 
-#define IMPAWS_MESH_INIT IMPAWS_STRUCT_INIT(ImpawsMesh)
+IMPAWS_DEFINE_INIT(ImpawsMesh, impaws_mesh_init)
 
 IMPAWS_API ImpawsStatus impaws_scene_get_mesh(const ImpawsScene *scene, uint32_t index, ImpawsMesh *out_mesh);
 
 typedef struct ImpawsUvSet
 {
   uint32_t struct_size;
-  ImpawsStringView name;
+  ImpawsText name;
   ImpawsVec2Span uv;
 } ImpawsUvSet;
 
-#define IMPAWS_UV_SET_INIT IMPAWS_STRUCT_INIT(ImpawsUvSet)
+IMPAWS_DEFINE_INIT(ImpawsUvSet, impaws_uv_set_init)
 
-IMPAWS_API ImpawsStatus impaws_mesh_get_uv_set(const ImpawsScene *scene, uint32_t mesh, uint32_t set, ImpawsUvSet *out_set);
+IMPAWS_API ImpawsStatus impaws_scene_get_uv_set(const ImpawsScene *scene, uint32_t mesh, uint32_t set, ImpawsUvSet *out_set);
 
 typedef struct ImpawsColorSet
 {
   uint32_t struct_size;
-  ImpawsStringView name;
+  ImpawsText name;
   ImpawsVec4Span rgba; /**< Linear. */
 } ImpawsColorSet;
 
-#define IMPAWS_COLOR_SET_INIT IMPAWS_STRUCT_INIT(ImpawsColorSet)
+IMPAWS_DEFINE_INIT(ImpawsColorSet, impaws_color_set_init)
 
-IMPAWS_API ImpawsStatus impaws_mesh_get_color_set(const ImpawsScene *scene, uint32_t mesh, uint32_t set, ImpawsColorSet *out_set);
+IMPAWS_API ImpawsStatus impaws_scene_get_color_set(const ImpawsScene *scene, uint32_t mesh, uint32_t set, ImpawsColorSet *out_set);
 
 /** @brief Influences 4k to 4k + 3 of every vertex. joints are indices into the mesh's skeleton. */
 typedef struct ImpawsSkinSet
@@ -598,38 +613,38 @@ typedef struct ImpawsSkinSet
   ImpawsVec4Span weights;
 } ImpawsSkinSet;
 
-#define IMPAWS_SKIN_SET_INIT IMPAWS_STRUCT_INIT(ImpawsSkinSet)
+IMPAWS_DEFINE_INIT(ImpawsSkinSet, impaws_skin_set_init)
 
-IMPAWS_API ImpawsStatus impaws_mesh_get_skin_set(const ImpawsScene *scene, uint32_t mesh, uint32_t set, ImpawsSkinSet *out_set);
+IMPAWS_API ImpawsStatus impaws_scene_get_skin_set(const ImpawsScene *scene, uint32_t mesh, uint32_t set, ImpawsSkinSet *out_set);
 
 typedef struct ImpawsMorphTarget
 {
   uint32_t struct_size;
-  ImpawsStringView name;
+  ImpawsText name;
   ImpawsVec3Span position_deltas;
   ImpawsVec3Span normal_deltas;
   ImpawsVec3Span tangent_deltas;
 } ImpawsMorphTarget;
 
-#define IMPAWS_MORPH_TARGET_INIT IMPAWS_STRUCT_INIT(ImpawsMorphTarget)
+IMPAWS_DEFINE_INIT(ImpawsMorphTarget, impaws_morph_target_init)
 
-IMPAWS_API ImpawsStatus impaws_mesh_get_morph_target(const ImpawsScene *scene, uint32_t mesh, uint32_t target,
+IMPAWS_API ImpawsStatus impaws_scene_get_morph_target(const ImpawsScene *scene, uint32_t mesh, uint32_t target,
                                                      ImpawsMorphTarget *out_target);
 
 /** @brief data holds vertex_count * components values of type @p type, tightly packed. */
 typedef struct ImpawsCustomAttribute
 {
   uint32_t struct_size;
-  ImpawsStringView name;
+  ImpawsText name;
   ImpawsScalarType type;
   uint32_t components;
   const void *data;
   uint32_t vertex_count;
 } ImpawsCustomAttribute;
 
-#define IMPAWS_CUSTOM_ATTRIBUTE_INIT IMPAWS_STRUCT_INIT(ImpawsCustomAttribute)
+IMPAWS_DEFINE_INIT(ImpawsCustomAttribute, impaws_custom_attribute_init)
 
-IMPAWS_API ImpawsStatus impaws_mesh_get_custom_attribute(const ImpawsScene *scene, uint32_t mesh, uint32_t attribute,
+IMPAWS_API ImpawsStatus impaws_scene_get_custom_attribute(const ImpawsScene *scene, uint32_t mesh, uint32_t attribute,
                                                          ImpawsCustomAttribute *out_attribute);
 
 /* ---- Materials ---- */
@@ -724,7 +739,7 @@ typedef struct ImpawsLegacyParams
 typedef struct ImpawsMaterial
 {
   uint32_t struct_size;
-  ImpawsStringView name;
+  ImpawsText name;
   ImpawsAlphaMode alpha_mode;
   float alpha_cutoff;
   uint32_t flags;      /**< IMPAWS_MATERIAL_* */
@@ -754,7 +769,7 @@ typedef struct ImpawsMaterial
   ImpawsMetaRange metadata;
 } ImpawsMaterial;
 
-#define IMPAWS_MATERIAL_INIT IMPAWS_STRUCT_INIT(ImpawsMaterial)
+IMPAWS_DEFINE_INIT(ImpawsMaterial, impaws_material_init)
 
 IMPAWS_API ImpawsStatus impaws_scene_get_material(const ImpawsScene *scene, uint32_t index, ImpawsMaterial *out_material);
 
@@ -772,13 +787,13 @@ typedef struct ImpawsSampler
 typedef struct ImpawsTexture
 {
   uint32_t struct_size;
-  ImpawsStringView name;
+  ImpawsText name;
   uint32_t image;
   ImpawsSampler sampler;
   ImpawsMetaRange metadata;
 } ImpawsTexture;
 
-#define IMPAWS_TEXTURE_INIT IMPAWS_STRUCT_INIT(ImpawsTexture)
+IMPAWS_DEFINE_INIT(ImpawsTexture, impaws_texture_init)
 
 IMPAWS_API ImpawsStatus impaws_scene_get_texture(const ImpawsScene *scene, uint32_t index, ImpawsTexture *out_texture);
 
@@ -786,17 +801,17 @@ IMPAWS_API ImpawsStatus impaws_scene_get_texture(const ImpawsScene *scene, uint3
 typedef struct ImpawsImage
 {
   uint32_t struct_size;
-  ImpawsStringView name;
+  ImpawsText name;
   ImpawsImageSource source;
   ImpawsImageEncoding encoding;
   uint32_t width;  /**< 0 if unknown without decoding */
   uint32_t height;
   ImpawsBytes bytes;  /**< Embedded: the encoded file */
-  ImpawsStringView uri; /**< External: relative path */
+  ImpawsText uri; /**< External: relative path */
   ImpawsMetaRange metadata;
 } ImpawsImage;
 
-#define IMPAWS_IMAGE_INIT IMPAWS_STRUCT_INIT(ImpawsImage)
+IMPAWS_DEFINE_INIT(ImpawsImage, impaws_image_init)
 
 IMPAWS_API ImpawsStatus impaws_scene_get_image(const ImpawsScene *scene, uint32_t index, ImpawsImage *out_image);
 
@@ -805,7 +820,7 @@ IMPAWS_API ImpawsStatus impaws_scene_get_image(const ImpawsScene *scene, uint32_
 typedef struct ImpawsSkeleton
 {
   uint32_t struct_size;
-  ImpawsStringView name;
+  ImpawsText name;
   uint32_t root_node;
   ImpawsU32Span joint_nodes;   /**< joint -> node */
   ImpawsU32Span joint_parents; /**< parent joint, IMPAWS_INVALID_INDEX for roots; parent < joint */
@@ -813,7 +828,7 @@ typedef struct ImpawsSkeleton
   ImpawsMetaRange metadata;
 } ImpawsSkeleton;
 
-#define IMPAWS_SKELETON_INIT IMPAWS_STRUCT_INIT(ImpawsSkeleton)
+IMPAWS_DEFINE_INIT(ImpawsSkeleton, impaws_skeleton_init)
 
 IMPAWS_API ImpawsStatus impaws_scene_get_skeleton(const ImpawsScene *scene, uint32_t index, ImpawsSkeleton *out_skeleton);
 
@@ -822,15 +837,15 @@ IMPAWS_API ImpawsStatus impaws_scene_get_skeleton(const ImpawsScene *scene, uint
 typedef struct ImpawsAnimationClip
 {
   uint32_t struct_size;
-  ImpawsStringView name;
+  ImpawsText name;
   float duration; /**< seconds */
   ImpawsExtrapolation pre;
   ImpawsExtrapolation post;
-  uint32_t channel_count; /**< impaws_clip_get_channel */
+  uint32_t channel_count; /**< impaws_scene_get_channel */
   ImpawsMetaRange metadata;
 } ImpawsAnimationClip;
 
-#define IMPAWS_ANIMATION_CLIP_INIT IMPAWS_STRUCT_INIT(ImpawsAnimationClip)
+IMPAWS_DEFINE_INIT(ImpawsAnimationClip, impaws_animation_clip_init)
 
 IMPAWS_API ImpawsStatus impaws_scene_get_clip(const ImpawsScene *scene, uint32_t index, ImpawsAnimationClip *out_clip);
 
@@ -848,9 +863,9 @@ typedef struct ImpawsChannel
   ImpawsF32Span out_tangents;
 } ImpawsChannel;
 
-#define IMPAWS_CHANNEL_INIT IMPAWS_STRUCT_INIT(ImpawsChannel)
+IMPAWS_DEFINE_INIT(ImpawsChannel, impaws_channel_init)
 
-IMPAWS_API ImpawsStatus impaws_clip_get_channel(const ImpawsScene *scene, uint32_t clip, uint32_t channel, ImpawsChannel *out_channel);
+IMPAWS_API ImpawsStatus impaws_scene_get_channel(const ImpawsScene *scene, uint32_t clip, uint32_t channel, ImpawsChannel *out_channel);
 
 /** @brief data holds frame_count * joint_count * 12 floats. */
 typedef struct ImpawsBakedClip
@@ -865,7 +880,7 @@ typedef struct ImpawsBakedClip
   ImpawsF32Span data;
 } ImpawsBakedClip;
 
-#define IMPAWS_BAKED_CLIP_INIT IMPAWS_STRUCT_INIT(ImpawsBakedClip)
+IMPAWS_DEFINE_INIT(ImpawsBakedClip, impaws_baked_clip_init)
 
 IMPAWS_API ImpawsStatus impaws_scene_get_baked_clip(const ImpawsScene *scene, uint32_t index, ImpawsBakedClip *out_clip);
 
@@ -874,7 +889,7 @@ IMPAWS_API ImpawsStatus impaws_scene_get_baked_clip(const ImpawsScene *scene, ui
 typedef struct ImpawsCamera
 {
   uint32_t struct_size;
-  ImpawsStringView name;
+  ImpawsText name;
   ImpawsCameraType type;
   float yfov;
   float aspect_ratio;
@@ -885,14 +900,14 @@ typedef struct ImpawsCamera
   ImpawsMetaRange metadata;
 } ImpawsCamera;
 
-#define IMPAWS_CAMERA_INIT IMPAWS_STRUCT_INIT(ImpawsCamera)
+IMPAWS_DEFINE_INIT(ImpawsCamera, impaws_camera_init)
 
 IMPAWS_API ImpawsStatus impaws_scene_get_camera(const ImpawsScene *scene, uint32_t index, ImpawsCamera *out_camera);
 
 typedef struct ImpawsLight
 {
   uint32_t struct_size;
-  ImpawsStringView name;
+  ImpawsText name;
   ImpawsLightType type;
   ImpawsVec3 color;
   float intensity;
@@ -902,7 +917,7 @@ typedef struct ImpawsLight
   ImpawsMetaRange metadata;
 } ImpawsLight;
 
-#define IMPAWS_LIGHT_INIT IMPAWS_STRUCT_INIT(ImpawsLight)
+IMPAWS_DEFINE_INIT(ImpawsLight, impaws_light_init)
 
 IMPAWS_API ImpawsStatus impaws_scene_get_light(const ImpawsScene *scene, uint32_t index, ImpawsLight *out_light);
 
@@ -911,17 +926,17 @@ IMPAWS_API ImpawsStatus impaws_scene_get_light(const ImpawsScene *scene, uint32_
 typedef struct ImpawsMetadataEntry
 {
   uint32_t struct_size;
-  ImpawsStringView key;
+  ImpawsText key;
   ImpawsMetaType type;
   int32_t b;
   int64_t i;
   double f;
   ImpawsVec3 v;
-  ImpawsStringView string;
+  ImpawsText string;
   ImpawsBytes bytes;
 } ImpawsMetadataEntry;
 
-#define IMPAWS_METADATA_ENTRY_INIT IMPAWS_STRUCT_INIT(ImpawsMetadataEntry)
+IMPAWS_DEFINE_INIT(ImpawsMetadataEntry, impaws_metadata_entry_init)
 
 /** @brief Reads entry @p index of the scene's metadata table; ImpawsMetaRange fields point into it. */
 IMPAWS_API ImpawsStatus impaws_scene_get_metadata(const ImpawsScene *scene, uint32_t index, ImpawsMetadataEntry *out_entry);
@@ -941,17 +956,16 @@ typedef struct ImpawsProcessOptions
   float bake_frame_rate;          /**< 0 = 30 */
   ImpawsBakeLayout bake_layout;   /**< 0 = local TRS */
   const ImpawsLimits *limits; /**< NULL: the defaults */
-  const ImpawsAllocator *allocator;
   ImpawsProgressCallback progress;
   void *progress_user_data;
   ImpawsLogCallback log;
   void *log_user_data;
 } ImpawsProcessOptions;
 
-#define IMPAWS_PROCESS_OPTIONS_INIT IMPAWS_STRUCT_INIT(ImpawsProcessOptions)
+IMPAWS_DEFINE_INIT(ImpawsProcessOptions, impaws_process_options_init)
 
 /** @brief Runs processing steps and returns a new scene. The input stays valid and unchanged. */
-IMPAWS_API ImpawsStatus impaws_process(const ImpawsScene *scene, const ImpawsProcessOptions *options,
+IMPAWS_API ImpawsStatus impaws_scene_process(const ImpawsScene *scene, const ImpawsProcessOptions *options,
                                        ImpawsScene **out_scene, ImpawsReport **out_report);
 
 /* -------------------------------------------------------------------------- */
@@ -962,31 +976,30 @@ typedef struct ImpawsExportOptions
 {
   uint32_t struct_size;
   uint32_t flags; /**< IMPAWS_EXPORT_* */
-  const ImpawsAllocator *allocator;
   ImpawsLogCallback log;
   void *log_user_data;
 } ImpawsExportOptions;
 
-#define IMPAWS_EXPORT_OPTIONS_INIT IMPAWS_STRUCT_INIT(ImpawsExportOptions)
+IMPAWS_DEFINE_INIT(ImpawsExportOptions, impaws_export_options_init)
 
 /** @brief Exports to memory. The result holds one or more files, main file first. */
-IMPAWS_API ImpawsStatus impaws_export_memory(const ImpawsScene *scene, ImpawsFormat format, const ImpawsExportOptions *options,
+IMPAWS_API ImpawsStatus impaws_scene_export_memory(const ImpawsScene *scene, ImpawsFormat format, const ImpawsExportOptions *options,
                                              ImpawsExportResult **out_result, ImpawsReport **out_report);
 
 /** @brief Exports to a file (UTF-8 path; its extension picks the format). Extra files are written next to it. */
-IMPAWS_API ImpawsStatus impaws_export_file(const ImpawsScene *scene, const char *path, const ImpawsExportOptions *options,
+IMPAWS_API ImpawsStatus impaws_scene_export_file(const ImpawsScene *scene, const char *path, const ImpawsExportOptions *options,
                                            ImpawsReport **out_report);
 
 typedef struct ImpawsExportedFile
 {
   uint32_t struct_size;
-  ImpawsStringView name;
+  ImpawsText name;
   ImpawsBytes bytes;
 } ImpawsExportedFile;
 
-#define IMPAWS_EXPORTED_FILE_INIT IMPAWS_STRUCT_INIT(ImpawsExportedFile)
+IMPAWS_DEFINE_INIT(ImpawsExportedFile, impaws_exported_file_init)
 
-IMPAWS_API uint32_t impaws_export_result_file_count(const ImpawsExportResult *result);
+IMPAWS_API uint32_t impaws_export_result_get_file_count(const ImpawsExportResult *result);
 IMPAWS_API ImpawsStatus impaws_export_result_get_file(const ImpawsExportResult *result, uint32_t index, ImpawsExportedFile *out_file);
 IMPAWS_API void impaws_export_result_destroy(ImpawsExportResult *result);
 
@@ -1004,10 +1017,10 @@ typedef struct ImpawsDecodeOptions
   const ImpawsFileSystem *file_system; /**< For external images. NULL: the sandboxed default. */
 } ImpawsDecodeOptions;
 
-#define IMPAWS_DECODE_OPTIONS_INIT IMPAWS_STRUCT_INIT(ImpawsDecodeOptions)
+IMPAWS_DEFINE_INIT(ImpawsDecodeOptions, impaws_decode_options_init)
 
 /** @brief Decodes image @p image of a scene. The scene isn't changed. */
-IMPAWS_API ImpawsStatus impaws_image_decode(const ImpawsScene *scene, uint32_t image, const ImpawsDecodeOptions *options,
+IMPAWS_API ImpawsStatus impaws_scene_decode_image(const ImpawsScene *scene, uint32_t image, const ImpawsDecodeOptions *options,
                                             ImpawsDecodedImage **out_image, ImpawsReport **out_report);
 
 /** @brief pixels holds width * height pixels, rows top to bottom, tightly packed. */
@@ -1020,7 +1033,7 @@ typedef struct ImpawsDecodedImageView
   ImpawsBytes pixels;
 } ImpawsDecodedImageView;
 
-#define IMPAWS_DECODED_IMAGE_VIEW_INIT IMPAWS_STRUCT_INIT(ImpawsDecodedImageView)
+IMPAWS_DEFINE_INIT(ImpawsDecodedImageView, impaws_decoded_image_view_init)
 
 IMPAWS_API ImpawsStatus impaws_decoded_image_get_view(const ImpawsDecodedImage *image, ImpawsDecodedImageView *out_view);
 IMPAWS_API void impaws_decoded_image_destroy(ImpawsDecodedImage *image);

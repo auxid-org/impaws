@@ -16,7 +16,7 @@ module;
 
 /**
  * @file impaws-definitions.cppm
- * @brief Public types of Impaws: the scene records, options, reports and results (namespace impw).
+ * @brief Public types of Impaws: the scene records, options, reports and results (namespace impaws).
  * @module impaws.definitions
  */
 
@@ -25,7 +25,7 @@ export module impaws.definitions;
 import auxid;
 export import iamath;
 
-export namespace impw
+export namespace impaws
 {
   using namespace au;
 
@@ -46,29 +46,11 @@ export namespace impw
   constexpr u32 VERSION = (VERSION_MAJOR << 22) | (VERSION_MINOR << 12) | VERSION_PATCH;
 
   // -----------------------------------------------------------------------------
-  // Status and reports
+  // Reports
   // -----------------------------------------------------------------------------
 
-  /**
-   * @brief Coarse result categories. An Impaws failure is an au::Error in ErrorDomain::App whose
-   * code is one of these values; the C API returns the same values as ImpawsStatus.
-   */
-  enum class EStatus : i32
-  {
-    Ok = 0,
-    InvalidArgument = 1,  ///< The caller passed something invalid.
-    OutOfMemory = 2,      ///< An allocation failed, or the arena limit was reached.
-    IoError = 3,          ///< Reading or writing a file (or a FileSystem callback) failed.
-    Unsupported = 4,      ///< Unknown format, or a feature Impaws doesn't support.
-    ParseError = 5,       ///< The input is malformed.
-    LimitExceeded = 6,    ///< A value in Limits was exceeded.
-    ValidationFailed = 7, ///< The validator rejected the scene.
-    Cancelled = 8,        ///< The progress callback asked to stop.
-    Internal = 9,         ///< A bug in Impaws.
-  };
-
   /** @brief How serious a report entry is. */
-  enum class ESeverity : i32
+  enum class Severity : i32
   {
     Info = 0,
     Warning = 1,
@@ -92,23 +74,19 @@ export namespace impw
    * @brief One error, warning or note produced by an operation.
    * @param severity Info, Warning or Error.
    * @param status The status category.
-   * @param domain Domain of the underlying au::Error.
-   * @param code Code of the underlying au::Error.
    * @param message The full message, including the context chain of the underlying error.
    * @param location Where in the source the entry points.
    */
   struct ReportEntry
   {
-    ESeverity severity{ESeverity::Info};
-    EStatus status{EStatus::Ok};
-    ErrorDomain domain{ErrorDomain::App};
-    i32 code{0};
+    Severity severity{Severity::Info};
+    Status status{Status::Ok};
     String message{};
     SourceLocation location{};
   };
 
   /**
-   * @brief Collects the errors and warnings of one operation. Pass a pointer to one to any
+   * @brief Collects the errors and warnings of one operation. Pass one to any
    * operation; it is filled on success and on failure.
    */
   class Report
@@ -120,12 +98,12 @@ public:
       return m_entries;
     }
 
-    /** @brief True if any entry has ESeverity::Error. */
+    /** @brief True if any entry has Severity::Error. */
     [[nodiscard]] auto has_errors() const -> bool
     {
       for (const ReportEntry &entry : m_entries)
       {
-        if (entry.severity == ESeverity::Error)
+        if (entry.severity == Severity::Error)
           return true;
       }
       return false;
@@ -152,7 +130,7 @@ private:
   // -----------------------------------------------------------------------------
 
   /** @brief File formats Impaws knows about. */
-  enum class EFormat : i32
+  enum class Format : i32
   {
     Unknown = 0,
     Gltf = 1, ///< glTF 2.0, JSON with external or data-URI buffers.
@@ -164,7 +142,7 @@ private:
   };
 
   /** @brief Up axis of a source file, before conversion to +Y up. */
-  enum class EUpAxis : i32
+  enum class UpAxis : i32
   {
     Unknown = 0,
     PositiveX,
@@ -176,7 +154,7 @@ private:
   };
 
   /** @brief Handedness of a source file, before conversion to right-handed. */
-  enum class EHandedness : i32
+  enum class Handedness : i32
   {
     Unknown = 0,
     Right,
@@ -188,7 +166,7 @@ private:
   // -----------------------------------------------------------------------------
 
   /** @brief Per-node flags. */
-  enum class ENodeFlags : u32
+  enum class NodeFlags : u32
   {
     None = 0,
     /** The source matrix had shear: local_matrix is the source of truth and the TRS is the
@@ -197,7 +175,7 @@ private:
   };
 
   /** @brief Per-material flags. */
-  enum class EMaterialFlags : u32
+  enum class MaterialFlags : u32
   {
     None = 0,
     DoubleSided = 0x1,
@@ -205,7 +183,7 @@ private:
   };
 
   /** @brief Which optional blocks of a Material are present. */
-  enum class EMaterialExtensions : u32
+  enum class MaterialExtensions : u32
   {
     None = 0,
     Ior = 0x1,                ///< KHR_materials_ior
@@ -221,7 +199,7 @@ private:
   };
 
   /** @brief Options that change what an import does. */
-  enum class EImportFlags : u32
+  enum class ImportFlags : u32
   {
     None = 0,
     /** Don't read any file other than the one being imported (no .mtl, .bin or textures). */
@@ -232,7 +210,7 @@ private:
   };
 
   /** @brief Optional processing steps run by process(). */
-  enum class EProcessSteps : u32
+  enum class ProcessSteps : u32
   {
     None = 0,
     GenerateNormals = 0x1,       ///< Only for meshes without normals.
@@ -251,7 +229,7 @@ private:
   };
 
   /** @brief Options that change what an export does. */
-  enum class EExportFlags : u32
+  enum class ExportFlags : u32
   {
     None = 0,
     Ascii = 0x1,       ///< STL and PLY: write the text form instead of binary.
@@ -260,9 +238,9 @@ private:
 
   /** @brief Bitwise OR for Impaws flag enums. */
   template<typename E>
-    requires(std::is_same_v<E, ENodeFlags> || std::is_same_v<E, EMaterialFlags> ||
-             std::is_same_v<E, EMaterialExtensions> || std::is_same_v<E, EImportFlags> ||
-             std::is_same_v<E, EProcessSteps> || std::is_same_v<E, EExportFlags>)
+    requires(std::is_same_v<E, NodeFlags> || std::is_same_v<E, MaterialFlags> ||
+             std::is_same_v<E, MaterialExtensions> || std::is_same_v<E, ImportFlags> ||
+             std::is_same_v<E, ProcessSteps> || std::is_same_v<E, ExportFlags>)
   [[nodiscard]] constexpr auto operator|(E a, E b) -> E
   {
     return static_cast<E>(static_cast<u32>(a) | static_cast<u32>(b));
@@ -270,9 +248,9 @@ private:
 
   /** @brief Bitwise AND for Impaws flag enums. */
   template<typename E>
-    requires(std::is_same_v<E, ENodeFlags> || std::is_same_v<E, EMaterialFlags> ||
-             std::is_same_v<E, EMaterialExtensions> || std::is_same_v<E, EImportFlags> ||
-             std::is_same_v<E, EProcessSteps> || std::is_same_v<E, EExportFlags>)
+    requires(std::is_same_v<E, NodeFlags> || std::is_same_v<E, MaterialFlags> ||
+             std::is_same_v<E, MaterialExtensions> || std::is_same_v<E, ImportFlags> ||
+             std::is_same_v<E, ProcessSteps> || std::is_same_v<E, ExportFlags>)
   [[nodiscard]] constexpr auto operator&(E a, E b) -> E
   {
     return static_cast<E>(static_cast<u32>(a) & static_cast<u32>(b));
@@ -280,9 +258,9 @@ private:
 
   /** @brief True if every bit of @p flag is set in @p flags. */
   template<typename E>
-    requires(std::is_same_v<E, ENodeFlags> || std::is_same_v<E, EMaterialFlags> ||
-             std::is_same_v<E, EMaterialExtensions> || std::is_same_v<E, EImportFlags> ||
-             std::is_same_v<E, EProcessSteps> || std::is_same_v<E, EExportFlags>)
+    requires(std::is_same_v<E, NodeFlags> || std::is_same_v<E, MaterialFlags> ||
+             std::is_same_v<E, MaterialExtensions> || std::is_same_v<E, ImportFlags> ||
+             std::is_same_v<E, ProcessSteps> || std::is_same_v<E, ExportFlags>)
   [[nodiscard]] constexpr auto has_flag(E flags, E flag) -> bool
   {
     return (static_cast<u32>(flags) & static_cast<u32>(flag)) == static_cast<u32>(flag);
@@ -293,7 +271,7 @@ private:
   // -----------------------------------------------------------------------------
 
   /** @brief Type of a metadata value. */
-  enum class EMetaType : i32
+  enum class MetaType : i32
   {
     Bool = 0,
     I64,
@@ -326,7 +304,7 @@ private:
   struct AU_LIFETIME(arena) MetadataEntry
   {
     StringView AU_IN(arena) key{};
-    EMetaType type{EMetaType::Bool};
+    MetaType type{MetaType::Bool};
     bool b{false};
     i64 i{0};
     f64 f{0.0};
@@ -357,7 +335,7 @@ private:
    * @param translation, rotation, scale The local transform; the master copy, which animation targets.
    * @param local_matrix The local transform as a matrix (pre-computed from the TRS at rest).
    * @param world_matrix parent.world_matrix * local_matrix.
-   * @param flags See ENodeFlags.
+   * @param flags See NodeFlags.
    * @param metadata Range in SceneData::metadata.
    */
   struct AU_LIFETIME(arena) Node
@@ -376,7 +354,7 @@ private:
     iamath::mat4 local_matrix{};
     iamath::mat4 world_matrix{};
 
-    ENodeFlags flags{ENodeFlags::None};
+    NodeFlags flags{NodeFlags::None};
     MetaRange metadata{};
   };
 
@@ -385,7 +363,7 @@ private:
   // -----------------------------------------------------------------------------
 
   /** @brief Primitive type of a mesh. */
-  enum class EPrimitive : i32
+  enum class Primitive : i32
   {
     Points = 0,
     Lines = 1,
@@ -393,7 +371,7 @@ private:
   };
 
   /** @brief Component type of a custom vertex attribute. */
-  enum class EScalarType : i32
+  enum class ScalarType : i32
   {
     F32 = 0,
     U8,
@@ -477,7 +455,7 @@ private:
   struct AU_LIFETIME(arena) CustomAttribute
   {
     StringView AU_IN(arena) name{};
-    EScalarType type{EScalarType::F32};
+    ScalarType type{ScalarType::F32};
     u32 components{1};
     Span<const u8> AU_IN(arena) bytes{};
   };
@@ -506,7 +484,7 @@ private:
   struct AU_LIFETIME(arena) Mesh
   {
     StringView AU_IN(arena) name{};
-    EPrimitive primitive{EPrimitive::Triangles};
+    Primitive primitive{Primitive::Triangles};
     u32 vertex_count{0};
     u32 material{0};
     u32 skeleton{INVALID_INDEX};
@@ -535,7 +513,7 @@ private:
   // -----------------------------------------------------------------------------
 
   /** @brief How alpha is used (glTF). */
-  enum class EAlphaMode : i32
+  enum class AlphaMode : i32
   {
     Opaque = 0,
     Mask = 1,
@@ -543,7 +521,7 @@ private:
   };
 
   /** @brief The shading model a legacy material came from. */
-  enum class ELegacyShading : i32
+  enum class LegacyShading : i32
   {
     Unknown = 0,
     Lambert,
@@ -648,7 +626,7 @@ private:
    */
   struct LegacyParams
   {
-    ELegacyShading shading{ELegacyShading::Unknown};
+    LegacyShading shading{LegacyShading::Unknown};
     iamath::vec3 diffuse{};
     iamath::vec3 specular{};
     iamath::vec3 ambient{};
@@ -671,10 +649,10 @@ private:
   struct AU_LIFETIME(arena) Material
   {
     StringView AU_IN(arena) name{};
-    EAlphaMode alpha_mode{EAlphaMode::Opaque};
+    AlphaMode alpha_mode{AlphaMode::Opaque};
     f32 alpha_cutoff{0.5f};
-    EMaterialFlags flags{EMaterialFlags::None};
-    EMaterialExtensions extensions{EMaterialExtensions::None};
+    MaterialFlags flags{MaterialFlags::None};
+    MaterialExtensions extensions{MaterialExtensions::None};
 
     iamath::vec4 base_color_factor{1.0f, 1.0f, 1.0f, 1.0f};
     TextureRef base_color_texture{};
@@ -705,14 +683,14 @@ private:
   // -----------------------------------------------------------------------------
 
   /** @brief Texture filter (glTF sampler). */
-  enum class EFilter : i32
+  enum class Filter : i32
   {
     Linear = 0,
     Nearest = 1,
   };
 
   /** @brief Mipmap mode (glTF sampler). */
-  enum class EMipmapMode : i32
+  enum class MipmapMode : i32
   {
     None = 0,
     Nearest = 1,
@@ -720,7 +698,7 @@ private:
   };
 
   /** @brief Texture wrap mode (glTF sampler). */
-  enum class EWrap : i32
+  enum class Wrap : i32
   {
     Repeat = 0,
     ClampToEdge = 1,
@@ -730,11 +708,11 @@ private:
   /** @brief Sampler state of a texture. */
   struct Sampler
   {
-    EFilter mag_filter{EFilter::Linear};
-    EFilter min_filter{EFilter::Linear};
-    EMipmapMode mipmap_mode{EMipmapMode::Linear};
-    EWrap wrap_u{EWrap::Repeat};
-    EWrap wrap_v{EWrap::Repeat};
+    Filter mag_filter{Filter::Linear};
+    Filter min_filter{Filter::Linear};
+    MipmapMode mipmap_mode{MipmapMode::Linear};
+    Wrap wrap_u{Wrap::Repeat};
+    Wrap wrap_v{Wrap::Repeat};
   };
 
   /**
@@ -753,14 +731,14 @@ private:
   };
 
   /** @brief Where an image's data is. */
-  enum class EImageSource : i32
+  enum class ImageSource : i32
   {
     Embedded = 0, ///< In ImageData::bytes.
     External = 1, ///< A file next to the source, named by ImageData::uri. Impaws never loads it.
   };
 
   /** @brief Encoding of an image's bytes. */
-  enum class EImageEncoding : i32
+  enum class ImageEncoding : i32
   {
     Unknown = 0,
     Png,
@@ -785,8 +763,8 @@ private:
   struct AU_LIFETIME(arena) ImageData
   {
     StringView AU_IN(arena) name{};
-    EImageSource source{EImageSource::Embedded};
-    EImageEncoding encoding{EImageEncoding::Unknown};
+    ImageSource source{ImageSource::Embedded};
+    ImageEncoding encoding{ImageEncoding::Unknown};
     u32 width{0};
     u32 height{0};
     Span<const u8> AU_IN(arena) bytes{};
@@ -819,7 +797,7 @@ private:
   };
 
   /** @brief What happens outside a clip's key range. */
-  enum class EExtrapolation : i32
+  enum class Extrapolation : i32
   {
     Constant = 0,
     Repeat = 1,
@@ -827,7 +805,7 @@ private:
   };
 
   /** @brief The node property a channel animates. */
-  enum class EChannelPath : i32
+  enum class ChannelPath : i32
   {
     Translation = 0,  ///< 3 floats per key.
     Rotation = 1,     ///< 4 floats per key: a unit quaternion x, y, z, w, sign-continuous.
@@ -836,7 +814,7 @@ private:
   };
 
   /** @brief Interpolation between keys. */
-  enum class EInterpolation : i32
+  enum class Interpolation : i32
   {
     Step = 0,
     Linear = 1,
@@ -848,7 +826,7 @@ private:
    * @param node Target node.
    * @param path The property.
    * @param interpolation Step, Linear or CubicSpline.
-   * @param width Floats per key (see EChannelPath).
+   * @param width Floats per key (see ChannelPath).
    * @param times Key times in seconds, strictly increasing.
    * @param values key_count * width floats.
    * @param in_tangents CubicSpline only: same shape as values. Otherwise empty.
@@ -857,8 +835,8 @@ private:
   struct AU_LIFETIME(arena) Channel
   {
     u32 node{INVALID_INDEX};
-    EChannelPath path{EChannelPath::Translation};
-    EInterpolation interpolation{EInterpolation::Linear};
+    ChannelPath path{ChannelPath::Translation};
+    Interpolation interpolation{Interpolation::Linear};
     u32 width{3};
     Span<const f32> AU_IN(arena) times{};
     Span<const f32> AU_IN(arena) values{};
@@ -878,21 +856,21 @@ private:
   {
     StringView AU_IN(arena) name{};
     f32 duration{0.0f};
-    EExtrapolation pre{EExtrapolation::Constant};
-    EExtrapolation post{EExtrapolation::Constant};
+    Extrapolation pre{Extrapolation::Constant};
+    Extrapolation post{Extrapolation::Constant};
     Span<const Channel AU_IN(arena)> AU_IN(arena) channels{};
     MetaRange metadata{};
   };
 
   /** @brief Layout of a baked clip. Both use 12 floats per joint per frame. */
-  enum class EBakeLayout : i32
+  enum class BakeLayout : i32
   {
     LocalTrs = 0,     ///< Translation (3), rotation (4), scale (3), 2 floats of padding.
     SkinMatrices = 1, ///< world * inverse_bind as a column-major mat3x4.
   };
 
   /**
-   * @brief A clip sampled at a fixed rate for one skeleton (EProcessSteps::BakeAnimation).
+   * @brief A clip sampled at a fixed rate for one skeleton (ProcessSteps::BakeAnimation).
    * @param clip Source clip index.
    * @param skeleton Skeleton index.
    * @param frame_rate Frames per second.
@@ -908,7 +886,7 @@ private:
     f32 frame_rate{30.0f};
     u32 frame_count{0};
     u32 joint_count{0};
-    EBakeLayout layout{EBakeLayout::LocalTrs};
+    BakeLayout layout{BakeLayout::LocalTrs};
     Span<const f32> AU_IN(arena) data{};
   };
 
@@ -917,7 +895,7 @@ private:
   // -----------------------------------------------------------------------------
 
   /** @brief Camera projection. */
-  enum class ECameraType : i32
+  enum class CameraType : i32
   {
     Perspective = 0,
     Orthographic = 1,
@@ -933,7 +911,7 @@ private:
   struct AU_LIFETIME(arena) Camera
   {
     StringView AU_IN(arena) name{};
-    ECameraType type{ECameraType::Perspective};
+    CameraType type{CameraType::Perspective};
     f32 yfov{0.8f};
     f32 aspect_ratio{0.0f};
     f32 xmag{1.0f};
@@ -944,7 +922,7 @@ private:
   };
 
   /** @brief Light type (KHR_lights_punctual). */
-  enum class ELightType : i32
+  enum class LightType : i32
   {
     Directional = 0,
     Point = 1,
@@ -961,7 +939,7 @@ private:
   struct AU_LIFETIME(arena) Light
   {
     StringView AU_IN(arena) name{};
-    ELightType type{ELightType::Point};
+    LightType type{LightType::Point};
     iamath::vec3 color{1.0f, 1.0f, 1.0f};
     f32 intensity{1.0f};
     f32 range{0.0f};
@@ -980,12 +958,12 @@ private:
    */
   struct AU_LIFETIME(arena) SceneInfo
   {
-    EFormat source_format{EFormat::Unknown};
+    Format source_format{Format::Unknown};
     StringView AU_IN(arena) format_version{};
     StringView AU_IN(arena) generator{};
     StringView AU_IN(arena) copyright{};
-    EUpAxis source_up_axis{EUpAxis::Unknown};
-    EHandedness source_handedness{EHandedness::Unknown};
+    UpAxis source_up_axis{UpAxis::Unknown};
+    Handedness source_handedness{Handedness::Unknown};
     f64 source_unit_to_metres{1.0};
   };
 
@@ -997,7 +975,7 @@ private:
   struct AU_LIFETIME(arena) SceneData
   {
     SceneInfo AU_IN(arena) info{};
-    iamath::dvec3 origin{}; ///< Offset removed by EImportFlags::RebaseLargeCoordinates.
+    iamath::dvec3 origin{}; ///< Offset removed by ImportFlags::RebaseLargeCoordinates.
 
     Span<const Node AU_IN(arena)> AU_IN(arena) nodes{}; ///< Depth-first pre-order.
     Span<const u32> AU_IN(arena) root_nodes{};          ///< Several roots allowed.
@@ -1008,7 +986,7 @@ private:
     Span<const ImageData AU_IN(arena)> AU_IN(arena) images{};
     Span<const Skeleton AU_IN(arena)> AU_IN(arena) skeletons{};
     Span<const AnimationClip AU_IN(arena)> AU_IN(arena) clips{};
-    Span<const BakedClip AU_IN(arena)> AU_IN(arena) baked_clips{}; ///< Empty unless EProcessSteps::BakeAnimation ran.
+    Span<const BakedClip AU_IN(arena)> AU_IN(arena) baked_clips{}; ///< Empty unless ProcessSteps::BakeAnimation ran.
     Span<const Camera AU_IN(arena)> AU_IN(arena) cameras{};
     Span<const Light AU_IN(arena)> AU_IN(arena) lights{};
 
@@ -1036,7 +1014,7 @@ public:
     /**
      * @brief Reads a file that the model refers to (.mtl, .bin, textures).
      * @param path Relative to the main file, and already checked: it doesn't leave its directory.
-     * @param max_bytes Fail with EStatus::LimitExceeded if the file is larger.
+     * @param max_bytes Fail with Status::LimitExceeded if the file is larger.
      * @return The contents or an error. An empty Option leaves the file to the sandboxed default.
      */
     [[nodiscard]] virtual auto read_file(StringView path, u64 max_bytes) -> Result<Option<Vec<u8>>>
@@ -1047,9 +1025,10 @@ public:
     }
 
     /**
-     * @brief Called with the progress of the operation.
+     * @brief Called with the progress of the operation. For now only between its steps, so a large file is read to its
+     * end before the operation can stop.
      * @param fraction Progress in [0, 1].
-     * @return false to cancel the operation (it then fails with EStatus::Cancelled).
+     * @return false to cancel the operation (it then fails with Status::Cancelled).
      */
     [[nodiscard]] virtual auto progress(f32 fraction) -> bool
     {
@@ -1070,7 +1049,7 @@ public:
 
   /**
    * @brief Safety limits for one operation. Exceeding any of them fails with
-   * EStatus::LimitExceeded.
+   * Status::LimitExceeded.
    */
   struct Limits
   {
@@ -1083,45 +1062,45 @@ public:
     u32 max_external_files{1024};      ///< Files read in addition to the main one.
   };
 
-  /** @brief Options for import_memory() and import_file(). */
+  /** @brief Options for Scene::load() and Scene::parse(). */
   struct ImportOptions
   {
-    EImportFlags flags{EImportFlags::None};
+    ImportFlags flags{ImportFlags::None};
     u32 scene_index{INVALID_INDEX}; ///< glTF: which scene to import; INVALID_INDEX = the file's default.
     f32 curve_tolerance{1.0e-4f};   ///< Allowed error when converting Euler and per-axis curves.
     Limits limits{};
   };
 
-  /** @brief Options for process(). */
+  /** @brief Options for Scene::process(). */
   struct ProcessOptions
   {
-    EProcessSteps steps{EProcessSteps::None};
+    ProcessSteps steps{ProcessSteps::None};
     f32 normal_smoothing_angle{1.0472f}; ///< GenerateNormals: radians (60 degrees).
     f32 weld_epsilon{0.0f};              ///< WeldVertices: 0 = exact.
     u32 max_weights{4};                  ///< LimitWeights.
     f32 bake_frame_rate{30.0f};          ///< BakeAnimation.
-    EBakeLayout bake_layout{EBakeLayout::LocalTrs};
+    BakeLayout bake_layout{BakeLayout::LocalTrs};
     Limits limits{};
   };
 
-  /** @brief Options for export_memory() and export_file(). */
+  /** @brief Options for Scene::export_memory() and Scene::export_file(). */
   struct ExportOptions
   {
-    EExportFlags flags{EExportFlags::None};
+    ExportFlags flags{ExportFlags::None};
   };
 
   /** @brief Pixel format of a decoded image. */
-  enum class EPixelFormat : i32
+  enum class PixelFormat : i32
   {
     Rgba8 = 0,   ///< 8 bits per channel, as stored (sRGB stays sRGB).
     Rgba16 = 1,  ///< 16 bits per channel.
     Rgba32F = 2, ///< 32-bit float per channel.
   };
 
-  /** @brief Options for decode_image(). */
+  /** @brief Options for Scene::decode_image(). */
   struct DecodeOptions
   {
-    EPixelFormat format{EPixelFormat::Rgba8};
+    PixelFormat format{PixelFormat::Rgba8};
     u32 resize_width{0};  ///< 0: keep the image's width (stb_image_resize2 is used otherwise).
     u32 resize_height{0}; ///< 0: keep the image's height.
     Limits limits{};
@@ -1139,7 +1118,7 @@ public:
   };
 
   /**
-   * @brief Pixels from decode_image(), owned by the caller.
+   * @brief Pixels from Scene::decode_image(), owned by the caller.
    * @param width, height Size in pixels.
    * @param format Pixel format.
    * @param pixels width * height pixels, rows top to bottom, tightly packed.
@@ -1148,10 +1127,10 @@ public:
   {
     u32 width{0};
     u32 height{0};
-    EPixelFormat format{EPixelFormat::Rgba8};
+    PixelFormat format{PixelFormat::Rgba8};
     Vec<u8> pixels{};
   };
-} // namespace impw
+} // namespace impaws
 
 // -----------------------------------------------------------------------------
 // Layout checks: the C API hands these out as plain float arrays.

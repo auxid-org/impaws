@@ -1,5 +1,6 @@
 add_library(impaws STATIC
     cpp/impaws.cpp
+    cpp/scene.cpp
     cpp/importers/common.cpp
     cpp/importers/fbx.cpp
     cpp/importers/fbx_parse.cpp
@@ -18,6 +19,7 @@ target_sources(impaws
         BASE_DIRS "${CMAKE_CURRENT_LIST_DIR}/modules"
         FILES
             modules/impaws-definitions.cppm
+            modules/impaws-arena.cppm
             modules/impaws-scene.cppm
             modules/impaws-importers.cppm
             modules/impaws-fbx.cppm
@@ -66,7 +68,7 @@ if(impaws_BUILD_SHARED_C)
         VERSION ${impaws_VERSION}
         SOURCES cpp/impaws_c.cpp
         INCLUDE_DIR "${impaws_ROOT}/include"
-        HEADERS impaws/impaws.h
+        HEADERS impaws/impaws.h impaws/impaws.hpp
         LINK impaws libauxid
     )
     target_include_directories(impaws_shared PRIVATE "${CMAKE_CURRENT_LIST_DIR}/hpp")

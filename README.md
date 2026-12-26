@@ -32,29 +32,57 @@ Impaws is used through CMake. [Build it](#building-and-testing), then install it
 cmake --install out/build/impaws-x64-linux --config Release --component impaws --prefix /where/you/want/it
 ```
 
-Your project then finds it like any other CMake package, and includes `<impaws/impaws.h>`:
+Your project then finds it like any other CMake package:
 
 ```cmake
 find_package(impaws 0.1 REQUIRED)
 target_link_libraries(MyProgram PRIVATE impaws::impaws)
 ```
 
-[tests/consumer](tests/consumer) is a complete project that does this.
+This is a whole program with the C++17 header. It prints the size of every mesh of a model:
+
+```cpp
+#include <impaws/impaws.hpp>
+
+#include <cstdio>
+
+auto main(int argc, char **argv) -> int
+{
+  auto loaded = impaws::Scene::load(argc > 1 ? argv[1] : "model.glb");
+  if (loaded.is_err())
+  {
+    std::printf("%s\n", loaded.unwrap_err().describe().c_str());
+    return 1;
+  }
+  const impaws::Scene scene = std::move(loaded).unwrap();
+  for (std::uint32_t i = 0; i < scene.get_counts().meshes; ++i)
+  {
+    const impaws::Mesh mesh = scene.get_mesh(i).unwrap();
+    std::printf("%s: %u vertices, %u indices\n", mesh.name.data, mesh.vertex_count, mesh.indices.count);
+  }
+  return 0;
+}
+```
+
+With Clang and `import impaws;`, the calls are the same, and the data is there directly, such as `scene->meshes[0].positions`.
+
+[tests/consumer](tests/consumer) is a complete project that uses the installed library.
 
 ## What's in it
 
 | Part | What it does |
 | --- | --- |
-| [`impaws`](src/modules/impaws.cppm) | The C++ API: importing from a file or from memory. Brings in the two modules below |
-| [`impaws.scene`](src/modules/impaws-scene.cppm) | `Scene`, which owns everything an import returns, and ways to read it |
+| [`impaws`](src/modules/impaws.cppm) | The C++ API: file formats and the version. Brings in the two modules below |
+| [`impaws.scene`](src/modules/impaws-scene.cppm) | `Scene`: importing it from a file or from memory, reading it, and what can be done with it |
 | [`impaws.definitions`](src/modules/impaws-definitions.cppm) | What a scene consists of, and options, reports and results |
 | [`impaws/impaws.h`](include/impaws/impaws.h) | The C API |
+| [`impaws/impaws.hpp`](include/impaws/impaws.hpp) | The C API with the names and the shape of the C++ API, for C++17 |
 
 glTF, FBX, OBJ, PLY and STL files all give the same kind of scene. Vectors, quaternions and matrices are those of [iamath](https://github.com/auxid-org/iamath).
 
 ## Using it from another compiler
 
-The C++ API needs Clang. The C API doesn't: it comes as a shared library with everything inside, which works from GCC, Microsoft's `cl` and any language that can call C.
+The C++ API needs Clang. The C API doesn't: it comes as a shared library with everything inside, which works from GCC, Microsoft's `cl` and any language that can call C. For C++17 there is `impaws.hpp` on top of it.
 
 CI builds [tests/consumer](tests/consumer) with GCC and with `cl`. The code behind the C API is the same checked code, but the compiler can't stop your side from using a scene after `impaws_scene_destroy()`.
 

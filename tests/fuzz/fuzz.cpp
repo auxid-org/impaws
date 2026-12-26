@@ -22,10 +22,10 @@ AU_FUZZ_TARGET(input)
   if (input.empty())
     return;
   const u8 pick = input[0] % 5;
-  impw::ImportOptions options;
+  impaws::ImportOptions options;
   // Small enough that a slow file is a mistake, and not just a large one.
   options.limits.max_arena_bytes = u64{64} << 20;
-  AU_UNUSED(impw::import_memory(input.subspan(1),
+  AU_UNUSED(impaws::Scene::parse(input.subspan(1),
                                 pick == 0   ? "stl"
                                 : pick == 1 ? "ply"
                                 : pick == 2 ? "obj"

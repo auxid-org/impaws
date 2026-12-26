@@ -28,9 +28,9 @@ export module impaws.importers;
 import auxid;
 import iamath;
 import impaws.definitions;
-import impaws.scene;
+import impaws.arena;
 
-export namespace impw::internal
+export namespace impaws::internal
 {
   using namespace au;
 
@@ -58,10 +58,10 @@ public:
     }
 
     /** @brief Records an error in the report, tells the host, and returns it. */
-    [[nodiscard]] auto raise(EStatus status, String message, u64 byte_offset = 0, u32 line = 0) -> Error
+    [[nodiscard]] auto raise(Status status, String message, u64 byte_offset = 0, u32 line = 0) -> Error
     {
-      add(ESeverity::Error, status, message.clone(), byte_offset, line);
-      return make_error(status, std::move(message));
+      add(Severity::Error, status, message.clone(), byte_offset, line);
+      return Error::with_status(status, std::move(message));
     }
 
     /** @brief Records an error that is already there. */
@@ -70,7 +70,7 @@ public:
     /** @brief Records a warning. */
     auto warn(String message, u64 byte_offset = 0, u32 line = 0) -> void
     {
-      add(ESeverity::Warning, EStatus::Ok, std::move(message), byte_offset, line);
+      add(Severity::Warning, Status::Ok, std::move(message), byte_offset, line);
     }
 
     /**
@@ -86,17 +86,24 @@ public:
       return m_errors;
     }
 
+    /** @brief Tells the host how far the operation is. Fails with Cancelled if the host wants to stop. */
+    [[nodiscard]] auto advance(f32 fraction) -> Result<void>
+    {
+      if (!m_host.progress(fraction))
+        return fail(raise(Status::Cancelled, String("cancelled by the program")));
+      return {};
+    }
+
 private:
-    auto add(ESeverity severity, EStatus status, String message, u64 byte_offset, u32 line) -> void
+    auto add(Severity severity, Status status, String message, u64 byte_offset, u32 line) -> void
     {
       ReportEntry entry{};
       entry.severity = severity;
       entry.status = status;
-      entry.code = static_cast<i32>(status);
       entry.message = std::move(message);
       entry.location.byte_offset = byte_offset;
       entry.location.line = line;
-      if (severity == ESeverity::Error)
+      if (severity == Severity::Error)
         ++m_errors;
       m_host.log(entry);
       m_report.add(std::move(entry));
@@ -108,9 +115,6 @@ private:
     u32 m_errors{0};
     u32 m_files{0};
   };
-
-  /** @brief The status of an error, or Internal if it isn't one of Impaws'. */
-  [[nodiscard]] auto status_of_error(const Error &error) -> EStatus;
 
   /**
    * @brief Where a path in a model file leads, relative to the main file.
@@ -166,10 +170,10 @@ private:
   [[nodiscard]] auto decode_base64(StringView text) -> Option<Vec<u8>>;
 
   /** @brief The kind of an image, by the end of its file name. */
-  [[nodiscard]] auto encoding_of(StringView path) -> EImageEncoding;
+  [[nodiscard]] auto encoding_of(StringView path) -> ImageEncoding;
 
   /** @brief The kind of an image, by its first bytes. */
-  [[nodiscard]] auto encoding_of(Span<const u8> bytes) -> EImageEncoding;
+  [[nodiscard]] auto encoding_of(Span<const u8> bytes) -> ImageEncoding;
 
   /** @brief True if the three numbers are finite. */
   [[nodiscard]] inline auto is_finite(const iamath::vec3 &v) -> bool
@@ -378,7 +382,7 @@ private:
   [[nodiscard]] auto bounds_of(Span<const iamath::vec3> positions) -> Aabb;
 
   /** @brief A scene for a format that has no hierarchy: one node for each mesh, and the default material. */
-  [[nodiscard]] auto flat_scene(const Arena &AU_IN(arena) arena, const Vec<Mesh AU_IN(arena)> &meshes, EFormat format)
+  [[nodiscard]] auto flat_scene(const Arena &AU_IN(arena) arena, const Vec<Mesh AU_IN(arena)> &meshes, Format format)
       -> Result<SceneData AU_IN(arena)>;
 
   // -----------------------------------------------------------------------------
@@ -412,4 +416,4 @@ private:
    * @return What is wrong with the first thing that breaks a rule, or an empty Option.
    */
   [[nodiscard]] auto find_fault(const SceneData &scene, const Limits &limits) -> Option<String>;
-} // namespace impw::internal
+} // namespace impaws::internal

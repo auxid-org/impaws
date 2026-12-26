@@ -16,20 +16,20 @@
 
 struct ImpawsScene
 {
-  impw::Scene scene;
+  impaws::Scene scene;
 };
 
 struct ImpawsReport
 {
-  impw::Report report;
+  impaws::Report report;
 };
 
 struct ImpawsExportResult
 {
-  au::Vec<impw::ExportedFile> files;
+  au::Vec<impaws::ExportedFile> files;
 };
 
 struct ImpawsDecodedImage
 {
-  impw::DecodedImage image;
+  impaws::DecodedImage image;
 };

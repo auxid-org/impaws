@@ -18,7 +18,7 @@ module;
 
 module impaws.importers;
 
-namespace impw::internal
+namespace impaws::internal
 {
   namespace
   {
@@ -59,7 +59,7 @@ namespace impw::internal
       {
         Mesh mesh{};
         mesh.name = AU_TRY(arena.keep_text(name));
-        mesh.primitive = EPrimitive::Triangles;
+        mesh.primitive = Primitive::Triangles;
         mesh.vertex_count = static_cast<u32>(m_positions.size());
         mesh.bounds = bounds_of(m_positions);
         mesh.indices = AU_TRY(keep_indices(arena, m_indices, m_positions.size()));
@@ -82,8 +82,8 @@ namespace impw::internal
 
     auto too_many(const ImportOptions &options, Context &context) -> Error
     {
-      return context.raise(EStatus::LimitExceeded, String::format("STL: a solid has more than the {} indices allowed",
-                                                                  options.limits.max_indices));
+      return context.raise(Status::LimitExceeded, String::format("STL: a solid has more than the {} indices allowed",
+                                                                 options.limits.max_indices));
     }
 
     auto import_binary(const Arena &AU_IN(arena) arena, Span<const u8> bytes, const ImportOptions &options,
@@ -91,7 +91,7 @@ namespace impw::internal
     {
       const u32 count = read_u32(bytes, HEADER_SIZE - 4);
       if (count > (bytes.size() - HEADER_SIZE) / RECORD_SIZE)
-        return fail(context.raise(EStatus::ParseError,
+        return fail(context.raise(Status::ParseError,
                                   String::format("STL: the file says it has {} triangles, but there is room for {}",
                                                  count, u64{(bytes.size() - HEADER_SIZE) / RECORD_SIZE}),
                                   HEADER_SIZE - 4));
@@ -114,7 +114,7 @@ namespace impw::internal
       Vec<Mesh> meshes;
       if (count != 0)
         meshes.push_back(AU_TRY(solid.finish(arena, "")));
-      return flat_scene(arena, meshes, EFormat::Stl);
+      return flat_scene(arena, meshes, Format::Stl);
     }
 
     auto same_word(StringView word, StringView lower) -> bool
@@ -138,7 +138,7 @@ namespace impw::internal
       const StringView word = words.next();
       if (same_word(word, wanted))
         return {};
-      return fail(context.raise(EStatus::ParseError,
+      return fail(context.raise(Status::ParseError,
                                 word.empty() ? String::format("STL: the file ends where '{}' belongs", wanted)
                                              : String::format("STL: '{}' is not '{}'", word.substr(0, 40), wanted),
                                 0, words.line()));
@@ -152,8 +152,8 @@ namespace impw::internal
         const StringView word = words.next();
         const auto number = parse_f32(word);
         if (!number)
-          return fail(context.raise(EStatus::ParseError,
-                                    String::format("STL: '{}' is not a number", word.substr(0, 40)), 0, words.line()));
+          return fail(context.raise(Status::ParseError, String::format("STL: '{}' is not a number", word.substr(0, 40)),
+                                    0, words.line()));
         x = *number;
       }
       return iamath::vec3{v[0], v[1], v[2]};
@@ -167,7 +167,7 @@ namespace impw::internal
       for (StringView word = words.next(); !word.empty(); word = words.next())
       {
         if (!same_word(word, "solid"))
-          return fail(context.raise(EStatus::ParseError, String::format("STL: '{}' is not 'solid'", word.substr(0, 40)),
+          return fail(context.raise(Status::ParseError, String::format("STL: '{}' is not 'solid'", word.substr(0, 40)),
                                     0, words.line()));
         const StringView name = words.rest_of_line();
         SolidBuilder solid;
@@ -175,7 +175,7 @@ namespace impw::internal
         {
           if (!same_word(word, "facet"))
             return fail(context.raise(
-                EStatus::ParseError,
+                Status::ParseError,
                 word.empty() ? String("STL: the file ends inside a solid")
                              : String::format("STL: '{}' is not 'facet' or 'endsolid'", word.substr(0, 40)),
                 0, words.line()));
@@ -200,7 +200,7 @@ namespace impw::internal
         if (solid.index_count() != 0)
           meshes.push_back(AU_TRY(solid.finish(arena, name)));
       }
-      return flat_scene(arena, meshes, EFormat::Stl);
+      return flat_scene(arena, meshes, Format::Stl);
     }
 
     /**
@@ -237,4 +237,4 @@ namespace impw::internal
       return import_binary(arena, bytes, options, context);
     return import_text(arena, text_of(bytes), options, context);
   }
-} // namespace impw::internal
+} // namespace impaws::internal

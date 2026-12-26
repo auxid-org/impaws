@@ -103,24 +103,24 @@ namespace
 
   auto ours(StringView path) -> Option<Sums>
   {
-    impw::Report report;
-    impw::Host host;
-    const auto file = impw::import_file(path, {}, report, host);
+    impaws::Report report;
+    impaws::Host host;
+    const auto file = impaws::Scene::load(path, {}, report, host);
     if (file.is_err())
     {
       std::printf("  Impaws: %s\n", report.entries().empty() ? "?" : report.entries()[0].message.c_str());
       return nullopt;
     }
-    const impw::SceneData &scene = file->data();
+    const impaws::SceneData &scene = file->data();
     Sums out;
-    for (const impw::Node &node : scene.nodes)
+    for (const impaws::Node &node : scene.nodes)
       for (const u32 index : node.meshes)
       {
-        const impw::Mesh &mesh = scene.meshes[index];
-        if (mesh.primitive != impw::EPrimitive::Triangles)
+        const impaws::Mesh &mesh = scene.meshes[index];
+        if (mesh.primitive != impaws::Primitive::Triangles)
           continue;
         const std::array<float, 16> m = iamath::to_numbers(node.world_matrix);
-        const impw::Material &material = scene.materials[mesh.material];
+        const impaws::Material &material = scene.materials[mesh.material];
         const std::array<f64, 5> values{material.base_color_factor.x, material.base_color_factor.y,
                                         material.base_color_factor.z, material.metallic_factor,
                                         material.roughness_factor};

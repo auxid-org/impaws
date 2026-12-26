@@ -25,7 +25,7 @@ import auxid;
 import iamath;
 import impaws.definitions;
 
-export namespace impw::internal::fbx
+export namespace impaws::internal::fbx
 {
   using namespace au;
 
@@ -36,8 +36,8 @@ export namespace impw::internal::fbx
   struct PropRecord
   {
     String name{};
-    EMetaType type{EMetaType::Bool}; ///< Never Bytes.
-    i64 i{0};                        ///< Also for Bool.
+    MetaType type{MetaType::Bool}; ///< Never Bytes.
+    i64 i{0};                      ///< Also for Bool.
     f64 f{0.0};
     iamath::vec3 v{};
     String string{};
@@ -58,7 +58,7 @@ export namespace impw::internal::fbx
     Vec<PropRecord> props{};
   };
 
-  enum class ELayer : i32
+  enum class LayerKind : i32
   {
     Normal = 0,
     Tangent,
@@ -70,7 +70,7 @@ export namespace impw::internal::fbx
   /** @brief One attribute of the corners of a mesh. */
   struct Layer
   {
-    ELayer kind{ELayer::Normal};
+    LayerKind kind{LayerKind::Normal};
     String name{};
     Vec<iamath::vec4> values{}; ///< With 0 for the components that it doesn't have.
     Vec<u32> indices{};         ///< One for each corner.
@@ -174,7 +174,7 @@ export namespace impw::internal::fbx
     bool has_metalness{false};
     bool is_double_sided{false};
     bool is_unlit{false};
-    ELegacyShading shading{ELegacyShading::Unknown};
+    LegacyShading shading{LegacyShading::Unknown};
 
     Map base_factor{};
     Map base_color{};
@@ -260,7 +260,7 @@ export namespace impw::internal::fbx
   {
     u32 version{0}; ///< For example 7400.
     String generator{};
-    EUpAxis up{EUpAxis::Unknown};
+    UpAxis up{UpAxis::Unknown};
     bool is_left_handed{false};
     f64 unit{1.0}; ///< In metres.
     f64 frame_rate{0.0};
@@ -287,4 +287,4 @@ export namespace impw::internal::fbx
    * @param tolerance How far a curve may be from the keys that replace it.
    */
   [[nodiscard]] auto parse(Span<const u8> bytes, const Limits &limits, f64 tolerance) -> Result<Document>;
-} // namespace impw::internal::fbx
+} // namespace impaws::internal::fbx

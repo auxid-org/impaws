@@ -35,15 +35,20 @@ set_target_properties(CApiSmoke PROPERTIES
 target_compile_options(CApiSmoke PRIVATE -Wall -Wextra -pedantic -Werror)
 add_test(NAME CApiSmoke COMMAND CApiSmoke)
 
-# The same against the shared library. tests/consumer does it with other compilers.
+# The C API and its wrapper against the shared library. tests/consumer does it with other compilers.
 if(TARGET impaws_shared)
-    add_executable(CApiShared "c/c_api_import.c")
-    target_link_libraries(CApiShared PRIVATE impaws_shared)
-    if(WIN32)
-        add_custom_command(TARGET CApiShared POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:impaws_shared> $<TARGET_FILE_DIR:CApiShared>)
-    endif()
-    add_test(NAME CApiShared COMMAND CApiShared)
+    add_executable(CApi "c/c_api_import.c")
+    set_target_properties(CApi PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+    add_executable(CppWrapper "c/wrapper.cpp")
+    foreach(program IN ITEMS CApi CppWrapper)
+        target_link_libraries(${program} PRIVATE impaws_shared)
+        target_compile_options(${program} PRIVATE -Wall -Wextra -pedantic -Werror)
+        if(WIN32)
+            add_custom_command(TARGET ${program} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:impaws_shared> $<TARGET_FILE_DIR:${program}>)
+        endif()
+        add_test(NAME ${program} COMMAND ${program})
+    endforeach()
     if(CMAKE_NM AND NOT WIN32)
         add_test(NAME CApiExports COMMAND ${CMAKE_COMMAND}
             "-DNM=${CMAKE_NM}" "-DLIBRARY=$<TARGET_FILE:impaws_shared>" "-DDYNAMIC=$<$<PLATFORM_ID:Linux>:-D>"

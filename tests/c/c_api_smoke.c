@@ -30,35 +30,35 @@ static int g_failures = 0;
 
 int main(void)
 {
-  /* Every *_INIT macro must compile cleanly under -Wall -Wextra -pedantic, and set struct_size. */
-  ImpawsReportEntry report_entry = IMPAWS_REPORT_ENTRY_INIT;
-  ImpawsLimits limits = IMPAWS_LIMITS_INIT;
-  ImpawsImportOptions import_options = IMPAWS_IMPORT_OPTIONS_INIT;
-  ImpawsSceneCounts counts = IMPAWS_SCENE_COUNTS_INIT;
-  ImpawsSceneInfo info = IMPAWS_SCENE_INFO_INIT;
-  ImpawsNode node = IMPAWS_NODE_INIT;
-  ImpawsMesh mesh = IMPAWS_MESH_INIT;
-  ImpawsUvSet uv_set = IMPAWS_UV_SET_INIT;
-  ImpawsColorSet color_set = IMPAWS_COLOR_SET_INIT;
-  ImpawsSkinSet skin_set = IMPAWS_SKIN_SET_INIT;
-  ImpawsMorphTarget morph_target = IMPAWS_MORPH_TARGET_INIT;
-  ImpawsCustomAttribute custom_attribute = IMPAWS_CUSTOM_ATTRIBUTE_INIT;
-  ImpawsMaterial material = IMPAWS_MATERIAL_INIT;
-  ImpawsTexture texture = IMPAWS_TEXTURE_INIT;
-  ImpawsImage image = IMPAWS_IMAGE_INIT;
-  ImpawsSkeleton skeleton = IMPAWS_SKELETON_INIT;
-  ImpawsAnimationClip clip = IMPAWS_ANIMATION_CLIP_INIT;
-  ImpawsChannel channel = IMPAWS_CHANNEL_INIT;
-  ImpawsBakedClip baked_clip = IMPAWS_BAKED_CLIP_INIT;
-  ImpawsCamera camera = IMPAWS_CAMERA_INIT;
-  ImpawsLight light = IMPAWS_LIGHT_INIT;
-  ImpawsMetadataEntry metadata_entry = IMPAWS_METADATA_ENTRY_INIT;
-  ImpawsProcessOptions process_options = IMPAWS_PROCESS_OPTIONS_INIT;
-  ImpawsExportOptions export_options = IMPAWS_EXPORT_OPTIONS_INIT;
-  ImpawsExportedFile exported_file = IMPAWS_EXPORTED_FILE_INIT;
-  ImpawsDecodeOptions decode_options = IMPAWS_DECODE_OPTIONS_INIT;
-  ImpawsDecodedImageView decoded_view = IMPAWS_DECODED_IMAGE_VIEW_INIT;
-  ImpawsReportEntry entry = IMPAWS_REPORT_ENTRY_INIT;
+  /* Every *_init function must compile cleanly under -Wall -Wextra -pedantic, and set struct_size. */
+  ImpawsReportEntry report_entry = impaws_report_entry_init();
+  ImpawsLimits limits = impaws_limits_init();
+  ImpawsImportOptions import_options = impaws_import_options_init();
+  ImpawsSceneCounts counts = impaws_scene_counts_init();
+  ImpawsSceneInfo info = impaws_scene_info_init();
+  ImpawsNode node = impaws_node_init();
+  ImpawsMesh mesh = impaws_mesh_init();
+  ImpawsUvSet uv_set = impaws_uv_set_init();
+  ImpawsColorSet color_set = impaws_color_set_init();
+  ImpawsSkinSet skin_set = impaws_skin_set_init();
+  ImpawsMorphTarget morph_target = impaws_morph_target_init();
+  ImpawsCustomAttribute custom_attribute = impaws_custom_attribute_init();
+  ImpawsMaterial material = impaws_material_init();
+  ImpawsTexture texture = impaws_texture_init();
+  ImpawsImage image = impaws_image_init();
+  ImpawsSkeleton skeleton = impaws_skeleton_init();
+  ImpawsAnimationClip clip = impaws_animation_clip_init();
+  ImpawsChannel channel = impaws_channel_init();
+  ImpawsBakedClip baked_clip = impaws_baked_clip_init();
+  ImpawsCamera camera = impaws_camera_init();
+  ImpawsLight light = impaws_light_init();
+  ImpawsMetadataEntry metadata_entry = impaws_metadata_entry_init();
+  ImpawsProcessOptions process_options = impaws_process_options_init();
+  ImpawsExportOptions export_options = impaws_export_options_init();
+  ImpawsExportedFile exported_file = impaws_exported_file_init();
+  ImpawsDecodeOptions decode_options = impaws_decode_options_init();
+  ImpawsDecodedImageView decoded_view = impaws_decoded_image_view_init();
+  ImpawsReportEntry entry = impaws_report_entry_init();
 
   const unsigned char bytes[] = {'n', 'o', 'n', 's', 'e', 'n', 's', 'e'};
   ImpawsScene *scene = NULL;
@@ -108,15 +108,15 @@ int main(void)
   /* NULL handling. */
   impaws_scene_destroy(NULL);
   impaws_report_destroy(NULL);
-  CHECK(impaws_report_entry_count(NULL) == 0);
+  CHECK(impaws_report_get_entry_count(NULL) == 0);
   CHECK(impaws_scene_get_counts(NULL, &counts) == IMPAWS_STATUS_INVALID_ARGUMENT);
 
   /* A file that isn't a model fails cleanly, with a report. */
-  status = impaws_import_memory(bytes, sizeof(bytes), NULL, NULL, &scene, &report);
+  status = impaws_scene_parse(bytes, sizeof(bytes), NULL, NULL, &scene, &report);
   CHECK(status == IMPAWS_STATUS_UNSUPPORTED);
   CHECK(scene == NULL);
   CHECK(report != NULL);
-  CHECK(impaws_report_entry_count(report) >= 1);
+  CHECK(impaws_report_get_entry_count(report) >= 1);
   status = impaws_report_get_entry(report, 0, &entry);
   CHECK(status == IMPAWS_STATUS_OK);
   CHECK(entry.severity == IMPAWS_SEVERITY_ERROR);
@@ -128,7 +128,7 @@ int main(void)
 
   /* Without a report. */
   scene = NULL;
-  CHECK(impaws_import_memory(bytes, sizeof(bytes), "xyz", &import_options, &scene, NULL) == IMPAWS_STATUS_UNSUPPORTED);
+  CHECK(impaws_scene_parse(bytes, sizeof(bytes), "xyz", &import_options, &scene, NULL) == IMPAWS_STATUS_UNSUPPORTED);
 
   if (g_failures != 0)
   {

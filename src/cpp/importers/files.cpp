@@ -20,7 +20,7 @@ module;
 
 module impaws.importers;
 
-namespace impw::internal
+namespace impaws::internal
 {
   namespace
   {
@@ -32,10 +32,10 @@ namespace impw::internal
       std::error_code error;
       const auto root = std::filesystem::canonical(directory.empty() ? "." : filesystem::make_path(directory), error);
       if (error)
-        return fail(make_error(EStatus::IoError, String("its directory cannot be found")));
+        return fail(Error::with_status(Status::IoError, String("its directory cannot be found")));
       const auto file = std::filesystem::canonical(root / filesystem::make_path(path), error);
       if (error)
-        return fail(make_error(EStatus::IoError, String("it does not exist")));
+        return fail(Error::with_status(Status::IoError, String("it does not exist")));
       auto part = file.begin();
       for (const auto &expected : root)
       {
@@ -43,14 +43,14 @@ namespace impw::internal
         if (expected.empty())
           continue;
         if (part == file.end() || *part != expected)
-          return fail(make_error(EStatus::IoError, String("it is outside the directory of the model")));
+          return fail(Error::with_status(Status::IoError, String("it is outside the directory of the model")));
         ++part;
       }
       if (!std::filesystem::is_regular_file(file, error) || error)
-        return fail(make_error(EStatus::IoError, String("it is not a file")));
+        return fail(Error::with_status(Status::IoError, String("it is not a file")));
       const auto size = std::filesystem::file_size(file, error);
       if (error || size > max_bytes)
-        return fail(make_error(EStatus::LimitExceeded, String("it is too large")));
+        return fail(Error::with_status(Status::LimitExceeded, String("it is too large")));
       const String text = AU_TRY(filesystem::read_file(file, as_size(max_bytes)));
       const auto bytes = text.as_bytes();
       return Vec<u8>(bytes.begin(), bytes.end());
@@ -99,7 +99,7 @@ namespace impw::internal
 
   auto Context::read_file(StringView path, const ImportOptions &options) -> Option<Vec<u8>>
   {
-    if (has_flag(options.flags, EImportFlags::NoExternalFiles))
+    if (has_flag(options.flags, ImportFlags::NoExternalFiles))
       return nullopt; // As the caller wanted, so there is nothing to warn about.
     if (m_files >= options.limits.max_external_files)
     {
@@ -128,4 +128,4 @@ namespace impw::internal
     }
     return std::move(*from_disk);
   }
-} // namespace impw::internal
+} // namespace impaws::internal
