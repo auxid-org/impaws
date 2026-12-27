@@ -82,6 +82,8 @@ With Clang and `import impaws;`, the calls are the same, and the data is there d
 
 glTF, FBX, OBJ, PLY and STL files all give the same kind of scene. Vectors, quaternions and matrices are those of [iamath](https://github.com/auxid-org/iamath).
 
+There is also a [viewer](viewer/README.md), which shows models in the browser or in a window.
+
 ## Using it from another compiler
 
 The C++ API needs Clang. The C API doesn't: it comes as a shared library with everything inside, which works from GCC, Microsoft's `cl` and any language that can call C. For C++17 there is `impaws.hpp` on top of it.

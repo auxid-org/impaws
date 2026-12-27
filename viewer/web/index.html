@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Impaws viewer</title>
+  <link rel="icon" href="logo.png" />
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e13; color: #e5e7eb; font: 15px system-ui, sans-serif; }
+    canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; outline: none; touch-action: none; }
+    #status { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; pointer-events: none; }
+    #status:empty { display: none; }
+    body.dropping::after { content: ""; position: fixed; inset: 6px; border: 2px dashed #38bdf8; border-radius: 10px; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <div id="status">Starting…</div>
+  <input id="files" type="file" multiple hidden />
+  <input id="folder" type="file" webkitdirectory multiple hidden />
+  <script type="module" src="./viewer.js"></script>
+</body>
+</html>

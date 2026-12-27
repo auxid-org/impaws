@@ -158,3 +158,42 @@ jobs:
 
       - name: Test
         run: ctest --preset impaws-wasm32-emscripten --output-on-failure
+
+  viewer:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install dependencies and Clang 23
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev
+          wget https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 23
+
+      - name: Setup Emscripten SDK
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 7.0.1
+
+      - name: Build the web app
+        run: viewer/build-web.sh
+
+      - name: Test it in Chrome
+        run: ctest --test-dir viewer/out/build/WEBGL2 -C Release --output-on-failure --no-tests=error
+
+      - name: Build the desktop app
+        run: |
+          cmake -S viewer/desktop -B viewer/out/desktop -G "Ninja Multi-Config" -DCMAKE_C_COMPILER=clang-23 -DCMAKE_CXX_COMPILER=clang++-23
+          cmake --build viewer/out/desktop --config Release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: impaws-viewer-web
+          path: viewer/out/web
