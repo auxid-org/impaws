@@ -266,6 +266,11 @@ try {
   await click(900, 584);
   check('what was hidden is where the time is', await lookAtModel() === back, true);
 
+  await call('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/index.html?api=${api}&example` });
+  check('a link can open the example', await waitFor(`document.title === 'character.glb - Impaws viewer'`), true);
+  await waitFor(`viewer._viewer_shown_parts() > 0`);
+  check('the example is shown', await shownParts(), (count) => count > 0);
+
   check('nothing went wrong in the page', errors, (all) => all.length === 0);
   await stop(failures ? 1 : 0);
 } catch (error) {

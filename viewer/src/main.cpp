@@ -377,6 +377,11 @@ namespace
     EM_ASM({ Module['chooseFiles']($0); }, wants_folder ? 1 : 0);
   }
 
+  auto open_example() -> void
+  {
+    EM_ASM({ Module['openExample'](); });
+  }
+
   auto close_model() -> void
   {
     g_app.model.reset();
@@ -695,6 +700,8 @@ namespace
         choose_files(false);
       if (ImGui::MenuItem("Open a folder..."))
         choose_files(true);
+      if (ImGui::MenuItem("Open an example"))
+        open_example();
       if (ImGui::MenuItem("Close", nullptr, false, has_model))
         close_model();
       ImGui::EndMenu();
@@ -863,6 +870,9 @@ namespace
           ImGui::SameLine();
           if (ImGui::Button("Open a folder..."))
             choose_files(true);
+          ImGui::SameLine();
+          if (ImGui::Button("Open an example"))
+            open_example();
         }
       }
       ImGui::End();

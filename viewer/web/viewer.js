@@ -128,6 +128,19 @@ for (const id of ['files', 'folder']) {
 }
 viewer.chooseFiles = (wantsFolder) => document.getElementById(wantsFolder ? 'folder' : 'files').click();
 
+/** Opens the model that comes with the viewer, for those who have none at hand. */
+async function openExample() {
+  const name = 'character.glb';
+  try {
+    const response = await fetch(new URL(`./${name}`, import.meta.url));
+    if (!response.ok) throw new Error(`the server says ${response.status}`);
+    await open([{ path: name, file: new File([await response.blob()], name) }]);
+  } catch (error) {
+    console.error(`The example cannot be opened: ${error.message}`);
+  }
+}
+viewer.openExample = openExample;
+
 /** The files in what was dropped, also those in folders. */
 async function filesOf(entry) {
   if (entry.isFile) {
@@ -164,3 +177,6 @@ addEventListener('drop', async (event) => {
 
 // For the tests.
 globalThis.viewer = viewer;
+
+// ?example opens it at once, for links to the viewer.
+if (new URLSearchParams(location.search).has('example')) openExample();

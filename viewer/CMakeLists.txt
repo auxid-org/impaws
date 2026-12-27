@@ -69,6 +69,8 @@ if(EMSCRIPTEN AND PROJECT_IS_TOP_LEVEL)
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/web" "$<TARGET_FILE_DIR:${VIEWER_TARGET}>"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../logo.png"
             "$<TARGET_FILE_DIR:${VIEWER_TARGET}>/logo.png"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../examples/models/character.glb"
+            "$<TARGET_FILE_DIR:${VIEWER_TARGET}>/character.glb"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${iavis_SOURCE_DIR}/web/iavis-canvas/index.js"
             "$<TARGET_FILE_DIR:${VIEWER_TARGET}>/iavis-canvas.js"
         COMMENT "Copying the page"

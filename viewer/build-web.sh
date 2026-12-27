@@ -11,6 +11,6 @@ for api in WEBGPU WEBGL2; do
   emcmake cmake -S . -B "$build" -G "Ninja Multi-Config" -DAUXID_WASM_THREADS=OFF -DIAGHI_BACKEND="$api" "$@"
   cmake --build "$build" --config Release
   from="$build/bin/Release"
-  cp "$from"/{index.html,viewer.js,iavis-canvas.js,logo.png} "$from"/impaws-viewer-*.{mjs,wasm} out/web/
+  cp "$from"/{index.html,viewer.js,iavis-canvas.js,logo.png,character.glb} "$from"/impaws-viewer-*.{mjs,wasm} out/web/
 done
 ls -la out/web

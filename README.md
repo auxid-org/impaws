@@ -20,9 +20,16 @@ Impaws is built on [Auxid](https://github.com/auxid-org/libauxid), IASoft's effo
 
 We're watching with curiosity how AI is shaping our industry. It's already a core part of software engineering, and we seem to be heading towards a future where agents write most production code.
 
+<div align="center">
+  <a href="https://auxid-org.github.io/impaws/?example">
+    <img src="docs/viewer.png" alt="The Impaws viewer with an FBX model: its nodes on the left, the selected mesh in a box on the right" width="820"/>
+  </a>
+  <p>The <a href="viewer/README.md">viewer</a> with a model from Maya. <b><a href="https://auxid-org.github.io/impaws/">Try it in your browser</a></b>: your files stay on your computer.</p>
+</div>
+
 ## Status
 
-Early development, without a stable API. glTF 2.0 (.gltf and .glb), FBX, OBJ (with its MTL materials), PLY and STL can be imported. Draco and meshopt compression in glTF, and subdivision, NURBS and geometry caches in FBX, are not supported yet. Processing, exporting and decoding images are declared, but return `Unsupported` for now.
+The library and its API are stable. glTF 2.0 (.gltf and .glb), FBX, OBJ (with its MTL materials), PLY and STL can be imported. Draco and meshopt compression in glTF, and subdivision, NURBS and geometry caches in FBX, are not supported yet. Processing, exporting and decoding images are declared, but return `Unsupported` for now.
 
 ## Quick start
 
@@ -82,7 +89,7 @@ With Clang and `import impaws;`, the calls are the same, and the data is there d
 
 glTF, FBX, OBJ, PLY and STL files all give the same kind of scene. Vectors, quaternions and matrices are those of [iamath](https://github.com/auxid-org/iamath).
 
-There is also a [viewer](viewer/README.md), which shows models in the browser or in a window. The [examples](examples/README.md) show how to draw a model with OpenGL, Vulkan, Direct3D 11 and 12 and WebGPU, and how to play its animations.
+There is also a [viewer](viewer/README.md), which shows models [in the browser](https://auxid-org.github.io/impaws/) or in a window. The [examples](examples/README.md) show how to draw a model with OpenGL, Vulkan, Direct3D 11 and 12 and WebGPU, and how to play its animations.
 
 ## Using it from another compiler
 
