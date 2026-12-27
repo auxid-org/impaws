@@ -3,11 +3,15 @@
 engineers = ["*@iasoft.dev"]
 excluded = ["vendor/**"]
 excluded_label = "vendored third-party code"
-not_code = ["**/*.md", "docs/**", "LICENSE*", "THIRD_PARTY_NOTICES*", "**/*.png", "**/*.jpg", "**/*.svg", "**/*.ico", ".vscode/**", "**/.gitkeep", "**/.DS_Store"]
+not_code = ["**/*.md", "docs/**", "LICENSE*", "THIRD_PARTY_NOTICES*", "**/*.png", "**/*.jpg", "**/*.svg", "**/*.ico", ".vscode/**", "**/.gitkeep", "**/*.glb", "**/LICENSE-*", "**/.DS_Store"]
 
 [[area]]
 name = "Library"
 paths = ["src/**", "include/**"]
+
+[[area]]
+name = "Viewer and examples"
+paths = ["viewer/**", "examples/**"]
 
 [[area]]
 name = "Tests"

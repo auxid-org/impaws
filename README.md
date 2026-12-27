@@ -82,7 +82,7 @@ With Clang and `import impaws;`, the calls are the same, and the data is there d
 
 glTF, FBX, OBJ, PLY and STL files all give the same kind of scene. Vectors, quaternions and matrices are those of [iamath](https://github.com/auxid-org/iamath).
 
-There is also a [viewer](viewer/README.md), which shows models in the browser or in a window.
+There is also a [viewer](viewer/README.md), which shows models in the browser or in a window. The [examples](examples/README.md) show how to draw a model with OpenGL, Vulkan, Direct3D 11 and 12 and WebGPU, and how to play its animations.
 
 ## Using it from another compiler
 

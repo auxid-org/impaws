@@ -99,6 +99,13 @@ jobs:
       - name: Test
         run: ctest --test-dir out/build/impaws-x64-windows-clang -C Release --output-on-failure
 
+      # The only place that builds those for Direct3D.
+      - name: Build the examples
+        run: |
+          cmake -S examples -B out/examples -G "Ninja Multi-Config" "-DCMAKE_TOOLCHAIN_FILE=$PWD/libauxid/cmake/toolchains/x64-windows-clang.cmake"
+          cmake --build out/examples --config Release
+          dir out/examples/Release/d3d11/d3d11.exe, out/examples/Release/d3d12/d3d12.exe
+
       - name: Use the C library from Microsoft's cl
         run: |
           cmake --install out/build/impaws-x64-windows-clang --config Release --component impaws --prefix "$PWD/out/impaws"
@@ -197,3 +204,40 @@ jobs:
         with:
           name: impaws-viewer-web
           path: viewer/out/web
+
+  examples:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install dependencies and Clang 23
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build xorg-dev libwayland-dev libxkbcommon-dev libgl-dev libvulkan-dev glslc
+          wget https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 23
+
+      - name: Setup Emscripten SDK
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 7.0.1
+
+      - name: Build for the desktop
+        run: |
+          cmake -S examples -B out/examples -G "Ninja Multi-Config" -DCMAKE_C_COMPILER=clang-23 -DCMAKE_CXX_COMPILER=clang++-23
+          cmake --build out/examples --config Release
+          ls out/examples/Release/vulkan-skeletal-animation
+
+      - name: Test
+        run: ctest --test-dir out/examples -C Release --output-on-failure --no-tests=error -R Example
+
+      - name: Build for the browser
+        run: |
+          emcmake cmake -S examples -B out/examples-web -G "Ninja Multi-Config" -DAUXID_WASM_THREADS=OFF
+          cmake --build out/examples-web --config Release

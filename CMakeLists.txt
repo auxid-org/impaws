@@ -40,6 +40,7 @@ add_subdirectory(src)
 
 if(impaws_BUILD_TESTS)
     add_subdirectory(tests)
-    # Only what works without a GPU. The viewer itself is a project of its own.
+    # Only what works without a GPU. The viewer and the examples themselves are projects of their own.
     add_subdirectory(viewer)
+    add_subdirectory(examples)
 endif()
