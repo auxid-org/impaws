@@ -126,6 +126,223 @@ namespace impaws::viewer
   }
 
   // -----------------------------------------------------------------------------
+  // Animation
+  // -----------------------------------------------------------------------------
+
+  namespace
+  {
+    auto to_quat(Span<const f32> v) -> quat
+    {
+      return {v[0], v[1], v[2], v[3]};
+    }
+
+    auto write(const quat &from, Span<f32> to) -> void
+    {
+      to[0] = from.x;
+      to[1] = from.y;
+      to[2] = from.z;
+      to[3] = from.w;
+    }
+
+    /** @brief The number of the last key at or before a time, which is not before the first one. */
+    auto find_key(Span<const f32> times, f32 seconds) -> usize
+    {
+      usize first = 0;
+      usize end = times.size();
+      while (end - first > 1)
+      {
+        const usize middle = first + (end - first) / 2;
+        if (times[middle] <= seconds)
+          first = middle;
+        else
+          end = middle;
+      }
+      return first;
+    }
+
+    /** @brief The value of a channel at a time. It has as many numbers as a key. */
+    auto sample(const Channel &channel, f32 seconds) -> Vec<f32>
+    {
+      const usize width = channel.width;
+      const usize last = find_key(channel.times, seconds);
+      const Span<const f32> from = channel.values.subspan(last * width, width);
+      Vec<f32> out;
+      for (const f32 value : from)
+        out.push_back(value);
+      const usize next = last + 1;
+      if (seconds <= channel.times[0] || next == channel.times.size() || channel.interpolation == Interpolation::Step)
+        return out;
+
+      const Span<const f32> to = channel.values.subspan(next * width, width);
+      const f32 length = channel.times[next] - channel.times[last];
+      const f32 at = (seconds - channel.times[last]) / length;
+      const bool is_rotation = channel.path == ChannelPath::Rotation;
+      if (channel.interpolation == Interpolation::CubicSpline)
+      {
+        // A curve that leaves `from` and reaches `to` in the directions of the tangents, as in glTF.
+        const Span<const f32> leaving = channel.out_tangents.subspan(last * width, width);
+        const Span<const f32> reaching = channel.in_tangents.subspan(next * width, width);
+        const f32 at2 = at * at;
+        const f32 at3 = at2 * at;
+        for (usize i = 0; i < width; ++i)
+          out[i] = from[i] * (2.0f * at3 - 3.0f * at2 + 1.0f) + leaving[i] * length * (at3 - 2.0f * at2 + at) +
+                   to[i] * (3.0f * at2 - 2.0f * at3) + reaching[i] * length * (at3 - at2);
+        if (is_rotation)
+        {
+          const quat unit = normalize(to_quat(out)).value_or(quat{});
+          write(unit, out);
+        }
+        return out;
+      }
+      if (is_rotation)
+      {
+        write(slerp(to_quat(from), to_quat(to), at), out);
+        return out;
+      }
+      for (usize i = 0; i < width; ++i)
+        out[i] = from[i] * (1.0f - at) + to[i] * at;
+      return out;
+    }
+  } // namespace
+
+  auto rest_pose(const SceneData &scene) -> Pose
+  {
+    Pose pose;
+    for (const Node &node : scene.nodes)
+      pose.worlds.push_back(node.world_matrix);
+    pose.weights.resize(scene.nodes.size());
+    return pose;
+  }
+
+  auto pose_at(const SceneData &scene, u32 clip, f32 seconds) -> Pose
+  {
+    // Where each node is, seen from its parent. The channels replace what they animate.
+    struct Local
+    {
+      vec3 translation{};
+      quat rotation{};
+      vec3 scale{};
+      bool is_animated{false};
+    };
+
+    Vec<Local> locals;
+    for (const Node &node : scene.nodes)
+      locals.push_back({.translation = node.translation, .rotation = node.rotation, .scale = node.scale});
+
+    Pose pose;
+    pose.weights.resize(scene.nodes.size());
+    for (const Channel &channel : scene.clips[clip].channels)
+    {
+      if (channel.times.empty())
+        continue;
+      Vec<f32> value = sample(channel, seconds);
+      if (channel.path == ChannelPath::MorphWeights)
+      {
+        pose.weights[channel.node] = std::move(value);
+        continue;
+      }
+      Local &local = locals[channel.node];
+      local.is_animated = true;
+      if (channel.path == ChannelPath::Translation)
+        local.translation = {value[0], value[1], value[2]};
+      else if (channel.path == ChannelPath::Rotation)
+        local.rotation = to_quat(value);
+      else
+        local.scale = {value[0], value[1], value[2]};
+    }
+
+    // And in the world. A parent always comes before its children, so one round is enough.
+    for (usize i = 0; i < scene.nodes.size(); ++i)
+    {
+      const Node &node = scene.nodes[i];
+      const Local &animated = locals[i];
+      const mat4 local =
+          animated.is_animated ? compose(animated.translation, animated.rotation, animated.scale) : node.local_matrix;
+      const mat4 world = node.parent == INVALID_INDEX ? local : pose.worlds[node.parent] * local;
+      pose.worlds.push_back(world);
+    }
+    return pose;
+  }
+
+  auto Playback::start(f32 duration) -> void
+  {
+    m_time = 0.0f;
+    m_duration = std::isfinite(duration) ? std::max(duration, 0.0f) : 0.0f;
+    play();
+  }
+
+  auto Playback::play() -> void
+  {
+    // At the end, there is nothing left to play.
+    if (!m_is_looping && m_time >= m_duration)
+      m_time = 0.0f;
+    m_is_playing = m_duration > 0.0f;
+  }
+
+  auto Playback::pause() -> void
+  {
+    m_is_playing = false;
+  }
+
+  auto Playback::seek(f32 seconds) -> void
+  {
+    if (std::isfinite(seconds))
+      m_time = std::min(std::max(seconds, 0.0f), m_duration);
+  }
+
+  auto Playback::set_speed(f32 speed) -> void
+  {
+    if (std::isfinite(speed) && speed > 0.0f)
+      m_speed = speed;
+  }
+
+  auto Playback::set_looping(bool is_looping) -> void
+  {
+    m_is_looping = is_looping;
+  }
+
+  auto Playback::advance(f32 seconds) -> void
+  {
+    if (!m_is_playing || !std::isfinite(seconds) || seconds <= 0.0f)
+      return;
+    m_time += seconds * m_speed;
+    if (m_time < m_duration)
+      return;
+    if (m_is_looping)
+      m_time = std::fmod(m_time, m_duration);
+    else
+    {
+      m_time = m_duration;
+      m_is_playing = false;
+    }
+  }
+
+  auto Playback::time() const -> f32
+  {
+    return m_time;
+  }
+
+  auto Playback::duration() const -> f32
+  {
+    return m_duration;
+  }
+
+  auto Playback::speed() const -> f32
+  {
+    return m_speed;
+  }
+
+  auto Playback::is_playing() const -> bool
+  {
+    return m_is_playing;
+  }
+
+  auto Playback::is_looping() const -> bool
+  {
+    return m_is_looping;
+  }
+
+  // -----------------------------------------------------------------------------
   // Geometry
   // -----------------------------------------------------------------------------
 
@@ -146,46 +363,79 @@ namespace impaws::viewer
       return mesh.skeleton != INVALID_INDEX && !mesh.skin.empty();
     }
 
-    /** @brief Moves the vertices by their joints. The records were validated, so the indices are good. */
-    auto pose(const SceneData &scene, const Mesh &mesh, Vec<Vertex> &vertices) -> void
+    /** @brief The vertices of a mesh in a pose, one at a time. The records were validated, so the indices are good. */
+    class Deformer
     {
-      const Skeleton &skeleton = scene.skeletons[mesh.skeleton];
-      Vec<mat4> joints;
-      joints.reserve(skeleton.joint_nodes.size());
-      for (usize i = 0; i < skeleton.joint_nodes.size(); ++i)
+  public:
+      Deformer(const SceneData &scene, const Pose &pose, u32 node, const Mesh &mesh)
       {
-        const mat4 &world = scene.nodes[skeleton.joint_nodes[i]].world_matrix;
-        joints.push_back(i < skeleton.inverse_bind.size() ? world * skeleton.inverse_bind[i] : world);
+        const Vec<f32> &animated = pose.weights[node];
+        for (usize target = 0; target < mesh.morph_targets.size(); ++target)
+        {
+          const Span<const f32> weights = animated.empty() ? mesh.morph_default_weights : Span<const f32>(animated);
+          m_weights.push_back(target < weights.size() ? weights[target] : 0.0f);
+        }
+        if (!is_skinned(mesh))
+          return;
+        const Skeleton &skeleton = scene.skeletons[mesh.skeleton];
+        m_joints.reserve(skeleton.joint_nodes.size());
+        for (usize i = 0; i < skeleton.joint_nodes.size(); ++i)
+        {
+          const mat4 &world = pose.worlds[skeleton.joint_nodes[i]];
+          m_joints.push_back(i < skeleton.inverse_bind.size() ? world * skeleton.inverse_bind[i] : world);
+        }
       }
 
-      for (usize v = 0; v < vertices.size(); ++v)
+      /** @brief Writes the position and the normal of a vertex of the mesh. */
+      auto move(const Mesh &mesh, usize index, Vertex &out) const -> void
       {
-        Vertex &vertex = vertices[v];
-        vec3 position{};
-        vec3 normal{};
+        vec3 position = mesh.positions[index];
+        vec3 normal = mesh.normals.empty() ? vec3(0.0f, 1.0f, 0.0f) : mesh.normals[index];
+        for (usize target = 0; target < m_weights.size(); ++target)
+        {
+          const f32 weight = m_weights[target];
+          if (weight == 0.0f)
+            continue;
+          const MorphTarget &deltas = mesh.morph_targets[target];
+          if (!deltas.position_deltas.empty())
+            position = position + deltas.position_deltas[index] * weight;
+          if (!deltas.normal_deltas.empty())
+            normal = normal + deltas.normal_deltas[index] * weight;
+        }
+        out.position = position;
+        out.normal = normal;
+        if (m_joints.empty())
+          return;
+
+        vec3 moved_position{};
+        vec3 moved_normal{};
         f32 total = 0.0f;
         const auto add = [&](u16 joint, f32 weight) {
-          if (weight == 0.0f || joint >= joints.size())
+          if (weight == 0.0f || joint >= m_joints.size())
             return;
-          position = position + transform_point(joints[joint], vertex.position) * weight;
-          normal = normal + transform_direction(joints[joint], vertex.normal) * weight;
+          moved_position = moved_position + transform_point(m_joints[joint], position) * weight;
+          moved_normal = moved_normal + transform_direction(m_joints[joint], normal) * weight;
           total += weight;
         };
         for (const SkinInfluences &set : mesh.skin)
         {
-          const u16vec4 &joint = set.joints[v];
-          const vec4 &weight = set.weights[v];
+          const u16vec4 &joint = set.joints[index];
+          const vec4 &weight = set.weights[index];
           add(joint.x, weight.x);
           add(joint.y, weight.y);
           add(joint.z, weight.z);
           add(joint.w, weight.w);
         }
         if (total <= 0.0f)
-          continue;
-        vertex.position = position * (1.0f / total);
-        vertex.normal = normalize(normal).value_or(vertex.normal);
+          return;
+        out.position = moved_position * (1.0f / total);
+        out.normal = normalize(moved_normal).value_or(normal);
       }
-    }
+
+  private:
+      Vec<f32> m_weights{};
+      Vec<mat4> m_joints{};
+    };
 
     /** @brief As in KHR_texture_transform. */
     auto transformed(const vec2 &uv, const TextureTransform &by) -> vec2
@@ -196,30 +446,6 @@ namespace impaws::viewer
       const f32 s = std::sin(by.rotation);
       return {c * u + s * v + by.offset.x, c * v - s * u + by.offset.y};
     }
-
-    /** @brief Gives each triangle its own three vertices, with the normal of the triangle. */
-    auto make_flat(Geometry &geometry) -> void
-    {
-      Vec<Vertex> flat;
-      flat.reserve(geometry.indices.size());
-      for (usize i = 0; i + 2 < geometry.indices.size(); i += 3)
-      {
-        Vertex a = geometry.vertices[geometry.indices[i]];
-        Vertex b = geometry.vertices[geometry.indices[i + 1]];
-        Vertex c = geometry.vertices[geometry.indices[i + 2]];
-        const vec3 normal =
-            normalize(cross(b.position - a.position, c.position - a.position)).value_or(vec3(0.0f, 1.0f, 0.0f));
-        a.normal = normal;
-        b.normal = normal;
-        c.normal = normal;
-        flat.push_back(a);
-        flat.push_back(b);
-        flat.push_back(c);
-      }
-      for (usize i = 0; i < geometry.indices.size(); ++i)
-        geometry.indices[i] = static_cast<u32>(i);
-      geometry.vertices = std::move(flat);
-    }
   } // namespace
 
   auto is_drawable(const Mesh &mesh) -> bool
@@ -227,64 +453,69 @@ namespace impaws::viewer
     return mesh.primitive == Primitive::Triangles && mesh.indices.count() >= 3 && !mesh.positions.empty();
   }
 
-  auto make_geometry(const SceneData &scene, u32 mesh_index) -> Geometry
+  auto is_deformed(const Mesh &mesh) -> bool
+  {
+    return is_skinned(mesh) || !mesh.morph_targets.empty();
+  }
+
+  auto make_geometry(const SceneData &scene, const Pose &pose, u32 node, u32 mesh_index) -> Geometry
   {
     const Mesh &mesh = scene.meshes[mesh_index];
     Geometry out;
     if (!is_drawable(mesh))
       return out;
 
-    const TextureRef &texture = scene.materials[mesh.material].base_color_texture;
-    const bool has_uvs = texture.uv_set < mesh.uv_sets.size();
-    out.vertices.resize(mesh.positions.size());
-    for (usize i = 0; i < out.vertices.size(); ++i)
-    {
-      Vertex &vertex = out.vertices[i];
-      vertex.position = mesh.positions[i];
-      if (!mesh.normals.empty())
-        vertex.normal = mesh.normals[i];
-      if (has_uvs)
-        vertex.uv = transformed(mesh.uv_sets[texture.uv_set].uv[i], texture.transform);
-    }
-
-    for (usize target = 0; target < std::min(mesh.morph_targets.size(), mesh.morph_default_weights.size()); ++target)
-    {
-      const f32 weight = mesh.morph_default_weights[target];
-      if (weight == 0.0f)
-        continue;
-      const MorphTarget &deltas = mesh.morph_targets[target];
-      for (usize i = 0; i < out.vertices.size(); ++i)
-      {
-        if (!deltas.position_deltas.empty())
-          out.vertices[i].position = out.vertices[i].position + deltas.position_deltas[i] * weight;
-        if (!deltas.normal_deltas.empty())
-          out.vertices[i].normal = out.vertices[i].normal + deltas.normal_deltas[i] * weight;
-      }
-    }
-
-    if (is_skinned(mesh))
-      pose(scene, mesh, out.vertices);
-
     // Whole triangles only.
     const usize count = mesh.indices.count() / 3 * 3;
+    // Without normals, each triangle gets its own three vertices.
+    const bool is_flat = mesh.normals.empty();
     out.indices.reserve(count);
     for (usize i = 0; i < count; ++i)
-      out.indices.push_back(mesh.indices.at(i));
-    if (mesh.normals.empty())
-      make_flat(out);
+      out.indices.push_back(is_flat ? static_cast<u32>(i) : mesh.indices.at(i));
 
-    out.bounds = {.min = out.vertices[0].position, .max = out.vertices[0].position};
-    for (const Vertex &vertex : out.vertices)
+    out.vertices.resize(is_flat ? count : mesh.positions.size());
+    const TextureRef &texture = scene.materials[mesh.material].base_color_texture;
+    if (texture.uv_set < mesh.uv_sets.size())
     {
-      out.bounds.min = smaller(out.bounds.min, vertex.position);
-      out.bounds.max = larger(out.bounds.max, vertex.position);
+      const Span<const vec2> uvs = mesh.uv_sets[texture.uv_set].uv;
+      for (usize i = 0; i < out.vertices.size(); ++i)
+        out.vertices[i].uv = transformed(uvs[is_flat ? mesh.indices.at(i) : i], texture.transform);
     }
+    move_geometry(scene, pose, node, mesh_index, out);
     return out;
   }
 
-  auto placement(const SceneData &scene, u32 node, u32 mesh) -> mat4
+  auto move_geometry(const SceneData &scene, const Pose &pose, u32 node, u32 mesh_index, Geometry &geometry) -> void
   {
-    return is_skinned(scene.meshes[mesh]) ? mat4{} : scene.nodes[node].world_matrix;
+    if (geometry.vertices.empty())
+      return;
+    const Mesh &mesh = scene.meshes[mesh_index];
+    const bool is_flat = mesh.normals.empty();
+    const Deformer deformer(scene, pose, node, mesh);
+    Vec<Vertex> &vertices = geometry.vertices;
+    for (usize i = 0; i < vertices.size(); ++i)
+      deformer.move(mesh, is_flat ? mesh.indices.at(i) : i, vertices[i]);
+
+    for (usize i = 0; is_flat && i + 2 < vertices.size(); i += 3)
+    {
+      const vec3 a = vertices[i].position;
+      const vec3 normal =
+          normalize(cross(vertices[i + 1].position - a, vertices[i + 2].position - a)).value_or(vec3(0.0f, 1.0f, 0.0f));
+      for (usize corner = 0; corner < 3; ++corner)
+        vertices[i + corner].normal = normal;
+    }
+
+    geometry.bounds = {.min = vertices[0].position, .max = vertices[0].position};
+    for (const Vertex &vertex : vertices)
+    {
+      geometry.bounds.min = smaller(geometry.bounds.min, vertex.position);
+      geometry.bounds.max = larger(geometry.bounds.max, vertex.position);
+    }
+  }
+
+  auto placement(const SceneData &scene, const Pose &pose, u32 node, u32 mesh) -> mat4
+  {
+    return is_skinned(scene.meshes[mesh]) ? mat4{} : pose.worlds[node];
   }
 
   auto moved(const Aabb &box, const mat4 &by) -> Aabb
@@ -293,9 +524,9 @@ namespace impaws::viewer
     Aabb out{.min = first, .max = first};
     for (u32 corner = 1; corner < 8; ++corner)
     {
-      const vec3 point = transform_point(by, {(corner & 1) != 0 ? box.max.x : box.min.x,
-                                              (corner & 2) != 0 ? box.max.y : box.min.y,
-                                              (corner & 4) != 0 ? box.max.z : box.min.z});
+      const vec3 point =
+          transform_point(by, {(corner & 1) != 0 ? box.max.x : box.min.x, (corner & 2) != 0 ? box.max.y : box.min.y,
+                               (corner & 4) != 0 ? box.max.z : box.min.z});
       out.min = smaller(out.min, point);
       out.max = larger(out.max, point);
     }
@@ -335,7 +566,7 @@ namespace impaws::viewer
       return "image/jpeg";
     case ImageEncoding::Webp:
       return "image/webp";
-        case ImageEncoding::Ktx2:
+    case ImageEncoding::Ktx2:
       return "image/ktx2";
     case ImageEncoding::Dds:
       return "image/vnd-ms.dds";
@@ -391,8 +622,6 @@ namespace impaws::viewer
       out.push_back(String::format("Meshes of points or lines are not drawn: {}", other_primitives));
     if (transparent > 0)
       out.push_back(String::format("Transparent materials are drawn opaque: {}", transparent));
-    if (!scene.clips.empty())
-      out.push_back(String::format("Animations are not played: {}", scene.clips.size()));
     return out;
   }
 
@@ -572,8 +801,8 @@ namespace impaws::viewer
   auto OrbitCamera::projection(f32 aspect) const -> mat4
   {
     // The near plane goes with the distance, so that the depth buffer is precise from far away too.
-    return perspective(Angle::from_radians(FIELD_OF_VIEW), aspect, m_distance * 0.02f,
-                       m_distance + VIEW_RADIUS * 12.0f, DepthRange::ZeroToOne)
+    return perspective(Angle::from_radians(FIELD_OF_VIEW), aspect, m_distance * 0.02f, m_distance + VIEW_RADIUS * 12.0f,
+                       DepthRange::ZeroToOne)
         .value_or(mat4{});
   }
 } // namespace impaws::viewer

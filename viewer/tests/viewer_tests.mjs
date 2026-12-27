@@ -48,7 +48,12 @@ const stop = async (code) => {
   browser.kill();
   await gone;
   server.close();
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  // Its other processes can write there a bit longer. What is left does not matter, it is a temporary folder.
+  try {
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  } catch (error) {
+    console.log(`the profile stays: ${error.message}`);
+  }
   process.exit(code);
 };
 setTimeout(() => {
@@ -217,6 +222,49 @@ try {
   check('Escape closes that', await failure(), '');
   await click(150, 172);
   await look('selected');
+
+  const time = () => run('viewer._viewer_animation_time()');
+  // Without the controls, which show where the pointer is.
+  const lookAtModel = async () => (await call('Page.captureScreenshot',
+    { format: 'png', clip: { x: 330, y: 30, width: 760, height: 520, scale: 1 } })).data;
+  const press = async (code, key) => {
+    await call('Input.dispatchKeyEvent', { type: 'rawKeyDown', code, key });
+    await call('Input.dispatchKeyEvent', { type: 'keyUp', code, key });
+    await frames();
+  };
+  check('a file with an animation opens', await open('examples/models/character.glb'), true);
+  check('nothing is wrong with it', await failure(), '');
+  check('the animation plays', await run('viewer._viewer_is_playing()'), 1);
+  const early = await time();
+  check('its time goes on', await waitFor(`viewer._viewer_animation_time() !== ${early}`), true);
+  await press('Space', ' ');
+  check('space stops it', await run('viewer._viewer_is_playing()'), 0);
+  const stopped = await time();
+  await look('animation');
+  const pose = await lookAtModel();
+  await frames(20);
+  check('it stays there', await time(), stopped);
+  check('and so does the picture', await lookAtModel() === pose, true);
+  // The middle of the bar for the time.
+  await click(880, 584);
+  check('a click on the bar goes to another time', await time(), (now) => now !== stopped);
+  check('it moves the model', await lookAtModel() !== pose, true);
+  await press('Space', ' ');
+  check('space plays it again', await run('viewer._viewer_is_playing()'), 1);
+  // The button then has the focus, and must not take the key twice.
+  await click(358, 584);
+  check('the button stops it', await run('viewer._viewer_is_playing()'), 0);
+  await press('Space', ' ');
+  check('space still plays it', await run('viewer._viewer_is_playing()'), 1);
+  // All of its nodes, and then again.
+  await press('Space', ' ');
+  await click(19, 106);
+  check('it can be hidden', await shownParts(), 0);
+  await click(900, 584);
+  await click(19, 106);
+  const back = await lookAtModel();
+  await click(900, 584);
+  check('what was hidden is where the time is', await lookAtModel() === back, true);
 
   check('nothing went wrong in the page', errors, (all) => all.length === 0);
   await stop(failures ? 1 : 0);

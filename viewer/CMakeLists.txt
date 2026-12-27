@@ -34,7 +34,7 @@ if(EMSCRIPTEN AND PROJECT_IS_TOP_LEVEL)
     FetchContent_Declare(
         IAVis
         GIT_REPOSITORY https://github.com/auxid-org/iavis.git
-        GIT_TAG        2b7cc1fcf72e632d055850e5ac4a5aee5909add1
+        GIT_TAG        36a650d676e949a1f5374067d1fecfaa4afcf4b2
         GIT_SUBMODULES ""
         OVERRIDE_FIND_PACKAGE
     )

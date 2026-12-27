@@ -15,11 +15,14 @@ Drop a model on the page, or open it from the `File` menu. If it needs other fil
 | Wheel | Closer or further away |
 | Double-click, or `Home` | Shows everything |
 | `F` | Shows the selected node |
+| Space | Plays or stops the animation |
 | `Ctrl+O` or `Cmd+O` | Opens files |
 
 The panel lists the nodes, which can be hidden and selected, the materials, and what the file and the importer say about it.
 
-It does not play animations, and draws neither transparency, points nor lines. Of a material it shows the base color with its texture. The panel says what is missing from a model. Names are shown in Latin letters only.
+If the file has animations, the first one plays. Below the picture you can choose another one or the model at rest, go to any time, and change the speed. It moves nodes, skeletons and morph targets.
+
+It draws neither transparency, points nor lines. Of a material it shows the base color with its texture. The panel says what is missing from a model. Names are shown in Latin letters only.
 
 ## Building the web app
 

@@ -49,8 +49,8 @@ public:
     auto set_model(usize file) -> void;
 
     /**
-     * @brief Finds a file by its path, seen from the model. If there is none, the one with the same name will do, because
-     * a user often opens the files of a model without their directories.
+     * @brief Finds a file by its path, seen from the model. If there is none, the one with the same name will do,
+     * because a user often opens the files of a model without their directories.
      */
     [[nodiscard]] auto find(StringView path) const -> Option<usize>;
 
@@ -69,6 +69,52 @@ private:
     Vec<File> m_files{};
     // With a slash at its end, or empty.
     String m_directory{};
+  };
+
+  // -----------------------------------------------------------------------------
+  // Animation
+  // -----------------------------------------------------------------------------
+
+  /** @brief Where everything is at one time. */
+  struct Pose
+  {
+    Vec<iamath::mat4> worlds{}; ///< One for each node, from its space to the world.
+    Vec<Vec<f32>> weights{};    ///< For each node, those of the morph targets. Empty if it has those of its meshes.
+  };
+
+  /** @brief As the file has it without an animation. */
+  [[nodiscard]] auto rest_pose(const SceneData &scene) -> Pose;
+
+  /** @brief What an animation makes of it. Before the first key and after the last one, nothing moves. */
+  [[nodiscard]] auto pose_at(const SceneData &scene, u32 clip, f32 seconds) -> Pose;
+
+  /** @brief The time of an animation that is played, like that of a video. */
+  class Playback
+  {
+public:
+    /** @brief Starts at the beginning of something with this length in seconds. */
+    auto start(f32 duration) -> void;
+    auto play() -> void;
+    auto pause() -> void;
+    /** @brief Goes to a time, and plays on if it did. */
+    auto seek(f32 seconds) -> void;
+    auto set_speed(f32 speed) -> void;
+    auto set_looping(bool is_looping) -> void;
+    /** @brief This much time has gone by. Without looping, it stops at the end. */
+    auto advance(f32 seconds) -> void;
+
+    [[nodiscard]] auto time() const -> f32;
+    [[nodiscard]] auto duration() const -> f32;
+    [[nodiscard]] auto speed() const -> f32;
+    [[nodiscard]] auto is_playing() const -> bool;
+    [[nodiscard]] auto is_looping() const -> bool;
+
+private:
+    f32 m_time{0.0f};
+    f32 m_duration{0.0f};
+    f32 m_speed{1.0f};
+    bool m_is_playing{false};
+    bool m_is_looping{true};
   };
 
   // -----------------------------------------------------------------------------
@@ -92,14 +138,20 @@ private:
   /** @brief Whether the viewer can draw it: it has triangles, and not only lines or points. */
   [[nodiscard]] auto is_drawable(const Mesh &mesh) -> bool;
 
+  /** @brief Whether its vertices move on their own, by joints or by morph targets. */
+  [[nodiscard]] auto is_deformed(const Mesh &mesh) -> bool;
+
   /**
-   * @brief The triangles of a mesh, with the texture coordinates of its base color. A mesh with a skeleton is posed as
-   * its nodes are, and is in the space of the world. A mesh without normals gets flat ones.
+   * @brief The triangles of a mesh that a node draws, with the texture coordinates of its base color. A mesh with a
+   * skeleton is in the space of the world. A mesh without normals gets flat ones.
    */
-  [[nodiscard]] auto make_geometry(const SceneData &scene, u32 mesh) -> Geometry;
+  [[nodiscard]] auto make_geometry(const SceneData &scene, const Pose &pose, u32 node, u32 mesh) -> Geometry;
+
+  /** @brief Moves the vertices of make_geometry() for the same node and mesh to another pose. */
+  auto move_geometry(const SceneData &scene, const Pose &pose, u32 node, u32 mesh, Geometry &geometry) -> void;
 
   /** @brief Where a node puts a mesh. For one with a skeleton, that is where it is already. */
-  [[nodiscard]] auto placement(const SceneData &scene, u32 node, u32 mesh) -> iamath::mat4;
+  [[nodiscard]] auto placement(const SceneData &scene, const Pose &pose, u32 node, u32 mesh) -> iamath::mat4;
 
   /** @brief The box around a box that was moved. */
   [[nodiscard]] auto moved(const Aabb &box, const iamath::mat4 &by) -> Aabb;

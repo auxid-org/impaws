@@ -20,7 +20,7 @@
 #include <imgui.h>
 
 #if !defined(VIEWER_USES_WEBGL2)
-#include <webgpu/webgpu.h>
+#  include <webgpu/webgpu.h>
 #endif
 
 import auxid;
@@ -41,8 +41,11 @@ namespace
   struct Part
   {
     u32 node{0};
+    u32 mesh{0};
     iavis::Geometry geometry{};
     iavis::Material material{};
+    viewer::Geometry moving{}; ///< The vertices, if they move on their own.
+    impaws::Aabb shape{};      ///< The bounds of the geometry.
     mat4 transform{};
     impaws::Aabb bounds{}; ///< In the view.
     iavis::Entity entity{};
@@ -64,9 +67,14 @@ namespace
     Vec<iavis::Texture> textures{};
     iavis::Texture white{};
     Vec<Part> parts{};
+    mat4 fit{}; ///< From the world of the file to the view.
     f32 floor_height{0.0f};
     iavis::Material floor_material{};
     iavis::Entity floor{};
+    // The animation that is shown, or none for the model at rest.
+    Option<u32> clip{};
+    viewer::Playback playback{};
+    bool is_moved{false}; ///< What is drawn is from another time.
   };
 
   enum class Stage : i32
@@ -104,6 +112,7 @@ namespace
     bool has_panel{true};
     f32 panel_width{0.0f};
     f64 last_time{0.0};
+    bool is_time_held{false};
     bool is_old{true};
   };
 
@@ -172,6 +181,39 @@ namespace
     return {};
   }
 
+  auto to_vertices(const viewer::Geometry &geometry) -> Vec<iavis::GeometryVertex>
+  {
+    Vec<iavis::GeometryVertex> vertices;
+    vertices.reserve(geometry.vertices.size());
+    for (const viewer::Vertex &v : geometry.vertices)
+      vertices.push_back({.position = v.position, .u = v.uv.x, .normal = v.normal, .v = v.uv.y});
+    return vertices;
+  }
+
+  /// Puts everything that is shown where it is at the time of the animation.
+  auto move_parts(Model &model) -> Result<void>
+  {
+    const impaws::SceneData &data = model.data.data();
+    const viewer::Pose pose =
+        model.clip.has_value() ? viewer::pose_at(data, *model.clip, model.playback.time()) : viewer::rest_pose(data);
+    for (Part &part : model.parts)
+    {
+      if (part.entity.is_none())
+        continue;
+      if (viewer::is_deformed(data.meshes[part.mesh]))
+      {
+        viewer::move_geometry(data, pose, part.node, part.mesh, part.moving);
+        part.shape = part.moving.bounds;
+        AU_TRY_DISCARD(model.scene.update_geometry(part.geometry, to_vertices(part.moving)));
+      }
+      part.transform = model.fit * viewer::placement(data, pose, part.node, part.mesh);
+      part.bounds = viewer::moved(part.shape, part.transform);
+      AU_TRY_DISCARD(model.scene.set_entity_transform(part.entity, part.transform));
+    }
+    model.is_moved = false;
+    return {};
+  }
+
   auto show_floor(Model &model) -> Result<void>
   {
     if (g_app.has_floor && model.floor.is_none())
@@ -188,6 +230,25 @@ namespace
       model.floor = {};
     }
     return {};
+  }
+
+  /// None is the model at rest.
+  auto choose_clip(Model &model, Option<u32> clip) -> void
+  {
+    model.clip = clip;
+    model.playback.start(clip.has_value() ? model.data->clips[*clip].duration : 0.0f);
+    model.is_moved = true;
+  }
+
+  auto play_or_pause(Model &model) -> void
+  {
+    if (!model.clip.has_value())
+      choose_clip(model, 0);
+    else if (model.playback.is_playing())
+      model.playback.pause();
+    else
+      model.playback.play();
+    model.is_moved = true;
   }
 
   /// The images are still missing after it. The page decodes them.
@@ -218,8 +279,8 @@ namespace
       if (image.encoding != impaws::ImageEncoding::Rgba8Raw || image.bytes.empty() ||
           image.bytes.size() != usize{image.width} * image.height * 4)
         continue;
-      model.textures[i] = AU_TRY(
-          model.scene.create_texture({.width = image.width, .height = image.height, .texels = image.bytes}));
+      model.textures[i] =
+          AU_TRY(model.scene.create_texture({.width = image.width, .height = image.height, .texels = image.bytes}));
     }
     g_app.next = std::move(model);
     return {};
@@ -249,8 +310,10 @@ namespace
       iavis::Geometry geometry{};
       impaws::Aabb bounds{};
     };
+
     Vec<Shape> shapes;
     shapes.resize(data.meshes.size());
+    const viewer::Pose rest = viewer::rest_pose(data);
     Option<impaws::Aabb> bounds;
     for (u32 node = 0; node < data.nodes.size(); ++node)
     {
@@ -258,43 +321,44 @@ namespace
       {
         if (!viewer::is_drawable(data.meshes[mesh]))
           continue;
-        Shape &shape = shapes[mesh];
+        Part part{.node = node, .mesh = mesh, .material = materials[data.meshes[mesh].material]};
+        // Nodes can share a mesh, but not one that each of them can bend in its own way.
+        const bool is_deformed = !data.clips.empty() && viewer::is_deformed(data.meshes[mesh]);
+        Shape shape = is_deformed ? Shape{} : shapes[mesh];
         if (shape.geometry.is_none())
         {
-          const viewer::Geometry geometry = viewer::make_geometry(data, mesh);
-          Vec<iavis::GeometryVertex> vertices;
-          vertices.reserve(geometry.vertices.size());
-          for (const viewer::Vertex &v : geometry.vertices)
-            vertices.push_back({.position = v.position, .u = v.uv.x, .normal = v.normal, .v = v.uv.y});
-          shape = {.geometry = AU_TRY(model.scene.create_geometry(vertices, geometry.indices)),
+          viewer::Geometry geometry = viewer::make_geometry(data, rest, node, mesh);
+          shape = {.geometry = AU_TRY(model.scene.create_geometry(to_vertices(geometry), geometry.indices)),
                    .bounds = geometry.bounds};
+          if (is_deformed)
+            part.moving = std::move(geometry);
+          else
+            shapes[mesh] = shape;
         }
         model.triangle_count += data.meshes[mesh].indices.count() / 3;
         model.vertex_count += data.meshes[mesh].vertex_count;
-        const mat4 transform = viewer::placement(data, node, mesh);
-        const impaws::Aabb box = viewer::moved(shape.bounds, transform);
-        bounds = bounds.has_value() ? viewer::joined(*bounds, box) : box;
-        model.parts.push_back({
-            .node = node,
-            .geometry = shape.geometry,
-            .material = materials[data.meshes[mesh].material],
-            .transform = transform,
-            .bounds = box,
-        });
+        part.geometry = shape.geometry;
+        part.shape = shape.bounds;
+        part.transform = viewer::placement(data, rest, node, mesh);
+        part.bounds = viewer::moved(part.shape, part.transform);
+        bounds = bounds.has_value() ? viewer::joined(*bounds, part.bounds) : part.bounds;
+        model.parts.push_back(std::move(part));
       }
     }
 
-    const mat4 fit = viewer::fit_to_view(bounds.value_or(impaws::Aabb{}));
+    model.fit = viewer::fit_to_view(bounds.value_or(impaws::Aabb{}));
     for (Part &part : model.parts)
     {
-      part.transform = fit * part.transform;
-      part.bounds = viewer::moved(part.bounds, fit);
+      part.transform = model.fit * part.transform;
+      part.bounds = viewer::moved(part.bounds, model.fit);
       AU_TRY_DISCARD(show_part(model, part));
     }
-    model.floor_height = viewer::moved(bounds.value_or(impaws::Aabb{}), fit).min.y;
+    model.floor_height = viewer::moved(bounds.value_or(impaws::Aabb{}), model.fit).min.y;
     model.floor_material =
         AU_TRY(model.scene.create_material({.texture = model.white, .color = {0.16f, 0.17f, 0.19f}}));
     AU_TRY_DISCARD(show_floor(model));
+    if (!data.clips.empty())
+      choose_clip(model, 0);
 
     g_app.model = std::move(*g_app.next);
     g_app.next.reset();
@@ -329,6 +393,8 @@ namespace
       if (model.tree.is_within(part.node, node))
         AU_TRY_DISCARD(show_part(model, part));
     }
+    // What was hidden has not moved in the meantime.
+    model.is_moved = model.clip.has_value();
     return {};
   }
 
@@ -693,6 +759,85 @@ namespace
     return {};
   }
 
+  auto clip_name(const Model &model, u32 clip) -> String
+  {
+    const StringView name = model.data->clips[clip].name;
+    return name.empty() ? String::format("Animation {}", clip) : String(name);
+  }
+
+  /// The controls of the animation, below the picture.
+  auto show_playback(Model &model) -> void
+  {
+    if (model.data->clips.empty())
+      return;
+    const ImGuiViewport *view = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos({view->WorkPos.x + g_app.panel_width, view->WorkPos.y + view->WorkSize.y}, ImGuiCond_Always,
+                            {0.0f, 1.0f});
+    ImGui::SetNextWindowSize({view->WorkSize.x - g_app.panel_width, 0.0f});
+    if (ImGui::Begin("Animation", nullptr,
+                     ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                         ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoScrollbar))
+    {
+      viewer::Playback &playback = model.playback;
+      // The button takes the key from whatever has the focus, except from a text.
+      ImGui::SetNextItemShortcut(ImGuiKey_Space, ImGuiInputFlags_RouteGlobal);
+      // As wide as the longer text, so that nothing moves.
+      if (ImGui::Button(playback.is_playing() ? "Pause##play" : "Play##play", {52.0f, 0.0f}))
+        play_or_pause(model);
+      ImGui::SetItemTooltip("Space");
+
+      ImGui::SameLine();
+      ImGui::SetNextItemWidth(std::fmin(180.0f, ImGui::GetContentRegionAvail().x * 0.3f));
+      if (ImGui::BeginCombo("##clip", model.clip.has_value() ? clip_name(model, *model.clip).c_str() : "At rest"))
+      {
+        if (ImGui::Selectable("At rest", !model.clip.has_value()))
+          choose_clip(model, nullopt);
+        for (u32 i = 0; i < model.data->clips.size(); ++i)
+        {
+          ImGui::PushID(static_cast<int>(i));
+          if (ImGui::Selectable(clip_name(model, i).c_str(), model.clip.has_value() && *model.clip == i))
+            choose_clip(model, i);
+          ImGui::PopID();
+        }
+        ImGui::EndCombo();
+      }
+
+      ImGui::BeginDisabled(playback.duration() <= 0.0f);
+      ImGui::SameLine();
+      constexpr f32 RIGHT = 150.0f;
+      ImGui::SetNextItemWidth(std::fmax(60.0f, ImGui::GetContentRegionAvail().x - RIGHT));
+      f32 time = playback.time();
+      const String text = String::format("{:.2f} / {:.2f} s", time, playback.duration());
+      if (ImGui::SliderFloat("##time", &time, 0.0f, std::fmax(playback.duration(), 1.0e-3f), text.c_str(),
+                             ImGuiSliderFlags_NoInput))
+      {
+        playback.seek(time);
+        model.is_moved = true;
+      }
+      // While the user holds it, it stays there.
+      g_app.is_time_held = ImGui::IsItemActive();
+
+      ImGui::SameLine();
+      ImGui::SetNextItemWidth(68.0f);
+      if (ImGui::BeginCombo("##speed", String::format("{:g}x", playback.speed()).c_str()))
+      {
+        for (const f32 speed : {0.1f, 0.25f, 0.5f, 1.0f, 2.0f})
+        {
+          if (ImGui::Selectable(String::format("{:g}x", speed).c_str(), speed == playback.speed()))
+            playback.set_speed(speed);
+        }
+        ImGui::EndCombo();
+      }
+      ImGui::SetItemTooltip("Speed");
+      ImGui::SameLine();
+      bool is_looping = playback.is_looping();
+      if (ImGui::Checkbox("Loop", &is_looping))
+        playback.set_looping(is_looping);
+      ImGui::EndDisabled();
+    }
+    ImGui::End();
+  }
+
   constexpr ImGuiWindowFlags IN_THE_MIDDLE = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                                              ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize |
                                              ImGuiWindowFlags_NoDocking;
@@ -761,9 +906,9 @@ namespace
     bool is_in_front[8];
     for (u32 i = 0; i < 8; ++i)
     {
-      const vec4 clip = to_clip * vec4((i & 1) != 0 ? bounds->max.x : bounds->min.x,
-                                       (i & 2) != 0 ? bounds->max.y : bounds->min.y,
-                                       (i & 4) != 0 ? bounds->max.z : bounds->min.z, 1.0f);
+      const vec4 clip =
+          to_clip * vec4((i & 1) != 0 ? bounds->max.x : bounds->min.x, (i & 2) != 0 ? bounds->max.y : bounds->min.y,
+                         (i & 4) != 0 ? bounds->max.z : bounds->min.z, 1.0f);
       is_in_front[i] = clip.w > 1.0e-3f;
       if (is_in_front[i])
         points[i] = {(clip.x / clip.w * 0.5f + 0.5f) * screen.x, (0.5f - clip.y / clip.w * 0.5f) * screen.y};
@@ -782,20 +927,30 @@ namespace
   auto draw_frame() -> Result<void>
   {
     // A new window needs a second picture before it is seen, and the GUI asks for enough of them.
-    if (g_app.is_old)
+    if (g_app.is_old || (g_app.model.has_value() && g_app.model->playback.is_playing()))
       g_app.gui->request_picture();
     if (!g_app.gui->needs_picture())
       return {};
     const f64 now = emscripten_get_now() * 0.001;
     // After a rest, too much time would have gone by.
-    g_app.gui->begin(static_cast<f32>(std::fmin(now - std::exchange(g_app.last_time, now), 0.1)));
+    const f32 passed = static_cast<f32>(std::fmin(now - std::exchange(g_app.last_time, now), 0.1));
+    if (g_app.model.has_value() && g_app.model->playback.is_playing() && !g_app.is_time_held)
+    {
+      g_app.model->playback.advance(passed);
+      g_app.model->is_moved = true;
+    }
+    g_app.gui->begin(passed);
 
     use_pointer_and_keys();
     AU_TRY_DISCARD(show_menu());
     g_app.panel_width = 0.0f;
     if (g_app.model.has_value() && g_app.has_panel)
       AU_TRY_DISCARD(show_panel(*g_app.model));
+    if (g_app.model.has_value())
+      show_playback(*g_app.model);
     show_middle();
+    if (g_app.model.has_value() && g_app.model->is_moved)
+      AU_TRY_DISCARD(move_parts(*g_app.model));
 
     const f32 aspect = static_cast<f32>(g_app.width) / static_cast<f32>(g_app.height);
     const mat4 view = g_app.camera.view();
@@ -964,6 +1119,16 @@ extern "C"
         count += part.entity.is_none() ? 0 : 1;
     }
     return count;
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto viewer_animation_time() -> f32
+  {
+    return g_app.model.has_value() ? g_app.model->playback.time() : 0.0f;
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto viewer_is_playing() -> i32
+  {
+    return g_app.model.has_value() && g_app.model->playback.is_playing() ? 1 : 0;
   }
 
   EMSCRIPTEN_KEEPALIVE auto viewer_failure() -> const char *
