@@ -1,0 +1,71 @@
+// Impaws: Modern Asset Importer Library
+//
+// Copyright (C) 2026 I-A-S (ias@iasoft.dev)
+// Copyright (C) 2026 IASoft (PVT) LTD (contact@iasoft.dev)
+//
+// This source code is licensed under the Apache License, Version 2.0.
+// A copy of this license is included in the LICENSE file at the root of this project,
+// and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
+
+import type { Scene, Severity, Status } from './records.js';
+
+export type * from './records.js';
+
+/** An error, a warning or a note of the importer. */
+export interface ReportEntry {
+  severity: Severity;
+  status: Status;
+  message: string;
+  /** The file that it is about, or ''. */
+  sourceFile: string;
+  /** Where in the file, or 0. */
+  byteOffset: number;
+  /** The line of a text file, or 0. */
+  line: number;
+}
+
+/** A model that could not be imported. */
+export class ImpawsError extends Error {
+  constructor(status: Status, report: ReportEntry[]);
+  readonly status: Status;
+  /** All messages of the importer. */
+  readonly report: ReportEntry[];
+}
+
+export type Bytes = ArrayBuffer | ArrayBufferView;
+
+/** What a model may use at most. 0 is the default of the library. */
+export interface Limits {
+  maxInputBytes?: number;
+  maxArenaBytes?: number;
+  maxVertices?: number;
+  maxIndices?: number;
+  maxNodeDepth?: number;
+  maxTextureDimension?: number;
+  maxExternalFiles?: number;
+}
+
+export interface ParseOptions {
+  /** A file extension such as 'glb'. Without it, the bytes tell. */
+  format?: string;
+  /** The files that the model refers to, by their path relative to it, or a function that gives them. */
+  files?: Record<string, Bytes> | ((path: string) => Bytes | null | undefined);
+  /** `false` leaves other files out, without a warning. */
+  externalFiles?: boolean;
+  /** Moves a scene that is far away to the middle, and says how far in `scene.info.origin`. */
+  rebaseLargeCoordinates?: boolean;
+  /** Which scene of a glTF file. Without it, its default. */
+  sceneIndex?: number;
+  /** How far animations may be off when their curves are converted. 0 is the default, 1e-4. */
+  curveTolerance?: number;
+  limits?: Limits;
+}
+
+/**
+ * Imports a model. The scene consists of plain objects and typed arrays of its own, so there is nothing to free.
+ * Throws an ImpawsError if the model cannot be imported.
+ */
+export function parse(data: Bytes, options?: ParseOptions): Promise<Scene>;
+
+/** The version of the library, such as '1.2.3'. */
+export function version(): Promise<string>;

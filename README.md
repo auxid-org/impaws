@@ -14,6 +14,8 @@
 
 Impaws is a C++20 library for importing 3D assets: meshes, materials, scenes, skeletons and animations. It is written the [Rigid C++](https://github.com/I-A-S/Rigid-Cpp) way, with no exceptions, no RTTI and explicit allocators, and is built on [Auxid](https://github.com/auxid-org/libauxid).
 
+Bindings are available for **C, C++17, Rust, Python and JavaScript/TypeScript**.
+
 <div align="center">
   <a href="https://auxid-org.github.io/impaws/?example">
     <img src="docs/viewer.png" alt="The Impaws viewer with an FBX model: its nodes on the left, the selected mesh in a box on the right" width="820"/>
@@ -88,10 +90,29 @@ With Clang and `import impaws;`, the calls are the same, and the data is there d
 | [`impaws.definitions`](src/modules/impaws-definitions.cppm) | What a scene consists of, and options, reports and results |
 | [`impaws/impaws.h`](include/impaws/impaws.h) | The C API |
 | [`impaws/impaws.hpp`](include/impaws/impaws.hpp) | The C API with the names and the shape of the C++ API, for C++17 |
+| [`bindings`](bindings/README.md) | Python, Rust, and JavaScript and TypeScript |
 
 glTF, FBX, OBJ, PLY and STL files all give the same kind of scene. Vectors, quaternions and matrices are those of [iamath](https://github.com/auxid-org/iamath).
 
 There is also a [viewer](viewer/README.md), which shows models [in the browser](https://auxid-org.github.io/impaws/) or in a window. The [examples](examples/README.md) show how to draw a model with OpenGL, Vulkan, Direct3D 11 and 12 and WebGPU, and how to play its animations.
+
+## Python, Rust and JavaScript
+
+All three have the same records, written from the C header, and import a model in one call:
+
+```python
+scene = impaws.load("model.glb")                                  # Python
+```
+
+```rust
+let scene = Scene::load("model.glb", &ImportOptions::default())?; // Rust
+```
+
+```js
+const scene = await parse(await response.arrayBuffer());          // JavaScript, in browsers and Node
+```
+
+[bindings](bindings/README.md) tells how to install and use them. They are not on PyPI, crates.io or npm yet.
 
 ## Using it from another compiler
 

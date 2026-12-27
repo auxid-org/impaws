@@ -1,0 +1,57 @@
+// Impaws: Modern Asset Importer Library
+//
+// Copyright (C) 2026 I-A-S (ias@iasoft.dev)
+// Copyright (C) 2026 IASoft (PVT) LTD (contact@iasoft.dev)
+//
+// This source code is licensed under the Apache License, Version 2.0.
+// A copy of this license is included in the LICENSE file at the root of this project,
+// and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
+
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+import { ImpawsError, parse } from '../dist/index.js';
+
+const bytes = (text) => new TextEncoder().encode(text);
+const TRIANGLE = bytes('mtllib a.mtl\no first\nusemtl red\nv 0 0 0\nv 2 0 0\nv 0 3 0\nf 1 2 3\n');
+const RED = bytes('newmtl red\nKd 1 0 0\n');
+
+test('a file', async () => {
+  const scene = await parse(readFileSync(new URL('../../../examples/models/character.glb', import.meta.url)));
+  assert.equal(scene.info.sourceFormat, 'glb');
+  assert.ok(scene.clips.length > 0 && scene.skeletons.length > 0);
+  const [mesh] = scene.meshes;
+  assert.equal(mesh.positions.length, mesh.vertexCount * 3);
+  assert.ok(mesh.indices.every((index) => index < mesh.vertexCount));
+  assert.equal(scene.nodes[scene.info.rootNodes[0]].parent, null);
+});
+
+test('other files', async () => {
+  const asked = [];
+  for (const files of [{ 'a.mtl': RED }, (path) => { asked.push(path); return RED; }]) {
+    const scene = await parse(TRIANGLE, { format: 'obj', files });
+    assert.deepEqual(scene.materials[scene.meshes[0].material].baseColorFactor, [1, 0, 0, 1]);
+  }
+  assert.deepEqual(asked, ['a.mtl']);
+  assert.ok((await parse(TRIANGLE, { format: 'obj', files: {} })).report.length > 0);
+  await parse(TRIANGLE, { format: 'obj', files: (path) => asked.push(path), externalFiles: false });
+  assert.deepEqual(asked, ['a.mtl']);
+  await assert.rejects(parse(TRIANGLE, { format: 'obj', files: () => { throw new TypeError('mine'); } }), /mine/);
+});
+
+test('errors', async () => {
+  await assert.rejects(parse(bytes('v 0 0 zero\n'), { format: 'obj' }), (error) =>
+    error instanceof ImpawsError && error.status === 'parse-error' && error.report[0].severity === 'error');
+  await assert.rejects(parse(TRIANGLE, { format: 'obj', limits: { maxVertices: 2 } }), { status: 'limit-exceeded' });
+  await assert.rejects(parse('text'), TypeError);
+});
+
+test('many at once, and no memory is lost', async () => {
+  const model = readFileSync(new URL('../../../examples/models/character.glb', import.meta.url));
+  const scenes = await Promise.all(Array.from({ length: 8 }, () => parse(model)));
+  for (const scene of scenes) assert.deepEqual(scene.meshes[0].positions, scenes[0].meshes[0].positions);
+  // More than the 4 GB that WebAssembly can have, if anything of a scene stayed.
+  const large = new Uint8Array(2 ** 28);
+  for (let i = 0; i < 20; ++i) await parse(large, { format: 'stl' });
+});

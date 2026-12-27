@@ -1,0 +1,25 @@
+[build-system]
+requires = ["scikit-build-core>=0.11"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "impaws"
+version = "0.1.0"
+description = "Imports 3D models: glTF, FBX, OBJ, PLY and STL"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+authors = [{ name = "IASoft (PVT) LTD", email = "contact@iasoft.dev" }]
+
+[project.urls]
+Repository = "https://github.com/auxid-org/impaws"
+
+[tool.scikit-build]
+cmake.args = ["-G", "Ninja"]
+cmake.build-type = "Release"
+cmake.version = ">=3.28"
+build.targets = ["impaws_shared"]
+install.components = ["impaws_python"]
+# The library is found with ctypes, so one package works with every Python 3.
+wheel.py-api = "py3"
+wheel.packages = ["impaws"]

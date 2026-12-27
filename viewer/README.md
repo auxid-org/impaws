@@ -2,7 +2,7 @@
 
 Opens glTF, FBX, OBJ, PLY and STL files with [Impaws](../README.md) and shows them in the browser. Everything runs on the computer of the user, and no file is sent anywhere. The desktop app is the same web app in a [LaVista](https://github.com/auxid-org/lavista) window.
 
-**[Open it in your browser](https://auxid-org.github.io/impaws/)**, or [with an example](https://auxid-org.github.io/impaws/?example). CI puts the newest version there after every change of the main branch.
+**[Open it in your browser](https://auxid-org.github.io/impaws/)**. It starts with an example, a character by [Kenney](https://kenney.nl). CI puts the newest version there after every change of the main branch.
 
 It draws with [IAVis](https://github.com/auxid-org/iavis), with WebGPU where the browser has it and with WebGL 2 where it does not.
 

@@ -1,0 +1,69 @@
+// Impaws: Modern Asset Importer Library
+//
+// Copyright (C) 2026 I-A-S (ias@iasoft.dev)
+// Copyright (C) 2026 IASoft (PVT) LTD (contact@iasoft.dev)
+//
+// This source code is licensed under the Apache License, Version 2.0.
+// A copy of this license is included in the LICENSE file at the root of this project,
+// and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
+
+use std::cell::RefCell;
+
+use impaws::{Format, ImportOptions, Limits, Scene, Severity, Status};
+
+const TRIANGLE: &[u8] = b"mtllib a.mtl\no first\nusemtl red\nv 0 0 0\nv 2 0 0\nv 0 3 0\nf 1 2 3\n";
+
+#[test]
+fn loads_a_file() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/models/character.glb");
+    let scene = Scene::load(path, &ImportOptions::default()).unwrap();
+    assert_eq!(scene.info().source_format, Format::GLB);
+    assert!(scene.clip_count() > 0 && scene.skeleton_count() > 0);
+    let mesh = scene.mesh(0).unwrap();
+    assert_eq!(mesh.positions.len(), mesh.vertex_count as usize);
+    assert!(mesh.indices.iter().all(|index| index < mesh.vertex_count));
+    assert_eq!(scene.node(scene.info().root_nodes[0]).unwrap().parent, None);
+    assert!(scene.mesh(scene.mesh_count() as u32).is_none());
+}
+
+#[test]
+fn asks_for_files() {
+    let asked = RefCell::new(Vec::new());
+    let find = |path: &str| {
+        asked.borrow_mut().push(path.to_owned());
+        Some(b"newmtl red\nKd 1 0 0\n".to_vec())
+    };
+    let scene = Scene::parse(TRIANGLE, "obj", &ImportOptions { files: Some(&find), ..Default::default() }).unwrap();
+    let mesh = scene.mesh(0).unwrap();
+    assert_eq!(scene.material(mesh.material).unwrap().base_color_factor, [1.0, 0.0, 0.0, 1.0]);
+    assert_eq!(*asked.borrow(), ["a.mtl"]);
+    let nothing = |_: &str| None;
+    let scene = Scene::parse(TRIANGLE, "obj", &ImportOptions { files: Some(&nothing), ..Default::default() }).unwrap();
+    assert!(!scene.report().is_empty());
+    let options = ImportOptions { files: Some(&find), no_external_files: true, ..Default::default() };
+    Scene::parse(TRIANGLE, "obj", &options).unwrap();
+    assert_eq!(asked.borrow().len(), 1);
+}
+
+#[test]
+fn gives_errors() {
+    let error = Scene::parse(b"v 0 0 zero\n", "obj", &ImportOptions::default()).unwrap_err();
+    assert_eq!(error.status, Status::PARSE_ERROR);
+    assert_eq!(error.report[0].severity, Severity::ERROR);
+    assert_eq!(error.to_string(), error.report[0].message);
+    let error = Scene::load("not-there.glb", &ImportOptions::default()).unwrap_err();
+    assert_eq!(error.status, Status::IO_ERROR);
+    let limits = Limits { max_vertices: 2, ..Default::default() };
+    let error = Scene::parse(TRIANGLE, "obj", &ImportOptions { limits, ..Default::default() }).unwrap_err();
+    assert_eq!(error.status, Status::LIMIT_EXCEEDED);
+}
+
+#[test]
+fn many_threads_can_read() {
+    let scene = Scene::parse(TRIANGLE, "obj", &ImportOptions::default()).unwrap();
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| assert_eq!(scene.mesh(0).unwrap().positions.len(), 3));
+        }
+    });
+}

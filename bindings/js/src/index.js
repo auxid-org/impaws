@@ -1,0 +1,110 @@
+// Impaws: Modern Asset Importer Library
+//
+// Copyright (C) 2026 I-A-S (ias@iasoft.dev)
+// Copyright (C) 2026 IASoft (PVT) LTD (contact@iasoft.dev)
+//
+// This source code is licensed under the Apache License, Version 2.0.
+// A copy of this license is included in the LICENSE file at the root of this project,
+// and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
+
+import createModule from './impaws.mjs';
+import { IMPORT, LAYOUT, Memory, TABLES, asBytes, encode } from './memory.js';
+import { SEVERITY, STATUS, readSceneInfo } from './records.js';
+
+export class ImpawsError extends Error {
+  constructor(status, report) {
+    super(report.find((entry) => entry.severity === 'error')?.message ?? status.replaceAll('-', ' '));
+    this.name = 'ImpawsError';
+    this.status = status;
+    this.report = report;
+  }
+}
+
+let memory;
+const getMemory = () => {
+  memory ??= createModule().then((module) => new Memory(module));
+  // So that the next call tries again, for example after the network was gone.
+  memory.catch(() => { memory = undefined; });
+  return memory;
+};
+
+export async function version() {
+  const packed = (await getMemory()).module._impaws_version() >>> 0;
+  return `${packed >>> 22}.${(packed >>> 12) & 0x3ff}.${packed & 0xfff}`;
+}
+
+function takeReport(m, report) {
+  const { ReportEntry: entry } = LAYOUT;
+  const pointer = m.allocate(entry.size);
+  const out = [];
+  for (let i = 0; i < m.module._impaws_report_get_entry_count(report); ++i) {
+    m.setU32(pointer, entry.size);
+    m.module._impaws_report_get_entry(report, i, pointer);
+    out.push({
+      severity: SEVERITY[m.u32(pointer + entry.severity)],
+      status: STATUS[m.u32(pointer + entry.status)],
+      message: m.text(pointer + entry.message),
+      sourceFile: m.text(pointer + entry.sourceFile),
+      byteOffset: Number(m.view.getBigUint64(pointer + entry.byteOffset, true)),
+      line: m.u32(pointer + entry.line),
+    });
+  }
+  m.module._free(pointer);
+  m.module._impaws_report_destroy(report);
+  return out;
+}
+
+export async function parse(data, options = {}) {
+  const m = await getMemory();
+  // From here on nothing waits, so two imports never mix.
+  const bytes = asBytes(data);
+  const { ImportOptions, Limits, SceneCounts, SceneInfo } = LAYOUT;
+  const used = [];
+  const take = (pointer) => { used.push(pointer); return pointer; };
+  try {
+    const native = take(m.allocate(ImportOptions.size));
+    m.setU32(native, ImportOptions.size);
+    m.setU32(native + ImportOptions.flags, (options.externalFiles === false ? IMPORT.noExternalFiles : 0)
+      | (options.rebaseLargeCoordinates ? IMPORT.rebaseLargeCoordinates : 0));
+    m.setU32(native + ImportOptions.sceneIndex, options.sceneIndex ?? 0xffffffff);
+    m.view.setFloat32(native + ImportOptions.curveTolerance, options.curveTolerance ?? 0, true);
+    if (options.limits) {
+      const limits = take(m.allocate(Limits.size));
+      m.setU32(limits, Limits.size);
+      for (const [name, value] of Object.entries(options.limits)) {
+        if (!name.startsWith('max') || !(name in Limits)) throw new TypeError(`there is no limit ${name}`);
+        name.endsWith('Bytes') ? m.setU64(limits + Limits[name], value) : m.setU32(limits + Limits[name], value);
+      }
+      m.setU32(native + ImportOptions.limits, limits);
+    }
+    const { files } = options;
+    if (files) {
+      m.find = typeof files === 'function' ? files : (path) => (Object.hasOwn(files, path) ? files[path] : null);
+      m.setU32(native + ImportOptions.fileSystem, m.fileSystem);
+    }
+    const model = take(m.keep(bytes));
+    const format = take(m.keep(encode(options.format ?? '')));
+    const out = take(m.allocate(8));
+    const status = m.module._impaws_scene_parse(model, BigInt(bytes.length), format, native, out, out + 4);
+    m.scene = m.u32(out);
+    const report = takeReport(m, m.u32(out + 4));
+    if (m.error) throw m.error;
+    if (status !== 0) throw new ImpawsError(STATUS[status], report);
+    // The model is not needed any more, and the scene can need the room.
+    m.module._free(used.splice(used.indexOf(model), 1)[0]);
+
+    const scene = { info: m.get('_impaws_scene_get_info', SceneInfo.size, readSceneInfo) };
+    const counts = m.get('_impaws_scene_get_counts', SceneCounts.size, (_, p) =>
+      Object.fromEntries(Object.entries(TABLES).map(([name, [, , place]]) => [name, m.u32(p + place)])));
+    for (const [name, [getter, size, , read]] of Object.entries(TABLES))
+      scene[name] = m.list(getter, size, counts[name], read);
+    scene.report = report;
+    return scene;
+  } finally {
+    m.module._impaws_scene_destroy(m.scene);
+    m.scene = 0;
+    m.find = null;
+    m.error = null;
+    for (const pointer of used) m.module._free(pointer);
+  }
+}

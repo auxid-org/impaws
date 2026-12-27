@@ -205,11 +205,116 @@ jobs:
           name: impaws-viewer-web
           path: viewer/out/web
 
+      - name: The hosted one starts with the example
+        if: github.ref == 'refs/heads/main'
+        run: |
+          sed -i 's/<body>/<body data-example>/' viewer/out/web/index.html
+          grep -q '<body data-example>' viewer/out/web/index.html
+
       - name: Pack it for GitHub Pages
         if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
         with:
           path: viewer/out/web
+
+  bindings:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: The generated files are up to date
+        run: python3 tools/bindings.py --check
+
+      - name: Install Clang and Ninja on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y ninja-build
+          wget https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 23
+          echo "CC=clang-23" >> "$GITHUB_ENV"
+          echo "CXX=clang++-23" >> "$GITHUB_ENV"
+          echo "IMPAWS_CC=clang-23" >> "$GITHUB_ENV"
+          echo "IMPAWS_CXX=clang++-23" >> "$GITHUB_ENV"
+
+      - name: Install LLVM and Ninja on macOS
+        if: runner.os == 'macOS'
+        run: brew install llvm ninja
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+
+      - name: Install LLVM and Ninja on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco upgrade llvm ninja -y
+          echo "C:\Program Files\LLVM\bin" >> $env:GITHUB_PATH
+          echo "CC=clang" >> $env:GITHUB_ENV
+          echo "CXX=clang++" >> $env:GITHUB_ENV
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Python
+        run: |
+          python -m pip wheel ./bindings/python -w out/wheel -v
+          python -m pip install out/wheel/*.whl
+          python -m unittest discover -s bindings/python/tests
+
+      # Not in bash: on Windows, that has another link.exe.
+      - name: Rust
+        working-directory: bindings/rust
+        shell: pwsh
+        run: cargo test
+
+      - name: Lint Rust
+        working-directory: bindings/rust
+        shell: pwsh
+        run: cargo clippy --all-targets -- -D warnings
+
+      - uses: mymindstorm/setup-emsdk@v14
+        if: runner.os == 'Linux'
+        with:
+          version: 7.0.1
+
+      - name: JavaScript
+        if: runner.os == 'Linux'
+        working-directory: bindings/js
+        run: |
+          npm run build
+          npm test
+          npx --yes -p typescript@5 tsc --noEmit --strict --module nodenext --target es2022 tests/types.ts
+          npm pack
+
+      # Every value of every model.
+      - name: All of them give the same
+        if: runner.os == 'Linux'
+        run: python tests/bindings.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: impaws-bindings-${{ matrix.os }}
+          path: |
+            out/wheel/*.whl
+            bindings/js/*.tgz
 
   # https://auxid-org.github.io/impaws/
   host-viewer:

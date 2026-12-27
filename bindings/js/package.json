@@ -1,0 +1,16 @@
+{
+  "name": "impaws",
+  "version": "0.1.0",
+  "description": "Imports 3D models: glTF, FBX, OBJ, PLY and STL",
+  "license": "Apache-2.0",
+  "repository": { "type": "git", "url": "git+https://github.com/auxid-org/impaws.git", "directory": "bindings/js" },
+  "type": "module",
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "types": "./dist/index.d.ts",
+  "files": ["dist"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "emcmake cmake -S . -B out -G Ninja -DCMAKE_BUILD_TYPE=Release -DAUXID_WASM_THREADS=OFF && cmake --build out",
+    "test": "node --test tests/impaws.test.mjs"
+  }
+}

@@ -31,7 +31,9 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
 const server = createServer((request, response) => {
   try {
     const path = normalize(new URL(request.url, 'http://localhost').pathname);
-    const bytes = readFileSync(join(folder, path));
+    let bytes = readFileSync(join(folder, path === '/hosted.html' ? 'index.html' : path));
+    // As ci.yaml does it for GitHub Pages.
+    if (path === '/hosted.html') bytes = bytes.toString().replace('<body>', '<body data-example>');
     response.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' }).end(bytes);
   } catch {
     response.writeHead(404).end();
@@ -270,6 +272,13 @@ try {
   check('a link can open the example', await waitFor(`document.title === 'character.glb - Impaws viewer'`), true);
   await waitFor(`viewer._viewer_shown_parts() > 0`);
   check('the example is shown', await shownParts(), (count) => count > 0);
+
+  await call('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/hosted.html?api=${api}` });
+  check('the hosted viewer opens it by itself', await waitFor(`viewer._viewer_shown_parts() > 0`), true);
+  check('it moves', await waitFor(`viewer._viewer_animation_time() > 0`), true);
+  await look('hosted');
+  check('another file replaces it', await open('vendor/cgltf/fuzz/data/Box.glb'), true);
+  check('the title names that one', await run('document.title'), 'Box.glb - Impaws viewer');
 
   check('nothing went wrong in the page', errors, (all) => all.length === 0);
   await stop(failures ? 1 : 0);

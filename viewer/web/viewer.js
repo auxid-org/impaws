@@ -8,6 +8,11 @@ const status = document.getElementById('status');
 // ?api=webgl2 shows what a browser without WebGPU gets.
 const api = new URLSearchParams(location.search).get('api') ?? (await findGraphicsApi());
 
+// The hosted viewer has data-example in its page, so that visitors see a model at once. ?example does the same for links.
+const startsWithExample = 'example' in document.body.dataset || new URLSearchParams(location.search).has('example');
+
+const setBusy = (text) => withCString(viewer, text, (pointer) => viewer._viewer_set_busy(pointer));
+
 let viewer;
 try {
   if (!api) throw new Error('This browser has neither WebGPU nor WebGL 2.');
@@ -15,6 +20,8 @@ try {
   watchCanvasSize(canvas, (width, height, cssWidth, cssHeight, scale) => viewer._viewer_resize(width, height, scale));
   viewer._viewer_start(/Mac|iPhone|iPad/.test(navigator.platform) ? 1 : 0);
   await waitForStatus(() => viewer._viewer_status(), { getError: () => viewer.UTF8ToString(viewer._viewer_error()) });
+  // Before anything is drawn, so that nobody is asked for a file while the example is on its way.
+  if (startsWithExample) setBusy('Opening an example...');
   attachGui(viewer, canvas);
   // WebKit lets a page ask for files only while it handles a click or a key. The panels see these in the next pictures,
   // so those are drawn here: one for pressing, one for letting go, and one more in case the pointer has just come.
@@ -34,8 +41,6 @@ const nextPicture = () =>
     new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
     new Promise((resolve) => setTimeout(resolve, 200)),
   ]);
-
-const setBusy = (text) => withCString(viewer, text, (pointer) => viewer._viewer_set_busy(pointer));
 
 /** The texels of an image, not larger than `maxSize`. */
 async function decode(bytes, type, maxSize) {
@@ -86,11 +91,13 @@ async function decodeImages() {
 }
 
 let isOpening = false;
+let openedCount = 0;
 
 /** @param {{ path: string, file: File }[]} files */
 async function open(files) {
   if (files.length === 0 || isOpening) return;
   isOpening = true;
+  ++openedCount;
   try {
     setBusy('Reading the files...');
     viewer._viewer_clear_files();
@@ -131,11 +138,15 @@ viewer.chooseFiles = (wantsFolder) => document.getElementById(wantsFolder ? 'fol
 /** Opens the model that comes with the viewer, for those who have none at hand. */
 async function openExample() {
   const name = 'character.glb';
+  const countBefore = openedCount;
   try {
     const response = await fetch(new URL(`./${name}`, import.meta.url));
     if (!response.ok) throw new Error(`the server says ${response.status}`);
-    await open([{ path: name, file: new File([await response.blob()], name) }]);
+    const file = new File([await response.blob()], name);
+    // The user may have opened a model of their own by now.
+    if (openedCount === countBefore) await open([{ path: name, file }]);
   } catch (error) {
+    if (!isOpening) setBusy('');
     console.error(`The example cannot be opened: ${error.message}`);
   }
 }
@@ -178,5 +189,4 @@ addEventListener('drop', async (event) => {
 // For the tests.
 globalThis.viewer = viewer;
 
-// ?example opens it at once, for links to the viewer.
-if (new URLSearchParams(location.search).has('example')) openExample();
+if (startsWithExample) openExample();
