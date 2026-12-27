@@ -272,7 +272,8 @@ namespace impaws::internal
     auto skip_list(Values &values, const Property &property) -> bool
     {
       const auto count = values.next(property.count_type);
-      if (!count || !(*count >= 0.0))
+      // No file has more values than bytes. Larger numbers would not even fit into the next line.
+      if (!count || !(*count >= 0.0) || *count > static_cast<f64>(values.room()))
         return false;
       const u64 all = static_cast<u64>(*count);
       for (u64 i = 0; i < all; ++i)

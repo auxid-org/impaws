@@ -316,6 +316,9 @@ private:
       ok &= check(with("v 1 nan 2\nf 1 2 5\n").status == impaws::Status::ValidationFailed, "nan does not get out");
       const Outcome few = with("f 1 2\nf 1 2 3\ncurv 0 1\n");
       ok &= check(few.scene.has_value() && few.warnings.size() == 2, "a face of two, and a curve, are left out");
+      const Outcome latin = with("usemtl caf\xE9\nf 1 2 3\n");
+      ok &= check(latin.warnings.size() == 1 && StringView(latin.warnings[0]).contains("'caf\xEF\xBF\xBD'"),
+                  "a message is UTF-8, whatever the file has");
       ok &= check(import_text("").status == impaws::Status::InvalidArgument, "an empty file");
       ok &= check(import_text("\\").scene.has_value(), "a line that goes on after the end");
       return ok;

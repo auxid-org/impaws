@@ -287,6 +287,15 @@ private:
       ok &= check(with_face("3 0 1 -1") == impaws::Status::ParseError, "a negative corner");
       ok &= check(with_face("3 0 1") == impaws::Status::ParseError, "a face that is cut off");
       ok &= check(with_face("4000000000 0 1") == impaws::Status::ParseError, "more corners than the file has bytes");
+      for (const StringView count : {"1e999", "1e30", "-1", "nan", "300"})
+      {
+        const String text =
+            String::format("ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\nproperty float y\n"
+                           "property float z\nproperty list uchar int other\nend_header\n0 0 0 {} 1 2\n",
+                           count);
+        ok &= check(import_text(text).status == impaws::Status::ParseError, "a list with an impossible length");
+      }
+      ok &= check(with_face("1e999 0 1") == impaws::Status::ParseError, "endless corners");
       ok &= check(with_face("-1") == impaws::Status::ParseError, "a negative number of corners");
       ok &= check(import_text("ply\nformat ascii 1.0\n").status == impaws::Status::ParseError, "no end of the header");
       ok &= check(import_text("ply\nend_header\n").status == impaws::Status::ParseError, "no format");

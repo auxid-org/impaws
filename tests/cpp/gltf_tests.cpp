@@ -288,7 +288,7 @@ private:
       const Outcome out = import_text(
           R"({"asset":{"version":"2.0"},"extensionsUsed":["KHR_materials_ior","ACME_magic"],)"
           R"("images":[{"uri":"my%20wood.png"},{"uri":"..%2Fsecret.png"},{"uri":"data:image/png;base64,iVBORw0KGgo="}],)"
-          R"("samplers":[{"wrapS":33071,"minFilter":9728}],"textures":[{"source":2,"sampler":0},{"source":0}],)"
+          R"("samplers":[{"wrapS":33071,"wrapT":-7,"minFilter":9728,"magFilter":99999999}],"textures":[{"source":2,"sampler":0},{"source":0}],)"
           R"("materials":[{"name":"m","alphaMode":"MASK","alphaCutoff":0.25,"doubleSided":true,)"
           R"("pbrMetallicRoughness":{"baseColorFactor":[1,0.5,0,1],"metallicFactor":0,"baseColorTexture":{"index":1,)"
           R"("texCoord":1,"extensions":{"KHR_texture_transform":{"scale":[2,3]}}}},"normalTexture":{"index":0,)"
@@ -315,6 +315,8 @@ private:
       ok &= check(sampler.wrap_u == impaws::Wrap::ClampToEdge && sampler.min_filter == impaws::Filter::Nearest &&
                       sampler.mipmap_mode == impaws::MipmapMode::None,
                   "a sampler");
+      ok &= check(sampler.wrap_v == impaws::Wrap::Repeat && sampler.mag_filter == impaws::Filter::Linear,
+                  "numbers that mean nothing are left out");
       ok &= check_eq(out.warnings, usize{2}, "the path, and the extension that is not known");
       return ok;
     }

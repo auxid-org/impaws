@@ -60,8 +60,9 @@ public:
     /** @brief Records an error in the report, tells the host, and returns it. */
     [[nodiscard]] auto raise(Status status, String message, u64 byte_offset = 0, u32 line = 0) -> Error
     {
-      add(Severity::Error, status, message.clone(), byte_offset, line);
-      return Error::with_status(status, std::move(message));
+      String text = as_utf8(message);
+      add(Severity::Error, status, text.clone(), byte_offset, line);
+      return Error::with_status(status, std::move(text));
     }
 
     /** @brief Records an error that is already there. */
@@ -70,7 +71,8 @@ public:
     /** @brief Records a warning. */
     auto warn(String message, u64 byte_offset = 0, u32 line = 0) -> void
     {
-      add(Severity::Warning, Status::Ok, std::move(message), byte_offset, line);
+      // Messages can quote the file, which may have any bytes in its names.
+      add(Severity::Warning, Status::Ok, as_utf8(message), byte_offset, line);
     }
 
     /**

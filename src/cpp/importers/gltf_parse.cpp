@@ -18,6 +18,7 @@ module;
 
 #include <array>
 #include <cstdlib>
+#include <cstring>
 #include <limits>
 #include <utility>
 
@@ -174,7 +175,19 @@ namespace impaws::internal::gltf
       }
     }
 
-    auto wrap_of(cgltf_wrap_mode mode) -> Wrap
+    /**
+     * @brief The number in an enum of cgltf, which copies some from the file as they are. An enum can't be read while
+     * it has a value that it doesn't know.
+     */
+    template<typename T> auto number_of(const T &value) -> i32
+    {
+      i32 number = 0;
+      static_assert(sizeof(number) == sizeof(value));
+      std::memcpy(&number, &value, sizeof(number));
+      return number;
+    }
+
+    auto wrap_of(i32 mode) -> Wrap
     {
       return mode == cgltf_wrap_mode_clamp_to_edge     ? Wrap::ClampToEdge
              : mode == cgltf_wrap_mode_mirrored_repeat ? Wrap::MirroredRepeat
@@ -186,11 +199,11 @@ namespace impaws::internal::gltf
       Sampler out{};
       if (from == nullptr)
         return out;
-      out.wrap_u = wrap_of(from->wrap_s);
-      out.wrap_v = wrap_of(from->wrap_t);
-      if (from->mag_filter == cgltf_filter_type_nearest)
+      out.wrap_u = wrap_of(number_of(from->wrap_s));
+      out.wrap_v = wrap_of(number_of(from->wrap_t));
+      if (number_of(from->mag_filter) == cgltf_filter_type_nearest)
         out.mag_filter = Filter::Nearest;
-      switch (from->min_filter)
+      switch (number_of(from->min_filter))
       {
       case cgltf_filter_type_nearest:
         out.min_filter = Filter::Nearest;
