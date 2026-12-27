@@ -158,6 +158,12 @@ private:
     static constexpr usize ALIGNMENT = 16;
     static constexpr u32 MAX_COUNT = 0xFFFFFFFF;
     static constexpr usize BLOCK_SIZE = usize{64} << 10;
+    // AddressSanitizer knows only where a block ends, so with it everything gets a block of its own.
+#if __has_feature(address_sanitizer)
+    static constexpr bool IS_SHARING_BLOCKS = false;
+#else
+    static constexpr bool IS_SHARING_BLOCKS = true;
+#endif
 
     struct AU_TRUSTED("the arena owns the next one too") alignas(ALIGNMENT) Block
     {
@@ -175,14 +181,15 @@ private:
     {
       // m_used is at most the size of a block that exists, so this can't overflow.
       const usize start = (m_used + (align - 1)) & ~(align - 1);
-      if (m_blocks.last != nullptr && start <= m_blocks.last->size && size <= m_blocks.last->size - start)
+      if (IS_SHARING_BLOCKS && m_blocks.last != nullptr && start <= m_blocks.last->size &&
+          size <= m_blocks.last->size - start)
       {
         m_used = start + size;
         return static_cast<void *>(reinterpret_cast<u8 *>(m_blocks.last) + start);
       }
 
       // A large piece gets a block of its own size.
-      const usize least = BLOCK_SIZE - sizeof(Block);
+      const usize least = IS_SHARING_BLOCKS ? BLOCK_SIZE - sizeof(Block) : 1;
       const usize room = size > least ? size : least;
       if (room > static_cast<usize>(-1) - sizeof(Block) || room + sizeof(Block) > m_max_bytes - m_total)
         return fail(Error::with_status(

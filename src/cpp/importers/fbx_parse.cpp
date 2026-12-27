@@ -19,6 +19,7 @@ module;
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 module impaws.fbx;
@@ -491,6 +492,52 @@ namespace impaws::internal::fbx
       return INVALID_INDEX;
     }
 
+    /** @brief Lets ufbx take up to @p max_bytes for each of the two. */
+    auto set_memory(u64 max_bytes, ufbx_allocator_opts &temporary, ufbx_allocator_opts &result) -> void
+    {
+      temporary.memory_limit = as_size(std::max<u64>(max_bytes, 1));
+      result.memory_limit = temporary.memory_limit;
+#if __has_feature(address_sanitizer)
+      // Everything in a block of its own, because AddressSanitizer knows only where a block ends.
+      temporary.huge_threshold = 1;
+      result.huge_threshold = 1;
+#endif
+    }
+
+    /**
+     * @brief How much memory a file of @p size bytes can need, but not more than @p max_bytes.
+     *
+     * ufbx reserves what a file says that an array has, before it looks for it. Deflate makes at most 1032 bytes of
+     * one, and ufbx keeps some of them more than once.
+     */
+    auto memory_for(usize size, u64 max_bytes) -> u64
+    {
+      AU_ENSURES(result, result <= max_bytes);
+      constexpr u64 ALWAYS = u64{64} << 20;
+      constexpr u64 EACH = 4096;
+      const u64 bytes = std::min<u64>(size, std::numeric_limits<u64>::max() / EACH - ALWAYS);
+      return std::min(max_bytes, ALWAYS + bytes * EACH);
+    }
+
+    /** @brief How many keys ufbx may put between two others, so that all animations together stay within reason. */
+    auto most_keys_between(const ufbx_scene &scene, f64 rate) -> usize
+    {
+      AU_ENSURES(result, result >= 32 && result <= 100000);
+      constexpr f64 MOST = 100000.0; // Almost an hour.
+      constexpr f64 LEAST = 32.0;
+      constexpr f64 ALL = 5.0e6;
+      f64 total = 0.0;
+      // The same curve can be used often, and costs time each time.
+      for (const ufbx_anim_stack *stack : scene.anim_stacks)
+        for (const ufbx_anim_layer *layer : stack->layers)
+          for (const ufbx_anim_prop &prop : layer->anim_props)
+            for (const ufbx_anim_curve *curve : prop.anim_value->curves)
+              for (usize i = 1; curve != nullptr && i < curve->keyframes.count; ++i)
+                total +=
+                    std::clamp((curve->keyframes.data[i].time - curve->keyframes.data[i - 1].time) * rate, 0.0, MOST);
+      return static_cast<usize>(total > ALL ? std::max(LEAST, MOST * (ALL / total)) : MOST);
+    }
+
     /** @brief The curves of all animations, as keys with straight lines between them. */
     auto add_animations(const ufbx_scene &scene, u64 max_memory, f64 tolerance, Document &out) -> Result<void>
     {
@@ -500,13 +547,13 @@ namespace impaws::internal::fbx
       const f64 rate = frames >= 1.0 && frames <= 240.0 ? frames * std::ceil(30.0 / frames) : 30.0;
       // Many animations can use the same curves, so they share the limit.
       u64 left = max_memory;
+      const usize most_between = most_keys_between(scene, rate);
       for (const ufbx_anim_stack *stack : scene.anim_stacks)
       {
         ufbx_bake_opts options{};
-        options.temp_allocator.memory_limit = as_size(std::max<u64>(left, 1));
-        options.result_allocator.memory_limit = as_size(std::max<u64>(left, 1));
+        set_memory(left, options.temp_allocator, options.result_allocator);
         options.resample_rate = rate;
-        options.max_keyframe_segments = 100000; // Otherwise 32, however far apart two keys are.
+        options.max_keyframe_segments = most_between; // Otherwise 32, however far apart two keys are.
         options.key_reduction_enabled = true;
         options.key_reduction_rotation = true;
         options.key_reduction_threshold = tolerance;
@@ -595,8 +642,7 @@ namespace impaws::internal::fbx
   auto parse(Span<const u8> bytes, const Limits &limits, f64 tolerance) -> Result<Document>
   {
     ufbx_load_opts options{};
-    options.temp_allocator.memory_limit = as_size(std::max<u64>(limits.max_arena_bytes, 1));
-    options.result_allocator.memory_limit = as_size(std::max<u64>(limits.max_arena_bytes, 1));
+    set_memory(memory_for(bytes.size(), limits.max_arena_bytes), options.temp_allocator, options.result_allocator);
     options.node_depth_limit = limits.max_node_depth;
     options.file_format = UFBX_FILE_FORMAT_FBX;
     options.target_axes = ufbx_axes_right_handed_y_up;

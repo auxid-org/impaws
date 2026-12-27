@@ -416,8 +416,109 @@ namespace
       return check(ok, "half a file is an error");
     }
 
+    /** @brief A tiny file that says that it has 2.9 GB of vertices is refused before there is memory for them. */
+    auto huge_array() -> bool
+    {
+      const auto raw = [](const auto &bytes) -> String {
+        String out;
+        for (const u8 byte : bytes)
+          out.push_back(static_cast<char>(byte));
+        return out;
+      };
+      const auto number = [](u32 value) -> String {
+        String out;
+        for (u32 i = 0; i < 4; ++i)
+          out.push_back(static_cast<char>((value >> (8 * i)) & 0xFFu));
+        return out;
+      };
+      const auto text = [&](StringView value) -> String {
+        String out("S");
+        out.append(number(static_cast<u32>(value.size())));
+        out.append(value);
+        return out;
+      };
+      // Each node says where it ends.
+      const auto node = [&](usize begin, StringView name, u32 count, StringView properties,
+                            StringView inner) -> String {
+        const usize end = begin + 13 + name.size() + properties.size() + inner.size();
+        String out = number(static_cast<u32>(end));
+        out.append(number(count));
+        out.append(number(static_cast<u32>(properties.size())));
+        out.push_back(static_cast<char>(name.size()));
+        out.append(name);
+        out.append(properties);
+        out.append(inner);
+        return out;
+      };
+      // The end of a list of nodes.
+      const String nothing = raw(std::array<u8, 13>{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
+      // A number of 64 bits, and then "a\0\1Geometry".
+      String id = raw(std::array<u8, 9>{76, 1, 0, 0, 0, 0, 0, 0, 0});
+      id.append(text(raw(std::array<u8, 11>{97, 0, 1, 71, 101, 111, 109, 101, 116, 114, 121})));
+      id.append(text("Mesh"));
+      String array("d");
+      array.append(number(0x16000000u)); // How many.
+      array.append(number(1));           // Compressed,
+      array.append(number(8));           // to so many bytes.
+      array.append(raw(std::array<u8, 8>{120, 1, 3, 0, 0, 0, 0, 1}));
+
+      const usize objects = 27;
+      const usize geometry = objects + 13 + 7;
+      const usize vertices = geometry + 13 + 8 + id.size();
+      String inner = node(vertices, "Vertices", 1, array, "");
+      inner.append(nothing);
+      String outer = node(geometry, "Geometry", 3, id, inner);
+      outer.append(nothing);
+      // "Kaydara FBX Binary  \0\x1A\0"
+      String file = raw(std::array<u8, 23>{75, 97,  121, 100, 97,  114, 97, 32, 70, 66, 88, 32,
+                                           66, 105, 110, 97,  114, 121, 32, 32, 0,  26, 0});
+      file.append(number(7400));
+      file.append(node(objects, "Objects", 0, "", outer));
+      file.append(nothing);
+      Vec<u8> bytes;
+      for (const char c : StringView(file))
+        bytes.push_back(static_cast<u8>(c));
+      const auto result = impaws::Scene::parse(Span<const u8>(bytes), "fbx");
+      return check(result.is_err() && result.unwrap_err().status() == impaws::Status::LimitExceeded, "it is refused");
+    }
+
+    /** @brief A hundred keys that are a day apart do not become millions. */
+    auto endless_animation() -> bool
+    {
+      String times;
+      String values;
+      for (i64 i = 0; i < 100; ++i)
+      {
+        times.append(String::format("{}{}", i == 0 ? "" : ",", i * 86400 * 46186158000));
+        values.append(String::format("{}{}", i == 0 ? "" : ",", i * 7919 % 13));
+      }
+      const String file = String::format(
+          "; FBX 7.4.0 project file\nFBXHeaderExtension: {{\nFBXVersion: 7400\n}}\nObjects: {{\n"
+          "Model: 1, \"Model::a\", \"Null\" {{\n}}\nAnimationStack: 2, \"AnimStack::a\", \"\" {{\n}}\n"
+          "AnimationLayer: 3, \"AnimLayer::a\", \"\" {{\n}}\nAnimationCurveNode: 4, \"AnimCurveNode::T\", \"\" {{\n"
+          "Properties70: {{\nP: \"d|X\", \"Number\", \"\", \"A\",0\n}}\n}}\nAnimationCurve: 5, \"AnimCurve::\", \"\" "
+          "{{\n"
+          "KeyTime: *100 {{\na: {}\n}}\nKeyValueFloat: *100 {{\na: {}\n}}\nKeyAttrFlags: *1 {{\na: 8456\n}}\n"
+          "KeyAttrDataFloat: *4 {{\na: 1,1,218434821,0\n}}\nKeyAttrRefCount: *1 {{\na: 100\n}}\n}}\n}}\nConnections: "
+          "{{\n"
+          "C: \"OO\",1,0\nC: \"OO\",3,2\nC: \"OO\",4,3\nC: \"OP\",4,1, \"Lcl Translation\"\n"
+          "C: \"OP\",5,4, \"d|X\"\n}}\n",
+          times, values);
+      Vec<u8> bytes;
+      for (const char c : StringView(file))
+        bytes.push_back(static_cast<u8>(c));
+      const auto scene = impaws::Scene::parse(Span<const u8>(bytes), "fbx");
+      if (!check(scene.is_ok() && scene->data().clips.size() == 1 && scene->data().clips[0].channels.size() == 1,
+                 "its animation"))
+        return false;
+      const usize keys = scene->data().clips[0].channels[0].times.size();
+      return check(keys >= 100 && keys < 300000, "not too many keys");
+    }
+
     auto declare_tests() -> void override
     {
+      add_test("huge_array", [this]() -> bool { return huge_array(); });
+      add_test("endless_animation", [this]() -> bool { return endless_animation(); });
       add_test("materials", [this]() -> bool { return materials(); });
       add_test("refused", [this]() -> bool { return refused(); });
       add_test("damaged", [this]() -> bool { return damaged(); });
