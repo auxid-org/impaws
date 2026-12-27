@@ -14,18 +14,20 @@
 
 Impaws is a C++20 library for importing 3D assets: meshes, materials, scenes, skeletons and animations. It is written the [Rigid C++](https://github.com/I-A-S/Rigid-Cpp) way, with no exceptions, no RTTI and explicit allocators, and is built on [Auxid](https://github.com/auxid-org/libauxid).
 
+<div align="center">
+  <a href="https://auxid-org.github.io/impaws/?example">
+    <img src="docs/viewer.png" alt="The Impaws viewer with an FBX model: its nodes on the left, the selected mesh in a box on the right" width="820"/>
+  </a>
+  <p>The viewer with a model from Maya.</p>
+</div>
+
+<b><a href="https://auxid-org.github.io/impaws/">Try the viewer in your browser!</a></b>
+
 ## Use of AI in Impaws
 
 Impaws is built on [Auxid](https://github.com/auxid-org/libauxid), IASoft's effort to build a platform that lets AI agents write safer and more stable code. **Human engineers make the design and architectural decisions and direct the agents that write the actual code.** As our [AI-Human Map](AI-Human-Map.md) shows, **most of Impaws was written this way: by agents, led by IASoft engineers.**
 
 We're watching with curiosity how AI is shaping our industry. It's already a core part of software engineering, and we seem to be heading towards a future where agents write most production code.
-
-<div align="center">
-  <a href="https://auxid-org.github.io/impaws/?example">
-    <img src="docs/viewer.png" alt="The Impaws viewer with an FBX model: its nodes on the left, the selected mesh in a box on the right" width="820"/>
-  </a>
-  <p>The <a href="viewer/README.md">viewer</a> with a model from Maya. <b><a href="https://auxid-org.github.io/impaws/">Try it in your browser</a></b>: your files stay on your computer.</p>
-</div>
 
 ## Status
 
