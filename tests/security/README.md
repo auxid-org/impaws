@@ -29,7 +29,7 @@ From 28 December 2026, on Linux x64 with Clang 23. assimp 6.0.6 is its newest re
 
 The fuzzer has to start again each time a file ends the program, which is a part of why it tried fewer files with assimp. A file only counts when it also goes wrong outside of the fuzzer, for both libraries. One FBX file reached the 10 seconds with Impaws inside the fuzzer, and takes 2.9 seconds outside of it.
 
-**One more hour of fuzzing for each format, only for Impaws**: this time it also decoded the images, processed the scene and exported it in every format. In 15,383,121 files it found no memory error, no endless recursion and no undefined behavior. It found that baking a very long animation took more than 2 GB, which is fixed in 1.0.1. One FBX file takes 10.2 seconds for all of this together: it becomes a mesh with 2.4 million corners.
+**One more hour of fuzzing for each format, only for Impaws**: this time it also decoded the images, processed the scene and exported it in every format. In 15,383,121 files it found no memory error, no endless recursion and no undefined behavior. It found that baking a very long animation took more than 2 GB, which is fixed in 1.0.1. Small FBX files that ask for a finely subdivided mesh can take longer than 10 seconds for all of this together: the slowest we have seen becomes a mesh with 3 million corners and takes 21 seconds with the checks. Importing it takes 6.5 seconds with them, and 1.6 seconds in a normal build.
 
 **Files outside of the model's folder**: 10 ways to name one, 6 in glTF and 4 in OBJ.
 
