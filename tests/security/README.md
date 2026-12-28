@@ -6,28 +6,30 @@ A model from the internet can be broken by accident or on purpose. An importer s
 
 From 28 December 2026, on Linux x64 with Clang 23. assimp 6.0.6 is its newest release (commit `a79ff6b`), and master is commit `443680b` of 25 December 2026.
 
-**100,000 broken files**, 20,000 of each format. The SHA-256 over all of them is `f90e9c42b67042548743b2da14d19b6918df5051a173d5d9a3f9028006836563`.
+**100,000 broken files**, 20,000 of each format. The SHA-256 over all of them is `19979ea76f42d423a4537d9afb41bce80bec6f321c6d9f9c83b3320b59732945`.
 
 | | Impaws | assimp 6.0.6 | assimp master |
 | --- | ---: | ---: | ---: |
 | Files with a memory error | 0 | 3 | 3 |
-| Files that need too much memory | 0 | 311 | 285 |
+| Files that need too much memory | 0 | 305 | 279 |
 | Files that are too slow | 0 | 67 | 67 |
-| Places with undefined behavior | 0 | 10 | 10 |
-| *Broken files that it still imports* | 7,828 | 13,115 | 13,112 |
+| Places with undefined behavior | 0 | 11 | 11 |
+| *Broken files that it still imports* | 7,773 | 13,030 | 13,029 |
 
 **One hour of fuzzing** for each library and format, with one core each. Only for the release of assimp.
 
 | | Impaws | assimp 6.0.6 |
 | --- | ---: | ---: |
 | Places with a memory error | 0 | 1 |
-| Places that need too much memory | 0 | 8 |
+| Places that need too much memory | 0 | 7 |
 | Places with endless recursion | 0 | 1 |
 | Places that are too slow | 0 | 1 |
-| Places with undefined behavior | 0 | 9 |
-| *Files tried* | 24,651,772 | 8,567,113 |
+| Places with undefined behavior | 0 | 17 |
+| *Files tried* | 26,176,453 | 11,108,561 |
 
-The fuzzer has to start again each time a file ends the program, which is a part of why it tried fewer files with assimp.
+The fuzzer has to start again each time a file ends the program, which is a part of why it tried fewer files with assimp. A file only counts when it also goes wrong outside of the fuzzer, for both libraries. One FBX file reached the 10 seconds with Impaws inside the fuzzer, and takes 2.4 seconds outside of it.
+
+**One more hour of fuzzing for each format, only for Impaws**: this time it also decoded the images, processed the scene and exported it in every format. In 19,424,480 files it found none of the above.
 
 **Files outside of the model's folder**: 10 ways to name one, 6 in glTF and 4 in OBJ.
 
@@ -59,7 +61,7 @@ What counts as what:
 - They are about broken files, not about which library is better. assimp reads many more formats, and does more with a model.
 - Impaws refuses more of the broken files. A file that is refused early has less chance to break something later. That is on purpose, but it is a part of the difference.
 - Under these checks Impaws gives every object its own block of memory, so that AddressSanitizer sees when one runs into the next. Without that, the comparison would be too kind to Impaws.
-- Earlier runs of this found problems in Impaws too: a crash, four places with undefined behavior, small FBX files that made it ask for up to 2.9 GB, and FBX files that took too long. They are fixed, and the numbers are from after that.
+- Earlier runs of this found problems in Impaws too: a crash, five places with undefined behavior, small FBX files that made it ask for up to 2.9 GB, and FBX files that took too long or never came to an end. They are fixed, and the numbers are from after that.
 - Not finding an error does not prove that there is none.
 - We made this comparison, and Impaws is our library. That is why everything needed to check it is here.
 
@@ -79,6 +81,7 @@ LIBRARIES="impaws=out/sec-impaws=. assimp=out/sec-assimp=out/assimp"
 python3 tests/security/compare.py $LIBRARIES --assimp out/assimp
 python3 tests/security/outside.py $LIBRARIES
 python3 tests/security/fuzz.py $LIBRARIES --assimp out/assimp --seconds 3600
+EVERYTHING=1 python3 tests/security/fuzz.py impaws=out/sec-impaws=. --assimp out/assimp --seconds 3600
 ```
 
-The first takes a few minutes, the second a few seconds, and the third an hour with ten cores. `llvm-symbolizer` has to be in the path, or errors have no places.
+The first takes a few minutes, the second a few seconds, the third an hour with ten cores, and the fourth an hour with five. We gave the fourth a folder with compressed glTF files and images to start from too, with `--models`: small ones from the [glTF sample assets](https://github.com/KhronosGroup/glTF-Sample-Assets), Wuffs and Basis Universal. `llvm-symbolizer` has to be in the path, or errors have no places.

@@ -37,9 +37,9 @@ export namespace impaws
   constexpr u32 INVALID_INDEX = 0xFFFF'FFFFu;
 
   /** @brief Version of this Impaws library: major, minor and patch. */
-  constexpr u32 VERSION_MAJOR = 0;
+  constexpr u32 VERSION_MAJOR = 1;
   /** @brief See VERSION_MAJOR. */
-  constexpr u32 VERSION_MINOR = 10;
+  constexpr u32 VERSION_MINOR = 0;
   /** @brief See VERSION_MAJOR. */
   constexpr u32 VERSION_PATCH = 0;
   /** @brief The version packed as (major << 22) | (minor << 12) | patch. */

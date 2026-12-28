@@ -32,9 +32,9 @@ We gave Impaws and [assimp](https://github.com/assimp/assimp) the same 100,000 b
 | | Impaws | assimp 6.0.6 | assimp master |
 | --- | ---: | ---: | ---: |
 | Files with a memory error | **0** | 3 | 3 |
-| Files that need more than 2 GB of memory | **0** | 311 | 285 |
+| Files that need more than 2 GB of memory | **0** | 305 | 279 |
 | Files that take more than 10 seconds | **0** | 67 | 67 |
-| Places in the code with undefined behavior | **0** | 10 | 10 |
+| Places in the code with undefined behavior | **0** | 11 | 11 |
 | Ways to open a file outside of the model's folder, of 10 tried | **0** | 6 | 6 |
 
 Impaws also refuses more of the broken files, which is a part of the difference. [How we measured this, what it does not say, and how to repeat it](tests/security/README.md).
@@ -44,10 +44,6 @@ Impaws also refuses more of the broken files, which is a part of the difference.
 Impaws is built on [Auxid](https://github.com/auxid-org/libauxid), IASoft's effort to build a platform that lets AI agents write safer and more stable code. **Human engineers make the design and architectural decisions and direct the agents that write the actual code.** As our [AI-Human Map](AI-Human-Map.md) shows, **most of Impaws was written this way: by agents, led by IASoft engineers.**
 
 We're watching with curiosity how AI is shaping our industry. It's already a core part of software engineering, and we seem to be heading towards a future where agents write most production code.
-
-## Status
-
-The library and its API are stable. glTF 2.0 (.gltf and .glb), FBX, OBJ (with its MTL materials), PLY and STL can be imported. glTF files can be compressed with Draco or meshopt. FBX files can have subdivision surfaces, NURBS and geometry caches. Images can be decoded: PNG, JPEG, WebP, DDS and KTX2. Scenes can be processed: normals, tangents, welding, vertex order, weights, hierarchy, duplicates, baked animations and conventions. Scenes can be exported as glTF 2.0 (.gltf and .glb), OBJ, PLY and STL.
 
 ## Quick start
 
@@ -62,7 +58,7 @@ cmake --install out/build/impaws-x64-linux --config Release --component impaws -
 Your project then finds it like any other CMake package:
 
 ```cmake
-find_package(impaws 0.10 REQUIRED)
+find_package(impaws 1.0 REQUIRED)
 target_link_libraries(MyProgram PRIVATE impaws::impaws)
 ```
 
@@ -106,13 +102,20 @@ With Clang and `import impaws;`, the calls are the same, and the data is there d
 | [`impaws/impaws.hpp`](include/impaws/impaws.hpp) | The C API with the names and the shape of the C++ API, for C++17 |
 | [`bindings`](bindings/README.md) | Python, Rust, and JavaScript and TypeScript |
 
-glTF, FBX, OBJ, PLY and STL files all give the same kind of scene. Vectors, quaternions and matrices are those of [iamath](https://github.com/auxid-org/iamath).
+| What | Which |
+| --- | --- |
+| Import | glTF 2.0 (.gltf and .glb), also compressed with Draco or meshopt; FBX, also with subdivision surfaces, NURBS and geometry caches; OBJ with its MTL materials; PLY; STL |
+| Export | glTF 2.0 (.gltf and .glb), OBJ, PLY and STL |
+| Decode images | PNG, JPEG, WebP, DDS and KTX2 |
+| Process | Normals, tangents, welding, vertex order, weights, hierarchy, duplicates, baked animations and conventions |
+
+All files give the same kind of scene. Vectors, quaternions and matrices are those of [iamath](https://github.com/auxid-org/iamath).
 
 There is also a [viewer](viewer/README.md), which shows models [in the browser](https://auxid-org.github.io/impaws/) or in a window. The [examples](examples/README.md) show how to draw a model with OpenGL, Vulkan, Direct3D 11 and 12 and WebGPU, and how to play its animations.
 
 ## Python, Rust and JavaScript
 
-All three have the same records, written from the C header, and import a model in one call:
+All three have the same records, written from the C header, and can do all of the above. They import a model in one call:
 
 ```python
 scene = impaws.load("model.glb")                                  # Python

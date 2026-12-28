@@ -4,8 +4,8 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "impaws"
-version = "0.10.0"
-description = "Imports 3D models: glTF, FBX, OBJ, PLY and STL"
+version = "1.0.0"
+description = "Imports, processes and exports 3D models: glTF, FBX, OBJ, PLY and STL"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.10"

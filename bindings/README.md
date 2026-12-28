@@ -9,7 +9,7 @@
 
 Python, Rust and JavaScript have the same records with the same fields, only named as is usual in each. You cannot reach freed memory from any of them: Python keeps the scene alive as long as something of it is used, Rust checks that at compile time, and JavaScript has a copy.
 
-They import models and read them. Processing, exporting and decoding images come when the library can do that.
+They can do what the library can: import, process and export models, and decode images.
 
 None of them is on PyPI, crates.io or npm yet. Their READMEs show how to install them from this repository.
 

@@ -1,9 +1,9 @@
 [package]
 name = "impaws"
-version = "0.10.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.85"
-description = "Imports 3D models: glTF, FBX, OBJ, PLY and STL"
+description = "Imports, processes and exports 3D models: glTF, FBX, OBJ, PLY and STL"
 license = "Apache-2.0"
 repository = "https://github.com/auxid-org/impaws"
 readme = "README.md"
