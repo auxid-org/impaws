@@ -543,9 +543,21 @@ namespace impaws::internal::fbx
       return static_cast<usize>(total > ALL ? std::max(LEAST, MOST * (ALL / total)) : MOST);
     }
 
+    /** @brief True if every key has a time. ufbx would look for the next key forever after one that has none. */
+    auto has_times(const ufbx_scene &scene) -> bool
+    {
+      for (const ufbx_anim_curve *curve : scene.anim_curves)
+        for (const ufbx_keyframe &key : curve->keyframes)
+          if (!std::isfinite(key.time))
+            return false;
+      return true;
+    }
+
     /** @brief The curves of all animations, as keys with straight lines between them. */
     auto add_animations(const ufbx_scene &scene, u64 max_memory, f64 tolerance, Document &out) -> Result<void>
     {
+      if (!has_times(scene))
+        return fail(broken("the time of a key is not a number"));
       // What isn't a straight line gets keys at least 30 times a second, and always at whole frames, where the program
       // that made the file has shown it.
       const f64 frames = scene.settings.frames_per_second;

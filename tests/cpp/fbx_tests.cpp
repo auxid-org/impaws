@@ -576,10 +576,63 @@ namespace
       return check(keys >= 100 && keys < 300000, "not too many keys");
     }
 
+    /** @brief Files before version 7 can have any number as the time of a key. */
+    auto key_times() -> bool
+    {
+      const auto import_with = [](StringView time) -> impaws::Status {
+        const String file = String::format("FBXHeaderExtension:  {{\n"
+                                           "FBXHeaderVersion: 1003\n"
+                                           "FBXVersion: 6100\n"
+                                           "}}\n"
+                                           "Objects:  {{\n"
+                                           "Model: \"Model::a\", \"Null\" {{\n"
+                                           "Version: 232\n"
+                                           "}}\n"
+                                           "}}\n"
+                                           "Connections:  {{\n"
+                                           "Connect: \"OO\", \"Model::a\", \"Model::Scene\"\n"
+                                           "}}\n"
+                                           "Takes:  {{\n"
+                                           "Current: \"T\"\n"
+                                           "Take: \"T\" {{\n"
+                                           "LocalTime: 0,46186158000\n"
+                                           "ReferenceTime: 0,46186158000\n"
+                                           "Model: \"Model::a\" {{\n"
+                                           "Version: 1.1\n"
+                                           "Channel: \"Transform\" {{\n"
+                                           "Channel: \"T\" {{\n"
+                                           "Channel: \"X\" {{\n"
+                                           "Default: 0\n"
+                                           "KeyVer: 4005\n"
+                                           "KeyCount: 2\n"
+                                           "Key: 0,0,L,{},1,L\n"
+                                           "}}\n"
+                                           "}}\n"
+                                           "}}\n"
+                                           "}}\n"
+                                           "}}\n"
+                                           "}}\n",
+                                           time);
+        Vec<u8> bytes;
+        for (const char c : StringView(file))
+          bytes.push_back(static_cast<u8>(c));
+        const auto scene = impaws::Scene::parse(Span<const u8>(bytes), "fbx");
+        return scene.is_ok() ? impaws::Status::Ok : scene.unwrap_err().status();
+      };
+      bool ok = check(import_with("46186158000") == impaws::Status::Ok, "a second");
+      for (const StringView time : {"1e999", "-1e999", "nan"})
+        ok &= check(import_with(time) == impaws::Status::ParseError, "a time that is not a number");
+      // It only has to come to an end.
+      for (const StringView time : {"1e300", "-1e300", "1e25", "9e18", "1e-300"})
+        AU_UNUSED(import_with(time));
+      return ok;
+    }
+
     auto declare_tests() -> void override
     {
       add_test("huge_array", [this]() -> bool { return huge_array(); });
       add_test("endless_animation", [this]() -> bool { return endless_animation(); });
+      add_test("key_times", [this]() -> bool { return key_times(); });
       add_test("materials", [this]() -> bool { return materials(); });
       add_test("refused", [this]() -> bool { return refused(); });
       add_test("damaged", [this]() -> bool { return damaged(); });
