@@ -64,6 +64,18 @@ export namespace impaws::internal::process
   /** @brief Gives the mesh new vertices: number i is a copy of what was number sources[i]. The indices stay. */
   auto take_vertices(MeshEdit &mesh, const Vec<u32> &sources) -> void;
 
+  /** @brief A transform for the points and directions of a mesh. */
+  struct Place
+  {
+    std::array<iamath::vec3, 3> axes{};
+    std::array<iamath::vec3, 3> normal_axes{}; ///< For normals, which stay upright even if the scale is not uniform.
+    iamath::vec3 move{};
+    bool is_mirrored{false};
+  };
+
+  [[nodiscard]] auto place_of(const iamath::mat4 &matrix) -> Place;
+  [[nodiscard]] auto along(const std::array<iamath::vec3, 3> &axes, const iamath::vec3 &v) -> iamath::vec3;
+
   /** @brief Gives rows of numbers the same index if they are equal, in the order in which they first come. */
   class RowWelder
   {

@@ -23,43 +23,6 @@ namespace impaws::internal::process
   {
     using iamath::vec3;
 
-    /** @brief A transform for the points and directions of a mesh. */
-    struct Place
-    {
-      std::array<vec3, 3> axes{};
-      std::array<vec3, 3> normal_axes{}; ///< For normals, which stay upright even if the scale is not uniform.
-      vec3 move{};
-      bool is_mirrored{false};
-    };
-
-    auto place_of(const iamath::mat4 &matrix) -> Place
-    {
-      const std::array<f32, 16> n = iamath::to_numbers(matrix);
-      Place out;
-      f32 largest = 0.0f;
-      for (usize i = 0; i < 3; ++i)
-      {
-        out.axes[i] = vec3{n[i * 4], n[i * 4 + 1], n[i * 4 + 2]};
-        for (usize k = 0; k < 3; ++k)
-          largest = std::max(largest, std::fabs(n[i * 4 + k]));
-      }
-      out.move = vec3{n[12], n[13], n[14]};
-      // Very small scales would vanish in the products.
-      const f32 scale = largest > 0.0f ? 1.0f / largest : 0.0f;
-      const vec3 x = out.axes[0] * scale;
-      const vec3 y = out.axes[1] * scale;
-      const vec3 z = out.axes[2] * scale;
-      out.is_mirrored = iamath::dot(iamath::cross(x, y), z) < 0.0f;
-      const f32 sign = out.is_mirrored ? -1.0f : 1.0f;
-      out.normal_axes = {iamath::cross(y, z) * sign, iamath::cross(z, x) * sign, iamath::cross(x, y) * sign};
-      return out;
-    }
-
-    auto along(const std::array<vec3, 3> &axes, const vec3 &v) -> vec3
-    {
-      return axes[0] * v.x + axes[1] * v.y + axes[2] * v.z;
-    }
-
     /** @brief Moves directions, which keep the length 1, and gives the factor that their deltas need. */
     auto turn(vec3 &direction, const std::array<vec3, 3> &axes) -> f32
     {

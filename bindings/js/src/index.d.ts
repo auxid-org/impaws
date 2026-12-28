@@ -7,7 +7,7 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
 
-import type { BakeLayout, PixelFormat, ProcessStep, Scene, Severity, Status } from './records.js';
+import type { BakeLayout, Format, PixelFormat, ProcessStep, Scene, Severity, Status } from './records.js';
 
 export type * from './records.js';
 
@@ -81,6 +81,22 @@ export interface ProcessOptions {
   bakeLayout?: BakeLayout;
 }
 
+/** How to write a scene. */
+export interface ExportOptions {
+  format: Exclude<Format, 'unknown' | 'fbx'>;
+  /** STL and PLY as text. */
+  ascii?: boolean;
+  /** glTF has the images in it that are files of their own. `files` has to give them. */
+  embedImages?: boolean;
+}
+
+/** A file that an export has made. */
+export interface ExportedFile {
+  /** Its name, relative to the main file. */
+  name: string;
+  bytes: Uint8Array;
+}
+
 /** How to decode images. */
 export interface DecodeOptions {
   /** 'rgba8' if it is left out. */
@@ -111,6 +127,13 @@ export function parse(data: Bytes, options?: ParseOptions): Promise<Scene>;
  */
 export function parse(data: Bytes, options: ParseOptions & { decodeImages: true | DecodeOptions }):
   Promise<Scene & { pixels: (DecodedImage | null)[] }>;
+
+/**
+ * As above, and also writes the scene in another format. `scene.files` has the files, the main one first, and
+ * `scene.report` a warning for what the format cannot keep.
+ */
+export function parse(data: Bytes, options: ParseOptions & { export: ExportOptions }):
+  Promise<Scene & { files: ExportedFile[] }>;
 
 /** The version of the library, such as '1.2.3'. */
 export function version(): Promise<string>;

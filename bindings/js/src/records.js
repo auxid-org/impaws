@@ -401,10 +401,17 @@ export const LAYOUT = {
   DecodeOptions: { size: 24, structSize: 0, format: 4, resizeWidth: 8, resizeHeight: 12, limits: 16, fileSystem: 20 },
   DecodedImageView: { size: 32, structSize: 0, width: 4, height: 8, format: 12, pixels: 16 },
   ProcessOptions: { size: 48, structSize: 0, steps: 4, normalSmoothingAngle: 8, weldEpsilon: 12, maxWeights: 16, bakeFrameRate: 20, bakeLayout: 24, limits: 28, progress: 32, progressUserData: 36, log: 40, logUserData: 44 },
+  ExportOptions: { size: 28, structSize: 0, flags: 4, log: 8, logUserData: 12, fileSystem: 16, progress: 20, progressUserData: 24 },
+  ExportedFile: { size: 32, structSize: 0, name: 4, bytes: 16 },
 };
 
 export const IMPORT = {
   noExternalFiles: 0x1,
   rebaseLargeCoordinates: 0x2,
   noSubdivision: 0x4,
+};
+
+export const EXPORT = {
+  ascii: 0x1,
+  embedImages: 0x2,
 };

@@ -112,7 +112,7 @@ class Field:
     bit: int = 0
 
 
-# In the order of their use. What exporting needs is left out: it only gives Unsupported so far.
+# In the order of their use.
 RECORDS = ["TextureTransform", "TextureRef", "SpecularParams", "ClearcoatParams", "SheenParams", "TransmissionParams",
            "VolumeParams", "AnisotropyParams", "IridescenceParams", "LegacyParams", "SceneInfo", "Node", "UvSet",
            "ColorSet", "SkinSet", "MorphTarget", "CustomAttribute", "Mesh", "Material", "Sampler", "Texture", "Image",
@@ -213,7 +213,7 @@ def python_native(header: Header) -> str:
     out = [heading("#"), '"""The C API with ctypes."""\n\nimport ctypes\n\n']
     out.append(f'VERSION = "{header.version}"\nINVALID_INDEX = 0xFFFFFFFF\n')
     out += [f"{name.removeprefix('IMPAWS_')} = {value:#x}\n" for name, value in header.defines.items()
-            if name.startswith("IMPAWS_IMPORT_")]
+            if name.startswith(("IMPAWS_IMPORT_", "IMPAWS_EXPORT_"))]
     for name, fields in header.structs.items():
         out.append(f"\n\nclass {name}(ctypes.Structure):\n    _fields_ = [\n")
         for field in fields:
@@ -311,7 +311,7 @@ def rust_ffi(header: Header) -> str:
     out += [f"pub type {name} = i32;\n" for name in header.enums if name != "ImpawsStatus"]
     out.append("\n")
     for name, value in header.defines.items():
-        if name.startswith("IMPAWS_VERSION_") or name.startswith("IMPAWS_IMPORT_") or name == "IMPAWS_INVALID_INDEX":
+        if name.startswith(("IMPAWS_VERSION_", "IMPAWS_IMPORT_", "IMPAWS_EXPORT_")) or name == "IMPAWS_INVALID_INDEX":
             out.append(f"pub const {name}: u32 = {value:#x};\n")
     for name in header.handles:
         out.append(f"\n#[repr(C)]\npub struct {name} {{\n    _private: [u8; 0],\n}}\n")
@@ -429,7 +429,7 @@ def rust_records(header: Header, all_records: dict[str, list[Field]]) -> tuple[s
     dump.append("}\n")
     out.append("\n// SAFETY: all of these start with struct_size, and zeros are valid in all of their fields.\n")
     for name in RECORDS + ["SceneCounts", "MetadataEntry", "ReportEntry", "Limits", "ImportOptions", "FileSystem",
-                           "DecodeOptions", "DecodedImageView", "ProcessOptions"]:
+                           "DecodeOptions", "DecodedImageView", "ProcessOptions", "ExportOptions", "ExportedFile"]:
         if is_top(header, name):
             out.append(f"unsafe impl crate::scene::Sized32 for ffi::Impaws{name} {{}}\n")
     return "".join(out), "".join(dump)
@@ -537,12 +537,15 @@ def javascript(header: Header, all_records: dict[str, list[Field]]) -> tuple[str
     types.append("  /** Warnings and notes of the importer. */\n  report: ReportEntry[];\n}\n")
     code.append("};\n\n/** Sizes and places in the structs that memory.js and index.js use themselves. */\nexport const LAYOUT = {\n")
     for name in ("SceneCounts", "SceneInfo", "MetadataEntry", "ReportEntry", "ImportOptions", "Limits", "FileSystem", "DecodeOptions",
-                 "DecodedImageView", "ProcessOptions"):
+                 "DecodedImageView", "ProcessOptions", "ExportOptions", "ExportedFile"):
         places = ", ".join(f"{'size_' if field == 'size' else camel(field)}: {at}" for field, at in layout.offsets[f"Impaws{name}"].items())
         code.append(f"  {name}: {{ size: {layout.sizes['Impaws' + name][0]}, {places} }},\n")
     code.append("};\n\nexport const IMPORT = {\n")
     code += [f"  {camel(name.removeprefix('IMPAWS_IMPORT_').lower())}: {value:#x},\n" for name, value in
              header.defines.items() if name.startswith("IMPAWS_IMPORT_")]
+    code.append("};\n\nexport const EXPORT = {\n")
+    code += [f"  {camel(name.removeprefix('IMPAWS_EXPORT_').lower())}: {value:#x},\n" for name, value in
+             header.defines.items() if name.startswith("IMPAWS_EXPORT_")]
     code.append("};\n")
     check = [heading("//"), "// Fails to compile if the bindings for JavaScript look for something in the wrong place.\n\n",
              "#include <impaws/impaws.h>\n\n#include <stddef.h>\n\n"]

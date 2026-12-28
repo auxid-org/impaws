@@ -79,7 +79,7 @@ extern "C" {
 /* -------------------------------------------------------------------------- */
 
 #define IMPAWS_VERSION_MAJOR 0
-#define IMPAWS_VERSION_MINOR 9
+#define IMPAWS_VERSION_MINOR 10
 #define IMPAWS_VERSION_PATCH 0
 
 /** @brief Packs a version as (major << 22) | (minor << 12) | patch. */
@@ -979,15 +979,24 @@ typedef struct ImpawsExportOptions
   uint32_t flags; /**< IMPAWS_EXPORT_* */
   ImpawsLogCallback log;
   void *log_user_data;
+  const ImpawsFileSystem *file_system; /**< For external images. NULL: the sandboxed default. */
+  ImpawsProgressCallback progress;
+  void *progress_user_data;
 } ImpawsExportOptions;
 
 IMPAWS_DEFINE_INIT(ImpawsExportOptions, impaws_export_options_init)
 
-/** @brief Exports to memory. The result holds one or more files, main file first. */
+/**
+ * @brief Exports to memory: glTF, GLB, OBJ, STL or PLY. The result holds one or more files, main file first.
+ *
+ * glTF keeps everything but baked clips. OBJ, STL and PLY have no nodes, so every mesh is written where its node draws
+ * it. The report has a warning for what a format cannot keep.
+ */
 IMPAWS_API ImpawsStatus impaws_scene_export_memory(const ImpawsScene *scene, ImpawsFormat format, const ImpawsExportOptions *options,
                                              ImpawsExportResult **out_result, ImpawsReport **out_report);
 
-/** @brief Exports to a file (UTF-8 path; its extension picks the format). Extra files are written next to it. */
+/** @brief Exports to a file (UTF-8 path; its extension picks the format). Extra files are written next to it,
+ * and so are external images, unless a file with their name is there already. */
 IMPAWS_API ImpawsStatus impaws_scene_export_file(const ImpawsScene *scene, const char *path, const ImpawsExportOptions *options,
                                            ImpawsReport **out_report);
 

@@ -132,11 +132,13 @@ private:
     steps.max_weights = 1000;
     steps.bake_frame_rate = -1.0f;
     expect(refused(scene.process(steps)), "process with a wrong option");
-    // These are not written yet.
-    const auto later = [](const auto &result) {
-      return result.is_err() && result.unwrap_err().status() == impaws::Status::Unsupported;
-    };
-    expect(later(scene.export_memory(impaws::Format::Glb)) && later(scene.export_file("out.glb")), "export");
+    auto exported = scene.export_memory(impaws::Format::Glb);
+    expect(exported.is_ok(), "export");
+    const auto written = std::move(exported).unwrap();
+    expect(written.size() == 1 && written[0].name == "scene.glb" && !written[0].bytes.empty(), "the file of an export");
+    const auto fbx = scene.export_memory(impaws::Format::Fbx);
+    expect(fbx.is_err() && fbx.unwrap_err().status() == impaws::Status::Unsupported, "FBX is not written");
+    expect(refused(scene.export_file("out")), "a file without an extension");
   }
 
   auto test_images() -> void

@@ -490,6 +490,9 @@ private:
       return au::fail(bad_struct("options"));
 
     out.options.flags = static_cast<impaws::ExportFlags>(local.flags);
+    AU_TRY(convert_file_system(local.file_system, out.host));
+    out.host.progress_callback = local.progress;
+    out.host.progress_user_data = local.progress_user_data;
     out.host.log_callback = local.log;
     out.host.log_user_data = local.log_user_data;
     return {};

@@ -168,7 +168,7 @@ namespace
       add_test("import_file_missing", [this] { return import_file_missing(); });
       add_test("scene_and_move", [this] { return scene_and_move(); });
       add_test("progress_and_cancel", [this] { return progress_and_cancel(); });
-      add_test("unfinished_operations", [this] { return unfinished_operations(); });
+      add_test("refused_operations", [this] { return refused_operations(); });
       add_test("c_version_and_status", [this] { return c_version_and_status(); });
       add_test("c_null_handling", [this] { return c_null_handling(); });
       add_test("c_scene_getters", [this] { return c_scene_getters(); });
@@ -176,7 +176,7 @@ namespace
       add_test("c_partial_view", [this] { return c_partial_view(); });
       add_test("c_import_options", [this] { return c_import_options(); });
       add_test("c_import_reports_and_log", [this] { return c_import_reports_and_log(); });
-      add_test("c_unfinished_operations", [this] { return c_unfinished_operations(); });
+      add_test("c_refused_operations", [this] { return c_refused_operations(); });
     }
 
     auto eq(u64 actual, u64 expected, const char *description) -> bool
@@ -405,21 +405,22 @@ namespace
       return ok;
     }
 
-    auto unfinished_operations() -> bool
+    auto refused_operations() -> bool
     {
       bool ok = true;
       const impaws::Scene scene = make_test_scene();
 
       {
         impaws::Report report;
-        auto r = scene.export_memory(impaws::Format::Glb, {}, report, silent());
-        ok &= check(r.is_err() && r.unwrap_err().status() == impaws::Status::Unsupported, "export_memory");
+        auto r = scene.export_memory(impaws::Format::Fbx, {}, report, silent());
+        ok &= check(r.is_err() && r.unwrap_err().status() == impaws::Status::Unsupported, "export_memory to FBX");
         ok &= eq(report.entries().size(), 1, "export_memory report");
       }
       {
         impaws::Report report;
-        auto r = scene.export_file("out.glb", {}, report, silent());
-        ok &= check(r.is_err() && r.unwrap_err().status() == impaws::Status::Unsupported, "export_file");
+        auto r = scene.export_file("out", {}, report, silent());
+        ok &= check(r.is_err() && r.unwrap_err().status() == impaws::Status::InvalidArgument,
+                    "export_file without an extension");
         ok &= eq(report.entries().size(), 1, "export_file report");
       }
       {
@@ -431,7 +432,7 @@ namespace
       }
 
       // The short forms do the same.
-      ok &= check(scene.export_memory(impaws::Format::Glb).is_err() && scene.export_file("out.glb").is_err() &&
+      ok &= check(scene.export_memory(impaws::Format::Fbx).is_err() && scene.export_file("out.fbx").is_err() &&
                       scene.decode_image(0).is_err(),
                   "the short forms");
       return ok;
@@ -855,7 +856,7 @@ namespace
       return ok;
     }
 
-    auto c_unfinished_operations() -> bool
+    auto c_refused_operations() -> bool
     {
       bool ok = true;
       ImpawsScene handle{make_test_scene()};
@@ -878,13 +879,22 @@ namespace
 
       ImpawsExportResult *result = nullptr;
       report = nullptr;
-      ok &= eq(static_cast<u64>(impaws_scene_export_memory(&handle, IMPAWS_FORMAT_GLB, nullptr, &result, &report)),
+      ok &= eq(static_cast<u64>(impaws_scene_export_memory(&handle, IMPAWS_FORMAT_FBX, nullptr, &result, &report)),
                IMPAWS_STATUS_UNSUPPORTED, "export_memory");
       ok &= check(result == nullptr, "no export result on failure");
       ok &= eq(impaws_report_get_entry_count(report), 1, "export report");
       impaws_report_destroy(report);
-      ok &= eq(static_cast<u64>(impaws_scene_export_file(&handle, "out.glb", nullptr, nullptr)),
+      ok &= eq(static_cast<u64>(impaws_scene_export_file(&handle, "out.fbx", nullptr, nullptr)),
                IMPAWS_STATUS_UNSUPPORTED, "export_file");
+
+      ok &= eq(static_cast<u64>(impaws_scene_export_memory(&handle, IMPAWS_FORMAT_GLTF, nullptr, &result, nullptr)),
+               IMPAWS_STATUS_OK, "export_memory to glTF");
+      ok &= eq(impaws_export_result_get_file_count(result), 2, "a file and its data");
+      ImpawsExportedFile file = impaws_exported_file_init();
+      ok &= check(impaws_export_result_get_file(result, 1, &file) == IMPAWS_STATUS_OK && file.bytes.size != 0 &&
+                      StringView(file.name.data, file.name.size) == "scene.bin",
+                  "the second file");
+      impaws_export_result_destroy(result);
 
       ImpawsDecodedImage *image = nullptr;
       ok &= eq(static_cast<u64>(impaws_scene_decode_image(&handle, 0, nullptr, &image, nullptr)),

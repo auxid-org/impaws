@@ -8,8 +8,8 @@
 // and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
 
 import createModule from './impaws.mjs';
-import { IMPORT, LAYOUT, Memory, TABLES, asBytes, encode } from './memory.js';
-import { BAKE_LAYOUT, PIXEL_FORMAT, PROCESS_STEPS, SEVERITY, STATUS, readSceneInfo } from './records.js';
+import { EXPORT, IMPORT, LAYOUT, Memory, TABLES, asBytes, encode } from './memory.js';
+import { BAKE_LAYOUT, FORMAT, PIXEL_FORMAT, PROCESS_STEPS, SEVERITY, STATUS, readSceneInfo } from './records.js';
 
 export class ImpawsError extends Error {
   constructor(status, report) {
@@ -114,6 +114,33 @@ function processScene(m, wanted, limits, take, report) {
   m.scene = m.u32(out);
 }
 
+/** The scene as files, the main one first. */
+function exportScene(m, wanted, take, report) {
+  const { ExportOptions, ExportedFile: file } = LAYOUT;
+  const format = FORMAT.indexOf(wanted.format);
+  if (format < 1) throw new TypeError(`there is no format ${wanted.format}`);
+  const native = take(m.allocate(ExportOptions.size));
+  m.setU32(native, ExportOptions.size);
+  m.setU32(native + ExportOptions.flags, (wanted.ascii ? EXPORT.ascii : 0) | (wanted.embedImages ? EXPORT.embedImages : 0));
+  m.setU32(native + ExportOptions.fileSystem, m.find ? m.fileSystem : 0);
+  const pointer = take(m.allocate(file.size));
+  const out = take(m.allocate(8));
+  const status = m.module._impaws_scene_export_memory(m.scene, format, native, out, out + 4);
+  const result = m.u32(out);
+  try {
+    report.push(...takeReport(m, m.u32(out + 4)));
+    if (m.error) throw m.error;
+    if (status !== 0) throw new ImpawsError(STATUS[status], report);
+    return Array.from({ length: m.module._impaws_export_result_get_file_count(result) }, (_, index) => {
+      m.setU32(pointer, file.size);
+      m.module._impaws_export_result_get_file(result, index, pointer);
+      return { name: m.text(pointer + file.name), bytes: m.bytes(pointer + file.bytes) };
+    });
+  } finally {
+    m.module._impaws_export_result_destroy(result);
+  }
+}
+
 export async function parse(data, options = {}) {
   const m = await getMemory();
   // From here on nothing waits, so two imports never mix.
@@ -164,6 +191,7 @@ export async function parse(data, options = {}) {
       scene[name] = m.list(getter, size, counts[name], read);
     if (options.decodeImages)
       scene.pixels = decodeImages(m, counts.images, options.decodeImages, limits, take, report);
+    if (options.export) scene.files = exportScene(m, options.export, take, report);
     scene.report = report;
     return scene;
   } finally {

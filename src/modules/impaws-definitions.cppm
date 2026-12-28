@@ -39,7 +39,7 @@ export namespace impaws
   /** @brief Version of this Impaws library: major, minor and patch. */
   constexpr u32 VERSION_MAJOR = 0;
   /** @brief See VERSION_MAJOR. */
-  constexpr u32 VERSION_MINOR = 9;
+  constexpr u32 VERSION_MINOR = 10;
   /** @brief See VERSION_MAJOR. */
   constexpr u32 VERSION_PATCH = 0;
   /** @brief The version packed as (major << 22) | (minor << 12) | patch. */
@@ -1092,7 +1092,12 @@ public:
     Limits limits{};
   };
 
-  /** @brief Options for Scene::export_memory() and Scene::export_file(). */
+  /**
+   * @brief Options for Scene::export_memory() and Scene::export_file().
+   *
+   * glTF keeps everything but baked clips. OBJ, STL and PLY have no nodes, so every mesh is written where its node
+   * draws it. The report has a warning for what a format cannot keep.
+   */
   struct ExportOptions
   {
     ExportFlags flags{ExportFlags::None};

@@ -13,11 +13,13 @@
 
 import ctypes
 
-VERSION = "0.9.0"
+VERSION = "0.10.0"
 INVALID_INDEX = 0xFFFFFFFF
 IMPORT_NO_EXTERNAL_FILES = 0x1
 IMPORT_REBASE_LARGE_COORDINATES = 0x2
 IMPORT_NO_SUBDIVISION = 0x4
+EXPORT_ASCII = 0x1
+EXPORT_EMBED_IMAGES = 0x2
 
 
 class ImpawsText(ctypes.Structure):
@@ -614,6 +616,9 @@ class ImpawsExportOptions(ctypes.Structure):
         ("flags", ctypes.c_uint32),
         ("log", ctypes.c_void_p),
         ("log_user_data", ctypes.c_void_p),
+        ("file_system", ctypes.c_void_p),
+        ("progress", ctypes.c_void_p),
+        ("progress_user_data", ctypes.c_void_p),
     ]
 
 

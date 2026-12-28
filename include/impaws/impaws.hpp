@@ -624,7 +624,8 @@ public:
     [[nodiscard]] auto export_memory(Format format, const ExportOptions &options, Report &report, Host &host) const
         -> Result<std::vector<ExportedFile>>
     {
-      const ImpawsExportOptions c_options = to_c(options, host);
+      const ImpawsFileSystem files_of_host = detail::files_of(host);
+      const ImpawsExportOptions c_options = to_c(options, host, files_of_host);
       ImpawsExportResult *made = nullptr;
       ImpawsReport *entries = nullptr;
       const ImpawsStatus status =
@@ -655,7 +656,8 @@ public:
     [[nodiscard]] auto export_file(const std::string &path, const ExportOptions &options, Report &report,
                                    Host &host) const -> Result<void>
     {
-      const ImpawsExportOptions c_options = to_c(options, host);
+      const ImpawsFileSystem files_of_host = detail::files_of(host);
+      const ImpawsExportOptions c_options = to_c(options, host, files_of_host);
       ImpawsReport *entries = nullptr;
       const ImpawsStatus status = impaws_scene_export_file(m_handle.get(), path.c_str(), &c_options, &entries);
       if (auto error = detail::finish(status, entries, report))
@@ -818,10 +820,13 @@ private:
       return scene;
     }
 
-    static auto to_c(const ExportOptions &from, Host &host) -> ImpawsExportOptions
+    static auto to_c(const ExportOptions &from, Host &host, const ImpawsFileSystem &files) -> ImpawsExportOptions
     {
       ImpawsExportOptions options = impaws_export_options_init();
       options.flags = static_cast<std::uint32_t>(from.flags);
+      options.file_system = &files;
+      options.progress = detail::progress;
+      options.progress_user_data = &host;
       options.log = detail::log;
       options.log_user_data = &host;
       return options;

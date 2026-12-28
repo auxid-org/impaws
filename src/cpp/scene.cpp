@@ -16,6 +16,7 @@ module;
 module impaws.scene;
 
 import impaws;
+import impaws.exporters;
 import impaws.images;
 import impaws.importers;
 import impaws.process;
@@ -62,10 +63,73 @@ namespace impaws
       return slash == StringView::npos ? StringView() : path.substr(0, slash + 1);
     }
 
-    /** @brief The answer of every operation that isn't built yet. */
-    auto raise_not_implemented(Context &context, StringView what) -> Error
+    auto in_format(const SceneData &scene, Format format, StringView stem, const ExportOptions &options,
+                   Context &context) -> Result<Vec<ExportedFile>>
     {
-      return context.raise(Status::Unsupported, String::format("{}: not implemented yet", what));
+      switch (format)
+      {
+      case Format::Gltf:
+      case Format::Glb:
+        return internal::exporters::export_gltf(scene, format == Format::Glb, stem, options, context);
+      case Format::Obj:
+        return internal::exporters::export_obj(scene, stem, context);
+      case Format::Stl:
+        return internal::exporters::export_stl(scene, stem, options, context);
+      case Format::Ply:
+        return internal::exporters::export_ply(scene, stem, options, context);
+      case Format::Fbx:
+      case Format::Unknown:
+        break;
+      }
+      return fail(
+          Error::with_status(Status::Unsupported, String("export: only glTF, GLB, OBJ, STL and PLY can be written")));
+    }
+
+    /** @brief Writes a scene in one of the formats. @p stem is the name of the main file without its extension. */
+    auto exported(const SceneData &scene, Format format, StringView stem, const ExportOptions &options,
+                  Context &context) -> Result<Vec<ExportedFile>>
+    {
+      const u32 errors = context.error_count();
+      AU_TRY(context.advance(0.0f));
+      auto files = in_format(scene, format, stem, options, context);
+      if (files.is_err())
+      {
+        if (context.error_count() == errors)
+          return fail(context.raise(files.unwrap_err()));
+        return fail(files.unwrap_err());
+      }
+      AU_TRY(context.advance(1.0f));
+      return files;
+    }
+
+    /**
+     * @brief Copies the images that the exported files refer to, unless they are there already.
+     *
+     * An image that cannot be read is only worth a warning, because all else is there.
+     */
+    auto copy_images(const SceneData &scene, StringView directory, Context &context) -> void
+    {
+      for (const ImageData &image : scene.images)
+      {
+        if (image.source != ImageSource::External)
+          continue;
+        // The importers have checked this already, but here it is where something gets written.
+        const auto uri = internal::resolve_reference("", image.uri);
+        if (!uri)
+          continue;
+        const String path = String::format("{}{}", directory, *uri);
+        const auto is_there = filesystem::exists(filesystem::make_path(path));
+        if (is_there.is_err() || *is_there)
+          continue;
+        const auto bytes = context.read_file(*uri, ImportOptions{});
+        if (!bytes)
+          continue;
+        const StringView parent = directory_of(path);
+        if (!parent.empty())
+          AU_UNUSED(filesystem::create_directories(filesystem::make_path(parent)));
+        if (filesystem::write_file(path, internal::text_of(*bytes)).is_err())
+          context.warn(String::format("export: the image '{}' cannot be written", path));
+      }
     }
 
     /** @brief Reads a file as a whole, unless it is larger than @p max_bytes. */
@@ -255,10 +319,10 @@ namespace impaws
   auto Scene::export_memory(Format format, const ExportOptions &options, Report &report, Host &host) const
       -> Result<Vec<ExportedFile>>
   {
-    AU_UNUSED(format);
-    AU_UNUSED(options);
     Context context(report, host);
-    return fail(raise_not_implemented(context, "export_memory"));
+    if (m_directory)
+      context.allow_files_in(*m_directory);
+    return exported(data(), format, "scene", options, context);
   }
 
   auto Scene::export_memory(Format format, const ExportOptions &options) const -> Result<Vec<ExportedFile>>
@@ -271,10 +335,30 @@ namespace impaws
   auto Scene::export_file(StringView path, const ExportOptions &options, Report &report, Host &host) const
       -> Result<void>
   {
-    AU_UNUSED(path);
-    AU_UNUSED(options);
     Context context(report, host);
-    return fail(raise_not_implemented(context, "export_file"));
+    if (m_directory)
+      context.allow_files_in(*m_directory);
+    const StringView directory = directory_of(path);
+    const StringView name = path.substr(directory.size());
+    const StringView extension = extension_of(name);
+    if (extension.empty() || name.size() == extension.size() + 1)
+      return fail(context.raise(Status::InvalidArgument,
+                                String("export_file: the path needs a name and an extension, such as 'model.glb'")));
+    const Format format = format_from_extension(extension);
+    Vec<ExportedFile> files =
+        AU_TRY(exported(data(), format, name.substr(0, name.size() - extension.size() - 1), options, context));
+    // The caller may have written ".GLTF".
+    files[0].name = String(name);
+    for (const ExportedFile &file : files)
+      if (const auto written =
+              filesystem::write_file(String::format("{}{}", directory, file.name), internal::text_of(file.bytes));
+          written.is_err())
+        return fail(context.raise(Status::IoError, String::format("export_file: '{}' cannot be written: {}", file.name,
+                                                                  written.unwrap_err().describe())));
+    const bool is_gltf = format == Format::Gltf || format == Format::Glb;
+    if (format == Format::Obj || (is_gltf && !has_flag(options.flags, ExportFlags::EmbedImages)))
+      copy_images(data(), directory, context);
+    return {};
   }
 
   auto Scene::export_file(StringView path, const ExportOptions &options) const -> Result<void>

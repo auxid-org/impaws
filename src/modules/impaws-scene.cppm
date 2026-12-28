@@ -110,8 +110,12 @@ public:
 
     /**
      * @brief Exports the scene to memory.
+     *
+     * glTF keeps everything but baked clips. OBJ, STL and PLY have no nodes, so every mesh is written where its node
+     * draws it. The report has a warning for what a format cannot keep.
      * @param format Gltf, Glb, Obj, Stl or Ply.
-     * @return The files written, main file first (for example .gltf then .bin, or .obj then .mtl).
+     * @return The files written, main file first (for example "scene.gltf" then "scene.bin"). External images are not
+     * among them: the files refer to them as the source does.
      */
     [[nodiscard]] auto export_memory(Format format, const ExportOptions &options, Report &report, Host &host) const
         -> Result<Vec<ExportedFile>>;
@@ -119,7 +123,8 @@ public:
         -> Result<Vec<ExportedFile>>;
 
     /**
-     * @brief Exports the scene to a file. Extra files (.bin, .mtl) are written next to it.
+     * @brief Exports the scene to a file. Extra files (.bin, .mtl) are written next to it, and so are the external
+     * images, unless a file with their name is there already.
      * @param path Path of the main file, UTF-8. Its extension picks the format.
      */
     [[nodiscard]] auto export_file(StringView path, const ExportOptions &options, Report &report, Host &host) const

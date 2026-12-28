@@ -8,7 +8,9 @@
 # and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
 import base64
 import gc
+import tempfile
 import unittest
+import warnings
 from pathlib import Path
 
 import impaws
@@ -115,6 +117,32 @@ class Tests(unittest.TestCase):
             with self.assertRaises(impaws.ImpawsError) as caught:
                 done.process(impaws.ProcessSteps.FLIP_WINDING_ORDER, **options)
             self.assertEqual(caught.exception.status, status)
+
+    def test_exporting(self):
+        scene = impaws.parse(TRIANGLE, "obj", files={"a.mtl": RED})
+        for format, names in ((impaws.Format.GLB, ["scene.glb"]), (impaws.Format.GLTF, ["scene.gltf", "scene.bin"]),
+                              (impaws.Format.OBJ, ["scene.obj", "scene.mtl"]), (impaws.Format.STL, ["scene.stl"]),
+                              (impaws.Format.PLY, ["scene.ply"])):
+            files = scene.export(format)
+            self.assertEqual(list(files), names)
+            again = impaws.parse(files[names[0]], format.name.lower(), files=files)
+            self.assertEqual(again.meshes[0].positions.tolist(), [[0, 0, 0], [2, 0, 0], [0, 3, 0]])
+        self.assertTrue(scene.export(impaws.Format.STL, ascii=True)["scene.stl"].startswith(b"solid"))
+        with self.assertRaises(impaws.ImpawsError) as caught:
+            scene.export(impaws.Format.FBX)
+        self.assertEqual(caught.exception.status, impaws.Status.UNSUPPORTED)
+
+        model = impaws.load(ROOT / "examples/models/character.glb")
+        with self.assertWarns(UserWarning):
+            model.export(impaws.Format.STL)
+        with tempfile.TemporaryDirectory() as folder, warnings.catch_warnings():
+            warnings.simplefilter("error")
+            path = Path(folder, "\u00e9.glb")
+            model.save(path)
+            self.assertEqual(len(impaws.load(path).clips), len(model.clips))
+            with self.assertRaises(impaws.ImpawsError) as caught:
+                model.save(Path(folder, "none", "a.glb"))
+            self.assertEqual(caught.exception.status, impaws.Status.IO_ERROR)
 
 
 if __name__ == "__main__":

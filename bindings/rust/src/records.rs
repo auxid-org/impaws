@@ -1715,3 +1715,5 @@ unsafe impl crate::scene::Sized32 for ffi::ImpawsFileSystem {}
 unsafe impl crate::scene::Sized32 for ffi::ImpawsDecodeOptions {}
 unsafe impl crate::scene::Sized32 for ffi::ImpawsDecodedImageView {}
 unsafe impl crate::scene::Sized32 for ffi::ImpawsProcessOptions {}
+unsafe impl crate::scene::Sized32 for ffi::ImpawsExportOptions {}
+unsafe impl crate::scene::Sized32 for ffi::ImpawsExportedFile {}

@@ -10,7 +10,7 @@
 // Reads the structs of the C API from the memory of the library. Everything is copied, so that nothing of a scene stays
 // in there, and nothing can change under the hands of the caller.
 
-import { IMPORT, LAYOUT, TABLES } from './records.js';
+import { EXPORT, IMPORT, LAYOUT, TABLES } from './records.js';
 
 const INVALID_INDEX = 0xffffffff;
 const decoder = new TextDecoder();
@@ -160,4 +160,4 @@ export function asBytes(data) {
 }
 
 export const encode = (text) => encoder.encode(text);
-export { IMPORT, LAYOUT, TABLES };
+export { EXPORT, IMPORT, LAYOUT, TABLES };

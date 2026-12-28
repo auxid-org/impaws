@@ -13,7 +13,7 @@ use std::path::Path;
 use std::ptr;
 
 use crate::ffi;
-use crate::records::{BakeLayout, MetaType, PixelFormat, ProcessSteps, ScalarType, Severity, Status};
+use crate::records::{BakeLayout, Format, MetaType, PixelFormat, ProcessSteps, ScalarType, Severity, Status};
 
 /// The structs that start with `struct_size`.
 ///
@@ -300,6 +300,35 @@ impl Default for DecodeOptions<'_> {
     }
 }
 
+/// How to export a scene. [`Default`] writes binary files, and leaves images where they are.
+#[derive(Clone, Copy, Default)]
+pub struct ExportOptions<'a> {
+    /// STL and PLY as text.
+    pub ascii: bool,
+    /// glTF has the images in it that are files of their own.
+    pub embed_images: bool,
+    /// Gives these images. Without it, scenes from [`Scene::load`] find them in their folder.
+    pub files: Option<FindFile<'a>>,
+}
+
+/// A file that an export has made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExportedFile {
+    /// Its name, relative to the main file.
+    pub name: String,
+    /// What is in it.
+    pub bytes: Vec<u8>,
+}
+
+/// The files of an export.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Exported {
+    /// The main file is the first one.
+    pub files: Vec<ExportedFile>,
+    /// Has a warning for what the format cannot keep.
+    pub report: Vec<ReportEntry>,
+}
+
 /// The pixels of an image, row by row from the top left, each with red, green, blue and alpha.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DecodedImage {
@@ -488,6 +517,47 @@ impl Scene {
         take_scene(status, scene, report)
     }
 
+    /// Gives the scene as files: glTF, GLB, OBJ, STL or PLY.
+    pub fn export(&self, format: Format, options: &ExportOptions<'_>) -> Result<Exported, Error> {
+        let mut result = ptr::null_mut();
+        let (status, report) = with_export_options(options, |native, report| {
+            // SAFETY: the scene is valid, and everything else lives during the call.
+            unsafe { ffi::impaws_scene_export_memory(self.pointer.as_ptr(), format.0, native, &mut result, report) }
+        });
+        if status != Status::OK.0 {
+            return Err(Error { status: Status(status), report });
+        }
+        // SAFETY: the result is valid until it is destroyed, once, after its files are copied.
+        unsafe {
+            let files = (0..ffi::impaws_export_result_get_file_count(result))
+                .map(|i| {
+                    let mut file = ffi::ImpawsExportedFile::new();
+                    let status = ffi::impaws_export_result_get_file(result, i, &mut file);
+                    assert_eq!(status, Status::OK.0, "the index is in the result");
+                    ExportedFile { name: text(file.name).to_owned(), bytes: bytes(file.bytes).to_vec() }
+                })
+                .collect();
+            ffi::impaws_export_result_destroy(result);
+            Ok(Exported { files, report })
+        }
+    }
+
+    /// Writes the scene to a file, and others that belong to it next to it. Its extension picks the format.
+    /// What it gives has a warning for what the format cannot keep.
+    pub fn save(&self, path: impl AsRef<Path>, options: &ExportOptions<'_>) -> Result<Vec<ReportEntry>, Error> {
+        let Some(path) = path.as_ref().to_str().and_then(|path| CString::new(path).ok()) else {
+            return Err(Error { status: Status::INVALID_ARGUMENT, report: Vec::new() });
+        };
+        let (status, report) = with_export_options(options, |native, report| {
+            // SAFETY: the scene is valid, and everything else lives during the call.
+            unsafe { ffi::impaws_scene_export_file(self.pointer.as_ptr(), path.as_ptr(), native, report) }
+        });
+        if status != Status::OK.0 {
+            return Err(Error { status: Status(status), report });
+        }
+        Ok(report)
+    }
+
     pub(crate) fn counts(&self) -> &ffi::ImpawsSceneCounts {
         &self.counts
     }
@@ -588,6 +658,24 @@ fn import(
 }
 
 /// The three have to come from one call of the library.
+fn with_export_options(
+    options: &ExportOptions<'_>,
+    call: impl FnOnce(*const ffi::ImpawsExportOptions, *mut *mut ffi::ImpawsReport) -> i32,
+) -> (i32, Vec<ReportEntry>) {
+    let mut find = options.files;
+    let mut system = file_system();
+    let mut native = ffi::ImpawsExportOptions::new();
+    native.flags = if options.ascii { ffi::IMPAWS_EXPORT_ASCII } else { 0 }
+        | if options.embed_images { ffi::IMPAWS_EXPORT_EMBED_IMAGES } else { 0 };
+    if let Some(find) = &mut find {
+        system.user_data = ptr::from_mut(find).cast();
+        native.file_system = &system;
+    }
+    let mut report = ptr::null_mut();
+    let status = call(&native, &mut report);
+    (status, take_report(report))
+}
+
 fn take_scene(status: i32, scene: *mut ffi::ImpawsScene, report: *mut ffi::ImpawsReport) -> Result<Scene, Error> {
     let report = take_report(report);
     let Some(pointer) = ptr::NonNull::new(scene) else {

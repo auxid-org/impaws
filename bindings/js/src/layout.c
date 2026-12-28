@@ -387,11 +387,14 @@ _Static_assert(offsetof(ImpawsProcessOptions, progress) == 32, "ImpawsProcessOpt
 _Static_assert(offsetof(ImpawsProcessOptions, progress_user_data) == 36, "ImpawsProcessOptions.progress_user_data");
 _Static_assert(offsetof(ImpawsProcessOptions, log) == 40, "ImpawsProcessOptions.log");
 _Static_assert(offsetof(ImpawsProcessOptions, log_user_data) == 44, "ImpawsProcessOptions.log_user_data");
-_Static_assert(sizeof(ImpawsExportOptions) == 16, "ImpawsExportOptions");
+_Static_assert(sizeof(ImpawsExportOptions) == 28, "ImpawsExportOptions");
 _Static_assert(offsetof(ImpawsExportOptions, struct_size) == 0, "ImpawsExportOptions.struct_size");
 _Static_assert(offsetof(ImpawsExportOptions, flags) == 4, "ImpawsExportOptions.flags");
 _Static_assert(offsetof(ImpawsExportOptions, log) == 8, "ImpawsExportOptions.log");
 _Static_assert(offsetof(ImpawsExportOptions, log_user_data) == 12, "ImpawsExportOptions.log_user_data");
+_Static_assert(offsetof(ImpawsExportOptions, file_system) == 16, "ImpawsExportOptions.file_system");
+_Static_assert(offsetof(ImpawsExportOptions, progress) == 20, "ImpawsExportOptions.progress");
+_Static_assert(offsetof(ImpawsExportOptions, progress_user_data) == 24, "ImpawsExportOptions.progress_user_data");
 _Static_assert(sizeof(ImpawsExportedFile) == 32, "ImpawsExportedFile");
 _Static_assert(offsetof(ImpawsExportedFile, struct_size) == 0, "ImpawsExportedFile.struct_size");
 _Static_assert(offsetof(ImpawsExportedFile, name) == 4, "ImpawsExportedFile.name");

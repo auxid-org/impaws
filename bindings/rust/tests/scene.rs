@@ -10,7 +10,8 @@
 use std::cell::RefCell;
 
 use impaws::{
-    DecodeOptions, Format, ImportOptions, Limits, PixelFormat, ProcessOptions, ProcessSteps, Scene, Severity, Status,
+    DecodeOptions, ExportOptions, Format, ImportOptions, Limits, PixelFormat, ProcessOptions, ProcessSteps, Scene,
+    Severity, Status,
 };
 
 const TRIANGLE: &[u8] = b"mtllib a.mtl\no first\nusemtl red\nv 0 0 0\nv 2 0 0\nv 0 3 0\nf 1 2 3\n";
@@ -106,4 +107,36 @@ fn processes() {
     let limits = Limits { max_arena_bytes: 1, ..Default::default() };
     let error = done.process(&ProcessOptions { steps, limits, ..Default::default() }).unwrap_err();
     assert_eq!(error.status, Status::LIMIT_EXCEEDED);
+}
+
+#[test]
+fn exports() {
+    let find = |path: &str| (path == "a.mtl").then(|| b"newmtl red\nKd 1 0 0\n".to_vec());
+    let options = ImportOptions { files: Some(&find), ..Default::default() };
+    let scene = Scene::parse(TRIANGLE, "obj", &options).unwrap();
+    for (format, extension, count) in [
+        (Format::GLB, "glb", 1),
+        (Format::GLTF, "gltf", 2),
+        (Format::OBJ, "obj", 2),
+        (Format::STL, "stl", 1),
+        (Format::PLY, "ply", 1),
+    ] {
+        let files = scene.export(format, &ExportOptions::default()).unwrap().files;
+        assert_eq!((files.len(), &files[0].name), (count, &format!("scene.{extension}")));
+        let find = |path: &str| files.iter().find(|file| file.name == path).map(|file| file.bytes.clone());
+        let options = ImportOptions { files: Some(&find), ..Default::default() };
+        let again = Scene::parse(&files[0].bytes, extension, &options).unwrap();
+        assert_eq!(again.mesh(0).unwrap().positions, scene.mesh(0).unwrap().positions);
+    }
+    let text = scene.export(Format::STL, &ExportOptions { ascii: true, ..Default::default() }).unwrap();
+    assert!(text.files[0].bytes.starts_with(b"solid"));
+    let error = scene.export(Format::FBX, &ExportOptions::default()).unwrap_err();
+    assert_eq!(error.status, Status::UNSUPPORTED);
+
+    let path = std::env::temp_dir().join(format!("impaws-rust-{}.ply", std::process::id()));
+    assert!(scene.save(&path, &ExportOptions::default()).unwrap().is_empty());
+    assert_eq!(Scene::load(&path, &ImportOptions::default()).unwrap().mesh(0).unwrap().vertex_count, 3);
+    std::fs::remove_file(&path).unwrap();
+    let error = scene.save("no extension", &ExportOptions::default()).unwrap_err();
+    assert_eq!(error.status, Status::INVALID_ARGUMENT);
 }

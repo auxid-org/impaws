@@ -16,9 +16,16 @@ add_library(impaws STATIC
     cpp/process/mesh.cpp
     cpp/process/normals.cpp
     cpp/process/optimize.cpp
+    cpp/process/place.cpp
     cpp/process/process.cpp
     cpp/process/tangents.cpp
     cpp/process/weld.cpp
+    cpp/exporters/common.cpp
+    cpp/exporters/gltf.cpp
+    cpp/exporters/json.cpp
+    cpp/exporters/obj.cpp
+    cpp/exporters/ply.cpp
+    cpp/exporters/stl.cpp
     cpp/importers/common.cpp
     cpp/importers/draco.cpp
     cpp/importers/fbx.cpp
@@ -44,6 +51,7 @@ target_sources(impaws
             modules/impaws-scene.cppm
             modules/impaws-importers.cppm
             modules/impaws-draco.cppm
+            modules/impaws-exporters.cppm
             modules/impaws-fbx.cppm
             modules/impaws-gltf.cppm
             modules/impaws-images.cppm

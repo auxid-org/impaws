@@ -40,6 +40,13 @@ pixels = numpy.asarray(image.pixels)  # shape (height, width, 4), uint8
 ready = scene.process(impaws.ProcessSteps.GENERATE_NORMALS | impaws.ProcessSteps.WELD_VERTICES)
 ```
 
+`save` writes it as glTF, GLB, OBJ, STL or PLY, and `export` gives the files as bytes. There is a Python warning for what a format cannot keep:
+
+```python
+scene.save("model.glb")
+files = scene.export(impaws.Format.GLTF)  # {"scene.gltf": b"...", "scene.bin": b"..."}
+```
+
 A model that cannot be imported raises `impaws.ImpawsError`, with a `status` and all messages in `report`. Warnings are in `scene.report`.
 
 ## Installing

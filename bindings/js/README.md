@@ -26,6 +26,8 @@ With `decodeImages: true`, `scene.pixels[i]` has the pixels of `scene.images[i]`
 
 `process` changes the scene, such as `{ steps: ['generate-normals', 'weld-vertices'] }`.
 
+With `export: { format: 'glb' }`, `scene.files` has the model as GLB, each file with its `name` and `bytes`. `'gltf'`, `'obj'`, `'stl'` and `'ply'` work too, so this converts models.
+
 A model that cannot be imported throws an `ImpawsError`, with a `status` such as `'parse-error'` and all messages in `report`. Warnings are in `scene.report`.
 
 Importing keeps the thread busy. For large models in a page, call it in a worker.

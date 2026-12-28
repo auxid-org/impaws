@@ -13,6 +13,7 @@ from __future__ import annotations
 import ctypes
 import os
 import sys
+import warnings
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import cached_property
@@ -109,6 +110,12 @@ class _Handle:
 
     def __del__(self, destroy=_library.impaws_scene_destroy) -> None:
         destroy(self.pointer)
+
+
+def _warn(entries: list[ReportEntry]) -> None:
+    for entry in entries:
+        if entry.severity == Severity.WARNING:
+            warnings.warn(entry.message, stacklevel=3)
 
 
 def _text(text: _native.ImpawsText) -> str:
@@ -281,6 +288,56 @@ class Scene:
         status = _library.impaws_scene_process(self._reader.handle.pointer, ctypes.byref(options), ctypes.byref(scene),
                                                ctypes.byref(report))
         return _take_scene(status, scene, _take_report(report))
+
+    def _export_options(self, ascii: bool, embed_images: bool, system: _FileSystem | None) -> _native.ImpawsExportOptions:
+        return _native.ImpawsExportOptions(
+            struct_size=ctypes.sizeof(_native.ImpawsExportOptions),
+            flags=(_native.EXPORT_ASCII if ascii else 0) | (_native.EXPORT_EMBED_IMAGES if embed_images else 0),
+            file_system=ctypes.addressof(system.native) if system is not None else None)
+
+    def export(self, format: _records.Format, *, ascii: bool = False, embed_images: bool = False,
+               files: Files | None = None) -> dict[str, bytes]:
+        """Gives the scene as files, by their names: GLTF, GLB, OBJ, STL or PLY. The first one is the main file.
+
+        Raises ImpawsError if it is not possible. There is a warning for what the format cannot keep.
+        ascii: STL and PLY as text.
+        embed_images: glTF has the images in it that are files of their own.
+        files: gives these images, as for parse(). A scene from load() finds them in its folder.
+        """
+        system = _FileSystem(files) if files is not None else None
+        options = self._export_options(ascii, embed_images, system)
+        result, report = ctypes.c_void_p(), ctypes.c_void_p()
+        status = _library.impaws_scene_export_memory(self._reader.handle.pointer, format, ctypes.byref(options),
+                                                     ctypes.byref(result), ctypes.byref(report))
+        entries = _take_report(report)
+        try:
+            if system is not None and system.error is not None:
+                raise system.error
+            if status != Status.OK:
+                raise ImpawsError(Status(status), entries)
+            _warn(entries)
+            out = {}
+            for index in range(_library.impaws_export_result_get_file_count(result)):
+                file = _native.ImpawsExportedFile(struct_size=ctypes.sizeof(_native.ImpawsExportedFile))
+                _library.impaws_export_result_get_file(result, index, ctypes.byref(file))
+                out[_text(file.name)] = ctypes.string_at(file.bytes.data, file.bytes.size)
+            return out
+        finally:
+            _library.impaws_export_result_destroy(result)
+
+    def save(self, path: str | os.PathLike[str], *, ascii: bool = False, embed_images: bool = False) -> None:
+        """Writes the scene to a file, such as "model.glb". Its extension picks the format, as in export().
+
+        Other files that belong to it are written next to it. Raises ImpawsError if it is not possible.
+        """
+        options = self._export_options(ascii, embed_images, None)
+        report = ctypes.c_void_p()
+        status = _library.impaws_scene_export_file(self._reader.handle.pointer, os.fspath(path).encode("utf-8"),
+                                                   ctypes.byref(options), ctypes.byref(report))
+        entries = _take_report(report)
+        if status != Status.OK:
+            raise ImpawsError(Status(status), entries)
+        _warn(entries)
 
     @cached_property
     def skeletons(self) -> list[_records.Skeleton]:

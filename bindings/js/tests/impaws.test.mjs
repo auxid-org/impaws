@@ -76,6 +76,26 @@ test('processing', async () => {
   await assert.rejects(parse(TRIANGLE, { format: 'obj', process: { steps: [], weldEpsilon: -1 } }), { status: 'invalid-argument' });
 });
 
+test('exporting', async () => {
+  const files = { 'a.mtl': RED };
+  for (const [format, ...names] of [['glb', 'scene.glb'], ['gltf', 'scene.gltf', 'scene.bin'], ['obj', 'scene.obj', 'scene.mtl'],
+    ['stl', 'scene.stl'], ['ply', 'scene.ply']]) {
+    const made = (await parse(TRIANGLE, { format: 'obj', files, export: { format } })).files;
+    assert.deepEqual(made.map((file) => file.name), names);
+    const again = await parse(made[0].bytes, { format, files: Object.fromEntries(made.map((file) => [file.name, file.bytes])) });
+    assert.deepEqual([...again.meshes[0].positions], [0, 0, 0, 2, 0, 0, 0, 3, 0]);
+  }
+  const text = await parse(TRIANGLE, { format: 'obj', files, export: { format: 'stl', ascii: true } });
+  assert.ok(new TextDecoder().decode(text.files[0].bytes).startsWith('solid'));
+  await assert.rejects(parse(TRIANGLE, { format: 'obj', export: { format: 'fbx' } }), { status: 'unsupported' });
+  await assert.rejects(parse(TRIANGLE, { format: 'obj', export: { format: 'max' } }), TypeError);
+  // Images of other files move into a GLB.
+  const scene = await parse(PICTURE);
+  const there = { 'there.dds': scene.images[0].bytes };
+  const { files: [glb] } = await parse(PICTURE, { files: there, export: { format: 'glb', embedImages: true } });
+  assert.deepEqual((await parse(glb.bytes)).images.map((image) => image.encoding), ['png', 'png']);
+});
+
 test('many at once, and no memory is lost', async () => {
   const model = readFileSync(new URL('../../../examples/models/character.glb', import.meta.url));
   const scenes = await Promise.all(Array.from({ length: 8 }, () => parse(model)));
