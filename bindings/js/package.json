@@ -1,6 +1,6 @@
 {
   "name": "impaws",
-  "version": "0.1.0",
+  "version": "0.5.0",
   "description": "Imports 3D models: glTF, FBX, OBJ, PLY and STL",
   "license": "Apache-2.0",
   "repository": { "type": "git", "url": "git+https://github.com/auxid-org/impaws.git", "directory": "bindings/js" },

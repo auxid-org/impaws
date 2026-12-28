@@ -25,6 +25,8 @@ Bindings are available for **C, C++17, Rust, Python and JavaScript/TypeScript**.
 
 <b><a href="https://auxid-org.github.io/impaws/">Try the viewer in your browser!</a></b>
 
+## You're in safe paws
+
 We gave Impaws and [assimp](https://github.com/assimp/assimp) the same 100,000 broken model files, with the same checks and limits:
 
 | | Impaws | assimp 6.0.6 | assimp master |
@@ -60,7 +62,7 @@ cmake --install out/build/impaws-x64-linux --config Release --component impaws -
 Your project then finds it like any other CMake package:
 
 ```cmake
-find_package(impaws 0.1 REQUIRED)
+find_package(impaws 0.5 REQUIRED)
 target_link_libraries(MyProgram PRIVATE impaws::impaws)
 ```
 

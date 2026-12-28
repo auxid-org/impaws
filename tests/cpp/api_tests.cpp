@@ -452,13 +452,16 @@ namespace
       bool ok = true;
       ok &= eq(impaws_version(), IMPAWS_HEADER_VERSION, "impaws_version");
       ok &= eq(static_cast<u64>(impaws_check_version(IMPAWS_HEADER_VERSION)), IMPAWS_STATUS_OK, "own version");
-      ok &= eq(static_cast<u64>(impaws_check_version(IMPAWS_MAKE_VERSION(0, 1, 9))), IMPAWS_STATUS_OK, "another patch");
-      ok &= eq(static_cast<u64>(impaws_check_version(IMPAWS_MAKE_VERSION(0, 2, 0))), IMPAWS_STATUS_UNSUPPORTED,
-               "another minor before 1.0");
-      ok &= eq(static_cast<u64>(impaws_check_version(IMPAWS_MAKE_VERSION(0, 0, 0))), IMPAWS_STATUS_UNSUPPORTED,
-               "an older minor before 1.0");
-      ok &= eq(static_cast<u64>(impaws_check_version(IMPAWS_MAKE_VERSION(1, 1, 0))), IMPAWS_STATUS_UNSUPPORTED,
-               "another major");
+      const auto status_of = [](u32 major, u32 minor, u32 patch) -> u64 {
+        return static_cast<u64>(impaws_check_version(IMPAWS_MAKE_VERSION(major, minor, patch)));
+      };
+      constexpr u32 MAJOR = IMPAWS_VERSION_MAJOR;
+      constexpr u32 MINOR = IMPAWS_VERSION_MINOR;
+      ok &= eq(status_of(MAJOR, MINOR, IMPAWS_VERSION_PATCH + 9), IMPAWS_STATUS_OK, "another patch");
+      ok &= eq(status_of(MAJOR, MINOR + 1, 0), IMPAWS_STATUS_UNSUPPORTED, "a newer minor");
+      ok &= eq(status_of(MAJOR + 1, MINOR, 0), IMPAWS_STATUS_UNSUPPORTED, "another major");
+      if (MAJOR == 0 && MINOR != 0)
+        ok &= eq(status_of(0, MINOR - 1, 0), IMPAWS_STATUS_UNSUPPORTED, "an older minor before 1.0");
       ok &= check_eq(StringView(impaws_status_name(IMPAWS_STATUS_OK)), StringView("ok"), "status name ok");
       ok &= check_eq(StringView(impaws_status_name(IMPAWS_STATUS_UNSUPPORTED)), StringView("unsupported"),
                      "status name unsupported");
