@@ -9,6 +9,7 @@
 
 #include <auxid/macros.hpp>
 
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <system_error>
