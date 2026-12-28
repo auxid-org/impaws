@@ -41,7 +41,7 @@ export namespace impaws
   /** @brief See VERSION_MAJOR. */
   constexpr u32 VERSION_MINOR = 0;
   /** @brief See VERSION_MAJOR. */
-  constexpr u32 VERSION_PATCH = 0;
+  constexpr u32 VERSION_PATCH = 1;
   /** @brief The version packed as (major << 22) | (minor << 12) | patch. */
   constexpr u32 VERSION = (VERSION_MAJOR << 22) | (VERSION_MINOR << 12) | VERSION_PATCH;
 

@@ -660,12 +660,63 @@ namespace
       return ok;
     }
 
+    // A subdivided mesh with more bones than vertices. Each bone has to keep its weight.
+    auto many_bones() -> bool
+    {
+      constexpr u32 BONES = 40;
+      String file("; FBX 7.4.0 project file\n"
+                  "FBXHeaderExtension:  {\n"
+                  "FBXVersion: 7400\n"
+                  "SceneInfo: \"SceneInfo::GlobalInfo\", \"UserData\" {\n"
+                  "Properties70:  {\n"
+                  "P: \"Original|ApplicationName\", \"KString\", \"\", \"\", \"Maya\"\n"
+                  "}\n"
+                  "}\n"
+                  "}\n"
+                  "Objects:  {\n"
+                  "Geometry: 1, \"Geometry::a\", \"Mesh\" {\n"
+                  "Vertices: *9 {\na: 0,0,0,1,0,0,0,1,0\n}\n"
+                  "PolygonVertexIndex: *3 {\na: 0,1,-3\n}\n"
+                  "Smoothness: 2\n"
+                  "PreviewDivisionLevels: 2\n"
+                  "}\n"
+                  "Model: 2, \"Model::a\", \"Mesh\" {\nVersion: 232\n}\n"
+                  "Deformer: 3, \"Deformer::a\", \"Skin\" {\nVersion: 101\n}\n");
+      String connections("Connections:  {\n"
+                         "C: \"OO\",2,0\n"
+                         "C: \"OO\",1,2\n"
+                         "C: \"OO\",3,1\n");
+      for (u32 i = 0; i < BONES; ++i)
+      {
+        file.append(String::format("Model: {}, \"Model::{}\", \"LimbNode\" {{\nVersion: 232\n}}\n"
+                                   "Deformer: {}, \"SubDeformer::{}\", \"Cluster\" {{\n"
+                                   "Indexes: *3 {{\na: 0,1,2\n}}\n"
+                                   "Weights: *3 {{\na: 1,1,1\n}}\n"
+                                   "}}\n",
+                                   100 + i, i, 1000 + i, i));
+        connections.append(
+            String::format("C: \"OO\",{},0\nC: \"OO\",{},3\nC: \"OO\",{},{}\n", 100 + i, 1000 + i, 100 + i, 1000 + i));
+      }
+      file.append("}\n");
+      file.append(connections);
+      file.append("}\n");
+      Vec<u8> bytes;
+      for (const char c : StringView(file))
+        bytes.push_back(static_cast<u8>(c));
+      const auto scene = impaws::Scene::parse(Span<const u8>(bytes), "fbx");
+      if (!check(scene.is_ok(), "a mesh with many bones"))
+        return false;
+      const auto &data = scene.unwrap().data();
+      return check(data.meshes.size() == 1 && data.meshes[0].positions.size() > 3, "it is subdivided");
+    }
+
     auto declare_tests() -> void override
     {
       add_test("huge_array", [this]() -> bool { return huge_array(); });
       add_test("endless_animation", [this]() -> bool { return endless_animation(); });
       add_test("key_times", [this]() -> bool { return key_times(); });
       add_test("huge_numbers", [this]() -> bool { return huge_numbers(); });
+      add_test("many_bones", [this]() -> bool { return many_bones(); });
       add_test("materials", [this]() -> bool { return materials(); });
       add_test("refused", [this]() -> bool { return refused(); });
       add_test("damaged", [this]() -> bool { return damaged(); });

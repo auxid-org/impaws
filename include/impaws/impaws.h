@@ -80,7 +80,7 @@ extern "C" {
 
 #define IMPAWS_VERSION_MAJOR 1
 #define IMPAWS_VERSION_MINOR 0
-#define IMPAWS_VERSION_PATCH 0
+#define IMPAWS_VERSION_PATCH 1
 
 /** @brief Packs a version as (major << 22) | (minor << 12) | patch. */
 #define IMPAWS_MAKE_VERSION(major, minor, patch) \

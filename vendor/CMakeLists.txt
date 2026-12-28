@@ -1,5 +1,6 @@
-# ufbx turns some decimal numbers into whole numbers without a check that they fit, which is undefined behavior. Its
-# folder stays as its authors made it, so the build makes a corrected copy, which ufbx.c includes.
+# ufbx turns some decimal numbers into whole numbers without a check that they fit, which is undefined behavior, and has
+# one buffer that can be too small. Its folder stays as its authors made it, so the build makes a corrected copy, which
+# ufbx.c includes.
 file(READ "${CMAKE_CURRENT_LIST_DIR}/ufbx/ufbx.c" impaws_UFBX)
 string(REPLACE "\r\n" "\n" impaws_UFBX "${impaws_UFBX}") # git on Windows
 
@@ -24,6 +25,9 @@ impaws_correct("*v = (uint8_t)val;${impaws_NEXT_LINE}" "*v = (uint8_t)ufbxi_f64_
 impaws_correct([[dst->value_int = (int64_t)value;]] [[dst->value_int = ufbxi_f64_to_i64(value);]])
 # INT64_MAX as a double is one more than INT64_MAX.
 impaws_correct([[ufbx_fabs(value) <= (double)INT64_MAX]] [[ufbx_fabs(value) < (double)INT64_MAX]])
+# It has a place for each vertex, and is also used for the bones of a skin, of which there can be more.
+impaws_correct([[sc->tmp_vertex_weights = ufbxi_push_zero(&sc->tmp, ufbx_real, mesh->num_vertices);]]
+    [[sc->tmp_vertex_weights = ufbxi_push_zero(&sc->tmp, ufbx_real, ufbxi_max_sz(mesh->num_vertices, max_weights));]])
 
 file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/corrected/ufbx_corrected.c" CONTENT "@impaws_UFBX@" @ONLY)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/ufbx/ufbx.c")

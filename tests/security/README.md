@@ -62,7 +62,7 @@ What counts as what:
 - Impaws refuses more of the broken files. A file that is refused early has less chance to break something later. That is on purpose, but it is a part of the difference.
 - Under these checks Impaws gives every object its own block of memory, so that AddressSanitizer sees when one runs into the next. Without that, the comparison would be too kind to Impaws.
 - Earlier runs of this found problems in Impaws too: a crash, five places with undefined behavior, small FBX files that made it ask for up to 2.9 GB, and FBX files that took too long or never came to an end. They are fixed, and the numbers are from after that.
-- Not finding an error does not prove that there is none.
+- Not finding an error does not prove that there is none. After 1.0.0 we found one more memory error by reading the code, in the import of some FBX files, which neither the broken files nor the fuzzing had found. It is fixed in 1.0.1.
 - We made this comparison, and Impaws is our library. That is why everything needed to check it is here.
 
 We publish only counts for assimp, not the files or the places.
