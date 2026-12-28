@@ -145,7 +145,8 @@ namespace impaws::internal::process
       return std::ceil(f64{duration} * rate - 1.0e-3) + 1.0;
     }
 
-    auto bake_one(const SceneData &scene, u32 clip_index, u32 skeleton_index, const ProcessOptions &options)
+    /** @param left How many bytes the numbers may take. */
+    auto bake_one(const SceneData &scene, u32 clip_index, u32 skeleton_index, const ProcessOptions &options, u64 left)
         -> Result<Option<Vec<f32>>>
     {
       AU_REQUIRES(clip_index < scene.clips.size() && skeleton_index < scene.skeletons.size());
@@ -173,8 +174,9 @@ namespace impaws::internal::process
 
       const f64 frames = frames_of(clip.duration, options.bake_frame_rate);
       const usize joints = skeleton.joint_nodes.size();
-      if (!(frames * static_cast<f64>(parts.size()) * NUMBERS * sizeof(f32) <=
-            static_cast<f64>(options.limits.max_arena_bytes)))
+      // A broken file can name a joint more than once.
+      const usize most = std::max(parts.size(), joints);
+      if (!(frames * static_cast<f64>(most) * NUMBERS * sizeof(f32) <= static_cast<f64>(left)))
         return fail(Error::with_status(Status::LimitExceeded, String::format("clip {} is too long to be baked at {} "
                                                                              "frames per second",
                                                                              clip_index, options.bake_frame_rate)));
@@ -243,13 +245,16 @@ namespace impaws::internal::process
   auto bake(const Arena &AU_IN(arena) arena, const SceneData AU_IN(arena) & scene, const ProcessOptions &options)
       -> Result<SceneData AU_IN(arena)>
   {
+    // A small file can have a clip of many days. The numbers are in memory twice while they are copied.
+    u64 left = options.limits.max_arena_bytes / 8;
     Vec<BakedClip> clips;
     for (u32 c = 0; c < scene.clips.size(); ++c)
       for (u32 s = 0; s < scene.skeletons.size(); ++s)
       {
-        const auto numbers = AU_TRY(bake_one(scene, c, s, options));
+        const auto numbers = AU_TRY(bake_one(scene, c, s, options, left));
         if (!numbers)
           continue;
+        left -= u64{numbers->size()} * sizeof(f32); // bake_one() takes no more than that.
         BakedClip clip;
         clip.clip = c;
         clip.skeleton = s;

@@ -1063,7 +1063,7 @@ public:
   struct Limits
   {
     u64 max_input_bytes{u64{2} << 30}; ///< Size of the main file and of each referenced file.
-    u64 max_arena_bytes{u64{4} << 30}; ///< Total size of the scene's arena.
+    u64 max_arena_bytes{u64{4} << 30}; ///< Total size of the scene's arena. Baked clips get an eighth of it.
     u32 max_vertices{1u << 28};        ///< Vertices per mesh.
     u32 max_indices{1u << 30};         ///< Indices per mesh.
     u32 max_node_depth{1024};          ///< Depth of the node hierarchy.

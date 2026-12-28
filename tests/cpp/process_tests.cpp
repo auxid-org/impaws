@@ -496,6 +496,13 @@ private:
       options.bake_frame_rate = 30.0f;
       options.limits.max_arena_bytes = 64;
       ok &= check(status_of(arm, options) == impaws::Status::LimitExceeded, "too little memory");
+      // 3001 frames with 48 bytes for each of 2 joints, which may take an eighth.
+      constexpr u64 BYTES = u64{3001} * 48 * 2;
+      options.bake_frame_rate = 3000.0f;
+      options.limits.max_arena_bytes = BYTES * 8 - 1;
+      ok &= check(status_of(arm, options) == impaws::Status::LimitExceeded, "a clip that is too long");
+      options.limits.max_arena_bytes = BYTES * 8;
+      ok &= check(status_of(arm, options) == impaws::Status::Ok, "a clip that is just short enough");
 
       impaws::Report report;
       Impatient host;
