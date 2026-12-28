@@ -243,6 +243,57 @@ namespace impaws::internal::gltf
       return out;
     }
 
+    auto view_of(const cgltf_data &data, const cgltf_buffer_view &from) -> Result<View>
+    {
+      View out{index_of(from.buffer, data.buffers), from.offset, from.size, nullopt};
+      if (from.has_meshopt_compression == 0)
+        return out;
+      const cgltf_meshopt_compression &how = from.meshopt_compression;
+      Compression to;
+      to.buffer = index_of(how.buffer, data.buffers);
+      to.offset = how.offset;
+      to.size = how.size;
+      to.stride = how.stride;
+      to.count = how.count;
+      switch (how.mode)
+      {
+      case cgltf_meshopt_compression_mode_attributes:
+        to.codec = Codec::Attributes;
+        break;
+      case cgltf_meshopt_compression_mode_triangles:
+        to.codec = Codec::Triangles;
+        break;
+      case cgltf_meshopt_compression_mode_indices:
+        to.codec = Codec::Indices;
+        break;
+      default:
+        return fail(Error::with_status(Status::ParseError, String("glTF: a compressed buffer view has no valid mode")));
+      }
+      switch (how.filter)
+      {
+      case cgltf_meshopt_compression_filter_none:
+        to.filter = ViewFilter::None;
+        break;
+      case cgltf_meshopt_compression_filter_octahedral:
+        to.filter = ViewFilter::Octahedral;
+        break;
+      case cgltf_meshopt_compression_filter_quaternion:
+        to.filter = ViewFilter::Quaternion;
+        break;
+      case cgltf_meshopt_compression_filter_exponential:
+        to.filter = ViewFilter::Exponential;
+        break;
+      case cgltf_meshopt_compression_filter_color:
+        to.filter = ViewFilter::Color;
+        break;
+      default:
+        return fail(
+            Error::with_status(Status::ParseError, String("glTF: a compressed buffer view has no valid filter")));
+      }
+      out.compression = to;
+      return out;
+    }
+
     auto accessor_of(const cgltf_data &data, const cgltf_accessor &from) -> Result<Accessor>
     {
       const auto component = component_of(from.component_type);
@@ -461,8 +512,12 @@ namespace impaws::internal::gltf
         to.mode = *mode;
         to.indices = index_of(primitive.indices, data.accessors);
         to.material = index_of(primitive.material, data.materials);
-        to.is_compressed = primitive.has_draco_mesh_compression != 0;
         to.attributes = attributes_of(data, primitive.attributes, primitive.attributes_count);
+        if (const auto &draco = primitive.draco_mesh_compression; primitive.has_draco_mesh_compression != 0)
+        {
+          to.draco_view = index_of(draco.buffer_view, data.buffer_views);
+          to.draco_attributes = attributes_of(data, draco.attributes, draco.attributes_count);
+        }
         for (const cgltf_morph_target &target : list(primitive.targets, primitive.targets_count))
           to.targets.push_back(attributes_of(data, target.attributes, target.attributes_count));
         out.primitives.push_back(std::move(to));
@@ -560,7 +615,7 @@ namespace impaws::internal::gltf
       for (const cgltf_buffer &from : list(data.buffers, data.buffers_count))
         out.buffers.push_back(Buffer{from.size, text(from.uri)});
       for (const cgltf_buffer_view &from : list(data.buffer_views, data.buffer_views_count))
-        out.views.push_back(View{index_of(from.buffer, data.buffers), from.offset, from.size});
+        out.views.push_back(AU_TRY(view_of(data, from)));
       for (const cgltf_accessor &from : list(data.accessors, data.accessors_count))
         out.accessors.push_back(AU_TRY(accessor_of(data, from)));
       for (const cgltf_image &from : list(data.images, data.images_count))

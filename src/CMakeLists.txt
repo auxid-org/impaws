@@ -2,11 +2,13 @@ add_library(impaws STATIC
     cpp/impaws.cpp
     cpp/scene.cpp
     cpp/importers/common.cpp
+    cpp/importers/draco.cpp
     cpp/importers/fbx.cpp
     cpp/importers/fbx_parse.cpp
     cpp/importers/files.cpp
     cpp/importers/gltf.cpp
     cpp/importers/gltf_parse.cpp
+    cpp/importers/gltf_unpack.cpp
     cpp/importers/obj.cpp
     cpp/importers/ply.cpp
     cpp/importers/stl.cpp
@@ -22,6 +24,7 @@ target_sources(impaws
             modules/impaws-arena.cppm
             modules/impaws-scene.cppm
             modules/impaws-importers.cppm
+            modules/impaws-draco.cppm
             modules/impaws-fbx.cppm
             modules/impaws-gltf.cppm
             modules/impaws.cppm
@@ -37,7 +40,7 @@ target_sources(impaws PRIVATE ${impaws_VENDOR})
 set_source_files_properties(${impaws_VENDOR} PROPERTIES COMPILE_OPTIONS "-w")
 target_include_directories(impaws SYSTEM PRIVATE "${impaws_ROOT}/vendor/cgltf" "${impaws_ROOT}/vendor/ufbx")
 
-target_link_libraries(impaws PUBLIC libauxid iamath)
+target_link_libraries(impaws PUBLIC libauxid iamath PRIVATE meshoptimizer)
 set_target_properties(impaws PROPERTIES CXX_SCAN_FOR_MODULES ON)
 
 # The C API: a thin shim over the C++ API, with every symbol hidden except IMPAWS_API ones.

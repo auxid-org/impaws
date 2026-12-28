@@ -23,6 +23,7 @@ module;
 module impaws.importers;
 
 import impaws.gltf;
+import impaws.draco;
 
 namespace impaws::internal
 {
@@ -33,7 +34,8 @@ namespace impaws::internal
     constexpr u32 MAX_SETS = 16;            ///< Of texture coordinates or colours of a mesh.
     constexpr u64 MAX_DRAWN = u64{1} << 31; ///< Vertices of all meshes, counted again for each mesh.
     constexpr f32 SHEAR = 1.0e-4f;          ///< How far from a right angle the axes of a node may be.
-    constexpr std::array<StringView, 16> SUPPORTED{"KHR_lights_punctual",
+    constexpr std::array<StringView, 19> SUPPORTED{"KHR_draco_mesh_compression",
+                                                   "KHR_lights_punctual",
                                                    "KHR_materials_anisotropy",
                                                    "KHR_materials_clearcoat",
                                                    "KHR_materials_emissive_strength",
@@ -46,14 +48,16 @@ namespace impaws::internal
                                                    "KHR_materials_unlit",
                                                    "KHR_materials_volume",
                                                    "KHR_mesh_quantization",
+                                                   "KHR_meshopt_compression",
                                                    "KHR_texture_basisu",
                                                    "KHR_texture_transform",
+                                                   "EXT_meshopt_compression",
                                                    "EXT_texture_webp"};
 
     auto is_supported(StringView extension) -> bool
     {
       AU_EXAMPLE(is_supported("KHR_materials_ior"));
-      AU_EXAMPLE(!is_supported("KHR_draco_mesh_compression"));
+      AU_EXAMPLE(!is_supported("KHR_xmp_json_ld"));
       for (const StringView name : SUPPORTED)
         if (name == extension)
           return true;
@@ -177,18 +181,13 @@ namespace impaws::internal
       [[nodiscard]] auto view(u32 index) const -> Result<Span<const u8> AU_IN(file)>
       {
         const View &view = m_document.views[index];
-        const Buffer &buffer = m_document.buffers[view.buffer];
-        Span<const u8> bytes;
-        if (const auto &loaded = m_loaded[view.buffer]; loaded.has_value())
-          bytes = Span<const u8>(*loaded);
-        else if (view.buffer == 0 && buffer.uri.empty() && m_document.bin_size != 0)
-          bytes = m_bytes.subspan(static_cast<usize>(m_document.bin_offset), static_cast<usize>(m_document.bin_size));
-        else
-          return fail(Error::with_status(Status::IoError,
-                                         String::format("glTF: the data of buffer {} is missing", view.buffer)));
-        if (view.offset > bytes.size() || view.size > bytes.size() - view.offset)
-          return fail(broken(String::format("buffer view {} goes past the end of its buffer", index)));
-        return bytes.subspan(static_cast<usize>(view.offset), static_cast<usize>(view.size));
+        return part(index, view.buffer, view.offset, view.size);
+      }
+
+      /** @brief The data that a compressed view stands for, as it is in the file. */
+      [[nodiscard]] auto compressed(u32 index, const Compression &how) const -> Result<Span<const u8> AU_IN(file)>
+      {
+        return part(index, how.buffer, how.offset, how.size);
       }
 
       /** @brief All numbers of an accessor, which has @p components of them for each element. */
@@ -251,6 +250,22 @@ namespace impaws::internal
       }
 
   private:
+      [[nodiscard]] auto part(u32 view, u32 index, u64 offset, u64 size) const -> Result<Span<const u8> AU_IN(file)>
+      {
+        const Buffer &buffer = m_document.buffers[index];
+        Span<const u8> bytes;
+        if (const auto &loaded = m_loaded[index]; loaded.has_value())
+          bytes = Span<const u8>(*loaded);
+        else if (index == 0 && buffer.uri.empty() && m_document.bin_size != 0)
+          bytes = m_bytes.subspan(static_cast<usize>(m_document.bin_offset), static_cast<usize>(m_document.bin_size));
+        else
+          return fail(
+              Error::with_status(Status::IoError, String::format("glTF: the data of buffer {} is missing", index)));
+        if (offset > bytes.size() || size > bytes.size() - offset)
+          return fail(broken(String::format("buffer view {} goes past the end of its buffer", view)));
+        return bytes.subspan(static_cast<usize>(offset), static_cast<usize>(size));
+      }
+
       /** @brief Checks what both readers need, before they take any memory. */
       [[nodiscard]] auto check(u32 index, u32 components) const -> Result<void>
       {
@@ -310,6 +325,180 @@ namespace impaws::internal
       u64 m_max_bytes;
       u64 m_max_count;
     };
+
+    // ---- Compression ----
+
+    // What was compressed becomes a buffer like any other, and what refers to it is changed to refer to that buffer. So
+    // nothing else has to know about it.
+
+    /** @brief Adds a buffer that isn't in the file. */
+    auto add_buffer(Document &document, Vec<Option<Vec<u8>>> &loaded, Vec<u8> bytes) -> View
+    {
+      const View view{static_cast<u32>(document.buffers.size()), 0, bytes.size(), nullopt};
+      document.buffers.push_back(Buffer{bytes.size(), String()});
+      loaded.push_back(std::move(bytes));
+      return view;
+    }
+
+    auto too_large() -> Error
+    {
+      return Error::with_status(Status::LimitExceeded, String("glTF: the compressed data is larger than the limit"));
+    }
+
+    /** @brief Unpacks the buffer views that meshoptimizer has compressed. */
+    auto unpack_views(Document &document, Span<const u8> file, Vec<Option<Vec<u8>>> &loaded, const Limits &limits,
+                      u64 &total) -> Result<void>
+    {
+      for (u32 i = 0; i < document.views.size(); ++i)
+      {
+        if (!document.views[i].compression)
+          continue;
+        const Compression how = *document.views[i].compression;
+        if (how.stride == 0 || how.stride > 256 || how.count > limits.max_arena_bytes / how.stride ||
+            how.count * how.stride > limits.max_arena_bytes - total)
+          return fail(how.stride == 0 || how.stride > 256
+                          ? broken(String::format("compressed buffer view {} has no valid size", i))
+                          : too_large());
+        total += how.count * how.stride;
+        const Buffers buffers(document, file, loaded, limits);
+        Vec<u8> bytes = AU_TRY(unpack(AU_TRY(buffers.compressed(i, how)), how));
+        document.views[i] = add_buffer(document, loaded, std::move(bytes));
+      }
+      return {};
+    }
+
+    /** @brief A Draco mesh, after its parts have become buffer views. */
+    struct Unpacked
+    {
+      struct Part
+      {
+        u32 id{0};
+        Accessor accessor{};
+      };
+
+      Accessor indices{};
+      Vec<Part> attributes{};
+    };
+
+    auto component_of(draco::DataType type) -> Component
+    {
+      switch (type)
+      {
+      case draco::DataType::I8:
+        return Component::I8;
+      case draco::DataType::U8:
+      case draco::DataType::Bool:
+        return Component::U8;
+      case draco::DataType::I16:
+        return Component::I16;
+      case draco::DataType::U16:
+        return Component::U16;
+      case draco::DataType::I32: // glTF doesn't have it, so a file can only mean the same numbers without a sign.
+      case draco::DataType::U32:
+        return Component::U32;
+      case draco::DataType::F32:
+        return Component::F32;
+      }
+      return Component::F32;
+    }
+
+    auto unpack_mesh(Document &document, Span<const u8> file, Vec<Option<Vec<u8>>> &loaded, const Limits &limits,
+                     u32 view, u64 &total) -> Result<Unpacked>
+    {
+      const Buffers buffers(document, file, loaded, limits);
+      auto decoded = draco::decode(AU_TRY(buffers.view(view)), limits.max_arena_bytes - total);
+      if (!decoded)
+        return fail(Error::with_status(decoded.error().status(),
+                                       String::format("glTF: buffer view {}: {}", view, decoded.error().describe())));
+      draco::Mesh &mesh = *decoded;
+
+      Unpacked out;
+      const auto add = [&document, &loaded, &total](Vec<u8> bytes) -> u32 {
+        total += bytes.size();
+        document.views.push_back(add_buffer(document, loaded, std::move(bytes)));
+        return static_cast<u32>(document.views.size() - 1);
+      };
+      Vec<u8> indices;
+      indices.reserve(mesh.indices.size() * 4);
+      for (const u32 index : mesh.indices)
+        for (u32 i = 0; i < 4; ++i)
+          indices.push_back(static_cast<u8>(index >> (8 * i)));
+      out.indices.component = Component::U32;
+      out.indices.stride = 4;
+      out.indices.count = mesh.indices.size();
+      out.indices.view = add(std::move(indices));
+      for (draco::Attribute &from : mesh.attributes)
+      {
+        Unpacked::Part part;
+        part.id = from.id;
+        part.accessor.component = component_of(from.type);
+        part.accessor.components = from.components;
+        part.accessor.stride = u64{from.components} * draco::size_of(from.type);
+        part.accessor.count = mesh.points;
+        part.accessor.view = add(std::move(from.bytes));
+        out.attributes.push_back(std::move(part));
+      }
+      if (total > limits.max_arena_bytes)
+        return fail(too_large());
+      return out;
+    }
+
+    auto part_with(const Unpacked &mesh, u32 id) -> Option<usize>
+    {
+      for (usize i = 0; i < mesh.attributes.size(); ++i)
+        if (mesh.attributes[i].id == id)
+          return i;
+      return nullopt;
+    }
+
+    /**
+     * @brief Lets a primitive use an unpacked mesh.
+     *
+     * It gets accessors of its own, because another primitive may use those of the file for something else.
+     */
+    auto refer_to(const Unpacked &mesh, MeshPrimitive &primitive, Vec<Accessor> &accessors) -> Result<void>
+    {
+      primitive.mode = Mode::Triangles;
+      primitive.indices = static_cast<u32>(accessors.size());
+      accessors.push_back(mesh.indices);
+      for (const Attribute &from : primitive.draco_attributes)
+        for (Attribute &to : primitive.attributes)
+        {
+          if (to.name != from.name)
+            continue;
+          const Option<usize> part = part_with(mesh, from.accessor);
+          if (!part)
+            return fail(broken(String::format("the Draco data has no {}", StringView(from.name).substr(0, 60))));
+          Accessor accessor = mesh.attributes[*part].accessor;
+          accessor.normalized = accessors[to.accessor].normalized;
+          to.accessor = static_cast<u32>(accessors.size());
+          accessors.push_back(accessor);
+        }
+      return {};
+    }
+
+    /** @brief Unpacks the meshes that Draco has compressed. */
+    auto unpack_meshes(Document &document, Span<const u8> file, Vec<Option<Vec<u8>>> &loaded, const Limits &limits,
+                       u64 &total) -> Result<void>
+    {
+      HashMap<u32, u32> known; // By view: more than one primitive can have the same mesh.
+      Vec<Unpacked> unpacked;
+      for (usize m = 0; m < document.meshes.size(); ++m)
+        for (usize p = 0; p < document.meshes[m].primitives.size(); ++p)
+        {
+          const u32 view = document.meshes[m].primitives[p].draco_view;
+          if (view == INVALID_INDEX)
+            continue;
+          if (!known.get(view))
+          {
+            known.insert_or_assign(view, static_cast<u32>(unpacked.size()));
+            unpacked.push_back(AU_TRY(unpack_mesh(document, file, loaded, limits, view, total)));
+          }
+          if (const auto place = known.get(view))
+            AU_TRY_DISCARD(refer_to(unpacked[place->get()], document.meshes[m].primitives[p], document.accessors));
+        }
+      return {};
+    }
 
     // ---- Small conversions ----
 
@@ -1065,8 +1254,9 @@ namespace impaws::internal
         {
           if (in.document.accessors[attribute.accessor].count != mesh.vertex_count)
             return fail(broken(String::format("a morph target of mesh {} has the wrong length", owner.mesh)));
-          has_others = has_others || (attribute.kind != AttributeKind::Position && attribute.kind != AttributeKind::Normal &&
-                                      attribute.kind != AttributeKind::Tangent);
+          has_others =
+              has_others || (attribute.kind != AttributeKind::Position && attribute.kind != AttributeKind::Normal &&
+                             attribute.kind != AttributeKind::Tangent);
         }
         MorphTarget target{};
         if (i < record.target_names.size())
@@ -1277,7 +1467,7 @@ namespace impaws::internal
   auto import_gltf(const Arena &AU_IN(arena) arena, Span<const u8> bytes, const ImportOptions &options,
                    Context &context) -> Result<SceneData AU_IN(arena)>
   {
-    const Document document = AU_TRY(parse(bytes, options.limits.max_arena_bytes));
+    Document document = AU_TRY(parse(bytes, options.limits.max_arena_bytes));
     for (const String &extension : document.extensions_required)
       if (!is_supported(extension))
         return fail(Error::with_status(Status::Unsupported, String::format("glTF: the file needs the extension '{}'",
@@ -1286,7 +1476,10 @@ namespace impaws::internal
       if (!is_supported(extension))
         context.warn(String::format("glTF: the extension '{}' is not supported, so what it adds is left out",
                                     StringView(extension).substr(0, 100)));
-    const Vec<Option<Vec<u8>>> loaded = load_buffers(document, options, context);
+    Vec<Option<Vec<u8>>> loaded = load_buffers(document, options, context);
+    u64 unpacked = 0;
+    AU_TRY_DISCARD(unpack_views(document, bytes, loaded, options.limits, unpacked));
+    AU_TRY_DISCARD(unpack_meshes(document, bytes, loaded, options.limits, unpacked));
     const Buffers buffers(document, bytes, loaded, options.limits);
     const Source source{document, buffers, options.limits};
     SceneBuilder builder(arena);

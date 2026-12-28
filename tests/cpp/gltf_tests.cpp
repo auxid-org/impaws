@@ -135,6 +135,162 @@ private:
       R"("accessors":[{"bufferView":0,"componentType":5126,"type":"VEC3","count":4},)"
       R"({"bufferView":1,"componentType":5123,"type":"SCALAR","count":4}])";
 
+  // A grid of 5 x 5 points with z = x * y, made with the encoders of Draco 1.5.7 and meshoptimizer 1.3.
+  constexpr StringView DRACO_SEQUENTIAL =
+      "RFJBQ08CAgEAAAAgGQEAAQIAAgMBBAUBBQIEBgcEBwUGCAkGCQcDAgoDCgsCBQwCDAoFBw0FDQwHCQ4HDg0LCg8LDxAKDBEKEQ8M"
+      "DRIMEhENDhMNExIQDxQQFBUPERYPFhQREhcRFxYSExgSGBcBAwAJAwAAAwkCAAEBCQMAAgICAwABAQEDgBCdE/////fc3P////eR"
+      "ApEC////89y1AbUB////8yEF0QbxCwORAv///+/c/////9z/////////79wDRQQhXsXzM9EG/qegU9RW5A+9LIkO/co5elF0d54N"
+      "CQKNbESAAAAAAP8HAAAAAQEBAYAImRn/////////82kG9QgVDgPZA//////////vIQURdHiDo1Vg0iKOHmZHYXhAkYAAAAAA/wMA"
+      "AAADAQAJG5ECcT0DlMCRgH+G+b67e0VEdf48QHt+vT88Pv67ybyExbdBvYH9/Eg9BMS4QX3BPT0IvkODeUH9AD7/AAAAfwAAAAAA"
+      "AAAAAAAAAAAAAAAAgD8LAAAAAAAAAAAAAIA/Cgg=";
+  constexpr StringView DRACO_STANDARD =
+      "RFJBQ08CAgEBAAAAGSACIAQACl/71FN9qlrVpwr/ARH/AsxC/wLMQgP/AAAAAAABAAABAAkDAAACAQMJAgABAgEBCQMAAgMBAQEB"
+      "A4AQZSBpA0UE////67UBsQfVBgPc////89z////33P////fc3JEC////////////////////99waQx5o1L/j8Js5VLcxsae19kUz"
+      "PhDov3iwj4cAAAAA/wcAAAAAAAAAAAAAAAAAAAAAgD8LAQEBAAsDhSvNDBeRAiEFBiJWzb/efwD+D6B//wFgoAACEAKIAAAAAP8D"
+      "AAAAAAAAAAAAAAAAgD8KAAMBAAkLkQKRApECB1E4BbTDWKOA7UkQ9fkMDPYF9fr88wbpC+4VETBAxOM7AANkmC+Iz+cbpNfnC7zj"
+      "48/L5ycs7I//AAAAfwAAAAg=";
+  constexpr StringView DRACO_VALENCE =
+      "RFJBQ08CAgEBAAAAGSACIAQACl/71FN9qlrVpwr/ARH/AsxC/wLMQgP/AAEAAAABAAABAAkDAAACAQMJAgABAgEBCQMAAgMBAQEB"
+      "BoAQZSBpAyEF////67UB1QbVBgPc////89z////33P////fc3JEC////////////////////99waA3qPvkz8vmb4gIzssiHWXHiM"
+      "dQvhW2t0z40AAAAA/wcAAAAAAAAAAAAAAAAAAAAAgD8LBQEBAAsDkQIHIQWRAu0RJRyRAgMhBQnBVh/PTlPDP5MA/g+gfwRpHlkG"
+      "QJ/8Ip0CIAAC/g4MIEMjiA4CauwD4B0ZADA7VQHKABcAAAALA/mvgwAAAAD/AwAAAAAAAAAAAAAAAIA/CgYDAQAJA30UF4UrBYrR"
+      "NLSZIOBfwE/Aj4A/9Af3BvkFBfucM9ATcC8g4J8fUOBPQT8E/gT9/wAAAH8AAAD/ArNBCA==";
+  constexpr StringView PACKED_POSITIONS =
+      "oAAABwD//4CA////gID///+AgP///8AA//+AgP///4CABTg+D4N8fXx9fH3g+AAAfH18AAAFADAMA///gADAAACAAQAwCAB8AAAF"
+      "AA/8/P//gID//4CA///AAID/oGB///+AgAUADg8Lent8fcj4AAB8fXwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==";
+  constexpr StringView PACKED_POSITIONS_V1 =
+      "oVoaWgA454CA/4CA/4CA/5wBgID/gIAFND0PQ31+fX59ftD0AAB9fn0AAICAEACAASAEfQEAAOeAgP+AgP+dAYCgYH+AgADAnHsB"
+      "fHwBfXMAfAF+fQEAAAAAAAAAAAAAAAAAAAAAAAAAAAABAQE=";
+  constexpr StringView PACKED_POSITIONS_EXPONENTIAL =
+      "oAAHAEAAIB8/QAAgHz8gICAfP///wAAgICAfPxAQEBAABTiyJAnGAwIAAAAABQAzPA9AHw8wH0ADwAAALxAABTiyJAnGAwIAAAAA"
+      "BQAM//8QCAcPEBAQDx///8AAGBgYFy8QEBAQAAU4siQJxgMCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACOAAAAjgAAAI4=";
+  constexpr StringView PACKED_NORMALS_OCTAHEDRAL =
+      "oAoAAA+GRPyIbzE3OcyG/qqAAAAANwcAMSEXEX4pHRcPcCMbExFm///AAB8XEw9cGxUTDQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      "AAAAAAAAAAAAfwA=";
+  constexpr StringView PACKED_UV =
+      "oAAABwD//4CA////gID///+AgP///8AA//+AgP///4CABTg+D4N8fXx9fH3g+AAAfH18AAAFADAMA///gADAAACAAQAwCAB8AAAA"
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+  constexpr StringView PACKED_TRIANGLES =
+      "4f4N/hP+Ev4S/g3+A/4C/gL/Df8D/wL/Av8N/wP/Av8CDwzzBPIC8gKPBI8EjwKPAo8HDI8HDI8JDI8JDI8HDI8HDI8JDI8JDAB2"
+      "h1ZneKmGZYlomAFpAAA=";
+  constexpr StringView PACKED_INDICES =
+      "0QAEFBYYAg4EFBYYAg4EFBYYAg4EFBYYAgoEFBYYAg4EFBYYAg4EFBYYAg4EFBYYAgoEFBYYAg4EFBYYAg4EFBYYAg4EFBYYAgoE"
+      "FBYYAg4EFBYYAg4EFBYYAg4EFBYYAgAAAAA=";
+
+  auto base64_size(StringView text) -> u64
+  {
+    AU_EXAMPLE(base64_size("TWFu") == 3 && base64_size("TQ==") == 1);
+    const u64 padding = text.ends_with("==") ? 2 : text.ends_with("=") ? 1 : 0;
+    return u64{text.size()} / 4 * 3 - padding;
+  }
+
+  auto draco_file(StringView mesh) -> String
+  {
+    return String::format(
+        R"({{"asset":{{"version":"2.0"}},"extensionsRequired":["KHR_draco_mesh_compression"],)"
+        R"("buffers":[{{"byteLength":{0},"uri":"data:application/octet-stream;base64,{1}"}}],)"
+        R"("bufferViews":[{{"buffer":0,"byteLength":{0}}}],"accessors":[)"
+        R"({{"componentType":5126,"type":"VEC3","count":25}},{{"componentType":5126,"type":"VEC3","count":25}},)"
+        R"({{"componentType":5126,"type":"VEC2","count":25}},{{"componentType":5123,"type":"SCALAR","count":96}}],)"
+        R"("meshes":[{{"primitives":[{{"indices":3,"attributes":{{"POSITION":0,"NORMAL":1,"TEXCOORD_0":2}},)"
+        R"("extensions":{{"KHR_draco_mesh_compression":{{"bufferView":0,)"
+        R"("attributes":{{"POSITION":0,"TEXCOORD_0":1,"NORMAL":2}}}}}}}}]}}],"nodes":[{{"mesh":0}}]}})",
+        base64_size(mesh), mesh);
+  }
+
+  /** @brief One buffer and one view of a file that uses EXT_meshopt_compression. */
+  struct AU_LIFETIME(text) PackedView
+  {
+    StringView AU_IN(text) data{};
+    u32 stride{0};
+    u32 count{25};
+    StringView AU_IN(text) how{R"("mode":"ATTRIBUTES")"};
+  };
+
+  auto packed_file(const PackedView &positions, const PackedView &indices) -> String
+  {
+    const std::array<PackedView, 4> all{
+        positions, PackedView{PACKED_NORMALS_OCTAHEDRAL, 4, 25, R"("mode":"ATTRIBUTES","filter":"OCTAHEDRAL")"},
+        PackedView{PACKED_UV, 8}, indices};
+    String buffers;
+    String views;
+    for (u32 i = 0; i < all.size(); ++i)
+    {
+      const PackedView &view = all[i];
+      const u64 size = base64_size(view.data);
+      const StringView comma = i == 0 ? "" : ",";
+      buffers.append(String::format(R"({}{{"byteLength":{},"uri":"data:application/octet-stream;base64,{}"}})", comma,
+                                    size, view.data));
+      views.append(String::format(
+          R"({}{{"buffer":4,"byteLength":{}{},"extensions":{{"EXT_meshopt_compression":{{"buffer":{},"byteLength":{},)"
+          R"("byteStride":{},"count":{},{}}}}}}})",
+          comma, u64{view.stride} * view.count, i == 3 ? String() : String::format(",\"byteStride\":{}", view.stride),
+          i, size, view.stride, view.count, view.how));
+    }
+    return String::format(
+        R"({{"asset":{{"version":"2.0"}},"extensionsRequired":["EXT_meshopt_compression"],"buffers":[{},)"
+        R"({{"byteLength":2000,"extensions":{{"EXT_meshopt_compression":{{"fallback":true}}}}}}],"bufferViews":[{}],)"
+        R"("accessors":[{{"bufferView":0,"componentType":5126,"type":"VEC3","count":25}},)"
+        R"({{"bufferView":1,"componentType":5120,"normalized":true,"type":"VEC3","count":25}},)"
+        R"({{"bufferView":2,"componentType":5126,"type":"VEC2","count":25}},)"
+        R"({{"bufferView":3,"componentType":{},"type":"SCALAR","count":96}}],"meshes":[{{"primitives":[)"
+        R"({{"indices":3,"attributes":{{"POSITION":0,"NORMAL":1,"TEXCOORD_0":2}}}}]}}],"nodes":[{{"mesh":0}}]}})",
+        buffers, views, indices.stride == 2 ? 5123 : 5125);
+  }
+
+  /** @brief Whether a file has the grid, but for the rounding of its compression. */
+  auto is_grid(const Outcome &out) -> bool
+  {
+    if (!out.scene.has_value() || out.scene->data().meshes.size() != 1)
+      return false;
+    const impaws::Mesh &mesh = out.scene->data().meshes[0];
+    if (mesh.vertex_count != 25 || mesh.indices.count() != 96 || mesh.normals.size() != 25 || mesh.uv_sets.empty())
+      return false;
+    const auto close = [](f32 a, f32 b, f32 error) -> bool { return std::fabs(a - b) < error; };
+    f32 area = 0;
+    for (usize i = 0; i < 96; i += 3)
+    {
+      const iamath::vec3 a = mesh.positions[mesh.indices.at(i)];
+      const iamath::vec3 b = mesh.positions[mesh.indices.at(i + 1)];
+      const iamath::vec3 c = mesh.positions[mesh.indices.at(i + 2)];
+      const f32 part = ((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) / 2;
+      if (!close(part, 1.0f / 32, 0.001f))
+        return false;
+      area += part;
+    }
+    for (u32 i = 0; i < 25; ++i)
+    {
+      const iamath::vec3 p = mesh.positions[i];
+      const iamath::vec3 n = mesh.normals[i];
+      const f32 length = std::sqrt(p.x * p.x + p.y * p.y + 1);
+      if (!close(p.z, p.x * p.y, 0.002f) || !close(mesh.uv_sets[0].uv[i].x, p.x, 0.002f) ||
+          !close(mesh.uv_sets[0].uv[i].y, p.y, 0.002f) || !close(n.x, -p.y / length, 0.03f) ||
+          !close(n.y, -p.x / length, 0.03f) || !close(n.z, 1 / length, 0.03f))
+        return false;
+    }
+    return close(area, 1, 0.002f);
+  }
+
+  /** @brief Reads @p text again and again, each time with one other letter in @p data, which is a part of it. */
+  auto survives_damage(const String &text, StringView data) -> bool
+  {
+    const usize start = StringView(text).find(data);
+    if (start == StringView::npos)
+      return false;
+    impaws::ImportOptions options;
+    options.limits.max_arena_bytes = u64{64} << 20;
+    usize read = 0;
+    for (usize i = 0; i + 4 < data.size(); ++i)
+      for (const char letter : {'A', '/', 'g'})
+      {
+        String damaged(StringView(text).substr(0, start + i));
+        damaged.push_back(letter);
+        damaged.append(StringView(text).substr(start + i + 1));
+        read += import_text(damaged, options).scene.has_value() ? 1 : 0;
+      }
+    return read < data.size() * 3; // What matters is that this is reached.
+  }
+
   struct GltfBlock final : test::Block
   {
     [[nodiscard]] auto get_name() const -> const char * override
@@ -404,7 +560,7 @@ private:
       ok &= check(with(R"("nodes":[{"scale":[1e30,1,1],"children":[1]},{"scale":[1e30,1,1]}])") ==
                       impaws::Status::ValidationFailed,
                   "infinity from two numbers that are finite");
-      ok &= check(with(R"("extensionsRequired":["KHR_draco_mesh_compression"])") == impaws::Status::Unsupported,
+      ok &= check(with(R"("extensionsRequired":["KHR_xmp_json_ld"])") == impaws::Status::Unsupported,
                   "an extension that the file can't do without");
       ok &= check(import_text(R"({"asset":{"version":"1.0"},"nodes":[]})").status == impaws::Status::Unsupported,
                   "glTF 1");
@@ -420,6 +576,55 @@ private:
         deep.append(String::format(R"(,{{"children":[{}]}})", i));
       deep.append("]");
       ok &= check(with(deep) == impaws::Status::LimitExceeded, "nodes that are too deep");
+      return ok;
+    }
+
+    auto draco() -> bool
+    {
+      bool ok = check(is_grid(import_text(draco_file(DRACO_SEQUENTIAL))), "one triangle after the other");
+      ok &= check(is_grid(import_text(draco_file(DRACO_STANDARD))), "edgebreaker");
+      ok &= check(is_grid(import_text(draco_file(DRACO_VALENCE))), "edgebreaker with the number of neighbours");
+      ok &= check(import_text(draco_file("RFJBQ08CAgE=")).status == impaws::Status::ParseError, "half a mesh");
+      ok &= check(import_text(draco_file("RFJBQ08BAgEBAAAA")).status == impaws::Status::Unsupported, "an old version");
+      impaws::ImportOptions small;
+      small.limits.max_arena_bytes = 1000;
+      ok &= check(import_text(draco_file(DRACO_STANDARD), small).status == impaws::Status::LimitExceeded, "a limit");
+      return ok;
+    }
+
+    auto meshopt() -> bool
+    {
+      const PackedView triangles{PACKED_TRIANGLES, 4, 96, R"("mode":"TRIANGLES")"};
+      const PackedView positions{PACKED_POSITIONS, 12};
+      bool ok = check(is_grid(import_text(packed_file(positions, triangles))), "triangles");
+      ok &= check(is_grid(import_text(packed_file(PackedView{PACKED_POSITIONS_V1, 12}, triangles))), "version 1");
+      ok &= check(is_grid(import_text(packed_file(
+                      PackedView{PACKED_POSITIONS_EXPONENTIAL, 12, 25, R"("mode":"ATTRIBUTES","filter":"EXPONENTIAL")"},
+                      PackedView{PACKED_INDICES, 2, 96, R"("mode":"INDICES")"}))),
+                  "a filter, and indices of 2 bytes");
+      const auto status = [&triangles](const PackedView &view) -> impaws::Status {
+        return import_text(packed_file(view, triangles)).status;
+      };
+      const impaws::Status parse = impaws::Status::ParseError;
+      ok &= check(status(PackedView{PACKED_POSITIONS, 13}) == parse, "a size that can't be");
+      ok &= check(status(PackedView{PACKED_POSITIONS, 12, 24}) == parse, "too few elements");
+      ok &= check(status(PackedView{PACKED_POSITIONS, 12, 4000000000u}) != impaws::Status::Ok, "too many of them");
+      ok &= check(status(PackedView{PACKED_POSITIONS, 12, 25, R"("mode":"ATTRIBUTES","filter":"QUATERNION")"}) == parse,
+                  "a filter for something else");
+      ok &= check(status(PackedView{PACKED_POSITIONS, 12, 25, R"("mode":"OTHER")"}) == parse, "an unknown mode");
+      return ok;
+    }
+
+    auto damaged_compression() -> bool
+    {
+      bool ok = check(survives_damage(draco_file(DRACO_SEQUENTIAL), DRACO_SEQUENTIAL), "sequential");
+      ok &= check(survives_damage(draco_file(DRACO_STANDARD), DRACO_STANDARD), "edgebreaker");
+      ok &= check(survives_damage(draco_file(DRACO_VALENCE), DRACO_VALENCE), "edgebreaker with neighbours");
+      const PackedView positions{PACKED_POSITIONS, 12};
+      const PackedView triangles{PACKED_TRIANGLES, 4, 96, R"("mode":"TRIANGLES")"};
+      const String text = packed_file(positions, triangles);
+      ok &= check(survives_damage(text, PACKED_POSITIONS), "meshopt attributes");
+      ok &= check(survives_damage(text, PACKED_TRIANGLES), "meshopt triangles");
       return ok;
     }
 
@@ -450,6 +655,9 @@ private:
       add_test("binary", [this]() -> bool { return binary(); });
       add_test("hostile_numbers", [this]() -> bool { return hostile_numbers(); });
       add_test("broken", [this]() -> bool { return broken(); });
+      add_test("draco", [this]() -> bool { return draco(); });
+      add_test("meshopt", [this]() -> bool { return meshopt(); });
+      add_test("damaged_compression", [this]() -> bool { return damaged_compression(); });
       add_test("real_files", [this]() -> bool { return real_files(); });
     }
   };

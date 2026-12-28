@@ -8,7 +8,7 @@ cmake_minimum_required(VERSION 3.28)
 project(impaws-consumer C CXX)
 enable_testing()
 
-find_package(impaws 0.5 REQUIRED)
+find_package(impaws 0.6 REQUIRED)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_CXX_STANDARD 17)

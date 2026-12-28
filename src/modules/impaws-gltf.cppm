@@ -72,11 +72,42 @@ export namespace impaws::internal::gltf
     String uri{}; ///< Empty for the binary part of a .glb file.
   };
 
+  /** @brief How meshoptimizer compressed a buffer view. */
+  enum class Codec : i32
+  {
+    Attributes = 0,
+    Triangles,
+    Indices,
+  };
+
+  /** @brief How the numbers were changed before that, so that they get smaller. */
+  enum class ViewFilter : i32
+  {
+    None = 0,
+    Octahedral,
+    Quaternion,
+    Exponential,
+    Color,
+  };
+
+  /** @brief Where the data of a compressed view really is. */
+  struct Compression
+  {
+    u32 buffer{0};
+    u64 offset{0};
+    u64 size{0};
+    u64 stride{0};
+    u64 count{0};
+    Codec codec{Codec::Attributes};
+    ViewFilter filter{ViewFilter::None};
+  };
+
   struct View
   {
     u32 buffer{0};
     u64 offset{0};
     u64 size{0};
+    Option<Compression> compression{}; ///< With EXT_meshopt_compression or KHR_meshopt_compression.
   };
 
   /** @brief Replaces some elements of an accessor. */
@@ -115,8 +146,10 @@ export namespace impaws::internal::gltf
     Mode mode{Mode::Triangles};
     u32 indices{INVALID_INDEX};
     u32 material{INVALID_INDEX};
-    bool is_compressed{false}; ///< With Draco.
     Vec<Attribute> attributes{};
+    u32 draco_view{INVALID_INDEX}; ///< With KHR_draco_mesh_compression: the view with the compressed mesh.
+    Vec<Attribute>
+        draco_attributes{}; ///< What is in it. Instead of an accessor, each has the number that it has there.
     Vec<Vec<Attribute>> targets{};
   };
 
@@ -249,4 +282,12 @@ export namespace impaws::internal::gltf
    * @param max_memory The parser fails instead of taking more than this many bytes.
    */
   [[nodiscard]] auto parse(Span<const u8> bytes, u64 max_memory) -> Result<Document>;
+
+  /**
+   * @brief Reads data that meshoptimizer has compressed.
+   * @param bytes The compressed data, which can come from anywhere.
+   * @param how What the file says about it.
+   * @return how.count elements of how.stride bytes.
+   */
+  [[nodiscard]] auto unpack(Span<const u8> bytes, const Compression &how) -> Result<Vec<u8>>;
 } // namespace impaws::internal::gltf

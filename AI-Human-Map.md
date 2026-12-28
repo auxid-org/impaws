@@ -8,8 +8,8 @@ Who wrote the code in this repository: Claude and IASoft Engineers. How it's mea
 
 | | Lines | Claude | IASoft Engineers |
 | --- | --- | --- | --- |
-| Whole repository | 31,653 | **99.1%** | **0.9%** |
-| Commits | | 33 | 2 |
+| Whole repository | 34,310 | **99.1%** | **0.9%** |
+| Commits | | 34 | 2 |
 
 Commits assisted by other models: Claude Sonnet 5.5 1
 
@@ -19,10 +19,10 @@ Measured at the code in `HEAD`. 11,881 more lines are vendored third-party code,
 
 | Area | Lines | Claude | IASoft Engineers | Mostly |
 | --- | --- | --- | --- | --- |
-| Library | 11,952 | 99.9% | 0.1% | Claude |
+| Library | 14,411 | 99.9% | 0.1% | Claude |
 | Bindings | 6,692 | 100.0% | 0.0% | Claude |
 | Viewer and examples | 7,071 | 100.0% | 0.0% | Claude |
-| Tests | 4,348 | 99.6% | 0.4% | Claude |
+| Tests | 4,546 | 99.6% | 0.4% | Claude |
 | Build | 209 | 32.5% | 67.5% | IASoft Engineers |
 | CI and tools | 1,381 | 90.8% | 9.2% | Claude |
 
