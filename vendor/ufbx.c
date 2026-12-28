@@ -6,4 +6,5 @@
 #define UFBX_NO_SKINNING_EVALUATION
 #define UFBX_NO_TRIANGULATION
 
-#include "ufbx/ufbx.c"
+/* The build makes it out of ufbx/ufbx.c, see CMakeLists.txt. */
+#include "ufbx_corrected.c"

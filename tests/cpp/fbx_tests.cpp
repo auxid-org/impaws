@@ -628,11 +628,44 @@ namespace
       return ok;
     }
 
+    // Numbers that no whole number can hold: in a picture's bytes, and as the frame rate. Undefined behavior before.
+    auto huge_numbers() -> bool
+    {
+      bool ok = true;
+      for (const StringView number : {"1", "3e180", "-3e180", "1e999", "nan", "9223372036854775808.0"})
+      {
+        const String file = String::format("; FBX 6.1.0 project file\n"
+                                           "FBXHeaderExtension:  {{\n"
+                                           "FBXHeaderVersion: 1003\n"
+                                           "FBXVersion: 6100\n"
+                                           "SceneInfo: \"SceneInfo::GlobalInfo\", \"UserData\" {{\n"
+                                           "Type: \"UserData\"\n"
+                                           "Thumbnail:  {{\n"
+                                           "Version: 100\n"
+                                           "Format: 1\n"
+                                           "Size: 1\n"
+                                           "ImageData: {},2.5,{}\n"
+                                           "}}\n"
+                                           "}}\n"
+                                           "}}\n"
+                                           "Settings:  {{\n"
+                                           "FrameRate: {}\n"
+                                           "}}\n",
+                                           number, number, number);
+        Vec<u8> bytes;
+        for (const char c : StringView(file))
+          bytes.push_back(static_cast<u8>(c));
+        ok &= check(impaws::Scene::parse(Span<const u8>(bytes), "fbx").is_ok(), "a file with a huge number");
+      }
+      return ok;
+    }
+
     auto declare_tests() -> void override
     {
       add_test("huge_array", [this]() -> bool { return huge_array(); });
       add_test("endless_animation", [this]() -> bool { return endless_animation(); });
       add_test("key_times", [this]() -> bool { return key_times(); });
+      add_test("huge_numbers", [this]() -> bool { return huge_numbers(); });
       add_test("materials", [this]() -> bool { return materials(); });
       add_test("refused", [this]() -> bool { return refused(); });
       add_test("damaged", [this]() -> bool { return damaged(); });

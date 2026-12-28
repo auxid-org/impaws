@@ -68,7 +68,7 @@ set(impaws_VENDOR "${impaws_ROOT}/vendor/cgltf.c" "${impaws_ROOT}/vendor/images.
 target_sources(impaws PRIVATE ${impaws_VENDOR})
 set_source_files_properties(${impaws_VENDOR} PROPERTIES COMPILE_OPTIONS "-w")
 target_include_directories(impaws SYSTEM PRIVATE "${impaws_ROOT}/vendor/cgltf" "${impaws_ROOT}/vendor/stb"
-    "${impaws_ROOT}/vendor/ufbx" "${impaws_ROOT}/vendor/wuffs/release/c")
+    "${impaws_ROOT}/vendor/ufbx" "${impaws_ROOT}/vendor/wuffs/release/c" "${impaws_CORRECTED}")
 
 target_link_libraries(impaws PUBLIC libauxid iamath PRIVATE meshoptimizer)
 set_target_properties(impaws PROPERTIES CXX_SCAN_FOR_MODULES ON)
