@@ -222,6 +222,8 @@ pub struct ImportOptions<'a> {
     pub no_external_files: bool,
     /// Moves a scene that is far away to the middle, and says how far in [`crate::SceneInfo::origin`].
     pub rebase_large_coordinates: bool,
+    /// Imports the meshes that a file has, also if it says that they are drawn smoother than that.
+    pub no_subdivision: bool,
     /// Which scene of a glTF file. `None` is its default.
     pub scene_index: Option<u32>,
     /// How far animations may be off when their curves are converted. 0 is the default, 1e-4.
@@ -437,6 +439,9 @@ fn import(
     }
     if options.rebase_large_coordinates {
         native.flags |= ffi::IMPAWS_IMPORT_REBASE_LARGE_COORDINATES;
+    }
+    if options.no_subdivision {
+        native.flags |= ffi::IMPAWS_IMPORT_NO_SUBDIVISION;
     }
     native.scene_index = options.scene_index.unwrap_or(ffi::IMPAWS_INVALID_INDEX);
     native.curve_tolerance = options.curve_tolerance;

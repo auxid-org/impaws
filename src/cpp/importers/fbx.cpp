@@ -745,10 +745,6 @@ namespace impaws::internal
       m_corners += from.corners.size();
       if (from.corners.size() > limits.max_indices || m_corners > MAX_DRAWN)
         return fail(too_large("there are more vertices than the limit"));
-      if (from.is_subdivided)
-        context.warn(String::format("FBX: the mesh '{}' is subdivided when it is drawn, and only what it is made from "
-                                    "is imported",
-                                    StringView(owner.name).substr(0, 60)));
       Joints joints;
       if (from.skin != INVALID_INDEX)
       {
@@ -1023,14 +1019,25 @@ namespace impaws::internal
       if (from.channels.empty())
         return {};
       Vec<iamath::vec3> moved; // By position. All zero between the targets.
-      moved.resize(from.positions.size());
-      const auto at_vertices = [&moved, &places](const ShapeRecord &shape, const Vec<iamath::vec3> &deltas) {
+      const Sources &sources = from.sources;
+      moved.resize(sources.count != 0 ? sources.count : from.positions.size());
+      const auto at_vertices = [&moved, &places, &sources](const ShapeRecord &shape, const Vec<iamath::vec3> &deltas) {
         for (usize i = 0; i < deltas.size(); ++i)
           if (shape.places[i] < moved.size())
             moved[shape.places[i]] = deltas[i];
         Vec<iamath::vec3> out;
         for (const u32 place : places)
-          out.push_back(moved[place]);
+        {
+          if (sources.count == 0)
+          {
+            out.push_back(moved[place]);
+            continue;
+          }
+          iamath::vec3 sum{};
+          for (u32 i = sources.begin[place]; i < sources.begin[place + 1]; ++i)
+            sum = sum + moved[sources.parts[i].place] * sources.parts[i].weight;
+          out.push_back(sum);
+        }
         for (const u32 place : shape.places)
           if (place < moved.size())
             moved[place] = iamath::vec3{};
@@ -1048,7 +1055,7 @@ namespace impaws::internal
         const bool is_end = at.key + 1 == channel.keys.size() && !channel.name.empty();
         target.name = AU_TRY(m_arena.keep_text(is_end ? StringView(channel.name) : StringView(shape.name)));
         target.position_deltas = AU_TRY(m_arena.keep(at_vertices(shape, shape.positions)));
-        if (!shape.normals.empty() && !mesh.normals.empty())
+        if (!shape.normals.empty() && !mesh.normals.empty() && sources.count == 0)
           target.normal_deltas = AU_TRY(m_arena.keep(at_vertices(shape, shape.normals)));
         targets.push_back(target);
         weights.push_back(shares_at(channel, channel.weight)[at.key]);
@@ -1253,10 +1260,6 @@ namespace impaws::internal
     {
       for (usize i = 0; i < in.warnings.size() && i < MAX_WARNINGS; ++i)
         context.warn(String::format("FBX: {}", in.warnings[i]));
-      if (in.has_curves)
-        context.warn(String("FBX: curves and NURBS surfaces are left out"));
-      if (in.has_caches)
-        context.warn(String("FBX: the vertices of a mesh are animated by another file, which is left out"));
 
       m_mesh_of.resize(in.materials.size(), INVALID_INDEX);
       for (const NodeRecord &node : in.nodes)
@@ -1306,7 +1309,8 @@ namespace impaws::internal
   auto import_fbx(const Arena &AU_IN(arena) arena, Span<const u8> bytes, const ImportOptions &options, Context &context)
       -> Result<SceneData AU_IN(arena)>
   {
-    const Document document = AU_TRY(parse(bytes, options.limits, f64{options.curve_tolerance}));
+    Document document = AU_TRY(parse(bytes, options, context));
+    add_cache_shapes(document);
     FbxBuilder builder(arena);
     return builder.build(document, options.limits, context);
   }

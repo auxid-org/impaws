@@ -375,4 +375,5 @@ export const LAYOUT = {
 export const IMPORT = {
   noExternalFiles: 0x1,
   rebaseLargeCoordinates: 0x2,
+  noSubdivision: 0x4,
 };

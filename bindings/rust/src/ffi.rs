@@ -39,11 +39,12 @@ pub type ImpawsMetaType = i32;
 pub type ImpawsPixelFormat = i32;
 
 pub const IMPAWS_VERSION_MAJOR: u32 = 0x0;
-pub const IMPAWS_VERSION_MINOR: u32 = 0x6;
+pub const IMPAWS_VERSION_MINOR: u32 = 0x7;
 pub const IMPAWS_VERSION_PATCH: u32 = 0x0;
 pub const IMPAWS_INVALID_INDEX: u32 = 0xffffffff;
 pub const IMPAWS_IMPORT_NO_EXTERNAL_FILES: u32 = 0x1;
 pub const IMPAWS_IMPORT_REBASE_LARGE_COORDINATES: u32 = 0x2;
+pub const IMPAWS_IMPORT_NO_SUBDIVISION: u32 = 0x4;
 
 #[repr(C)]
 pub struct ImpawsScene {

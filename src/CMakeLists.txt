@@ -4,6 +4,7 @@ add_library(impaws STATIC
     cpp/importers/common.cpp
     cpp/importers/draco.cpp
     cpp/importers/fbx.cpp
+    cpp/importers/fbx_cache.cpp
     cpp/importers/fbx_parse.cpp
     cpp/importers/files.cpp
     cpp/importers/gltf.cpp

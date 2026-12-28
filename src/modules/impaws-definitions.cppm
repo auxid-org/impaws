@@ -39,7 +39,7 @@ export namespace impaws
   /** @brief Version of this Impaws library: major, minor and patch. */
   constexpr u32 VERSION_MAJOR = 0;
   /** @brief See VERSION_MAJOR. */
-  constexpr u32 VERSION_MINOR = 6;
+  constexpr u32 VERSION_MINOR = 7;
   /** @brief See VERSION_MAJOR. */
   constexpr u32 VERSION_PATCH = 0;
   /** @brief The version packed as (major << 22) | (minor << 12) | patch. */
@@ -207,6 +207,8 @@ private:
     /** Move the scene so that it is centred near the origin and record the offset in
         SceneData::origin. Keeps float precision for geo-referenced data. */
     RebaseLargeCoordinates = 0x2,
+    /** Import the meshes that a file has, also if it says that they are to be drawn as subdivision surfaces. */
+    NoSubdivision = 0x4,
   };
 
   /** @brief Optional processing steps run by process(). */

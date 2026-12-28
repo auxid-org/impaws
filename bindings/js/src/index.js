@@ -65,7 +65,8 @@ export async function parse(data, options = {}) {
     const native = take(m.allocate(ImportOptions.size));
     m.setU32(native, ImportOptions.size);
     m.setU32(native + ImportOptions.flags, (options.externalFiles === false ? IMPORT.noExternalFiles : 0)
-      | (options.rebaseLargeCoordinates ? IMPORT.rebaseLargeCoordinates : 0));
+      | (options.rebaseLargeCoordinates ? IMPORT.rebaseLargeCoordinates : 0)
+      | (options.noSubdivision ? IMPORT.noSubdivision : 0));
     m.setU32(native + ImportOptions.sceneIndex, options.sceneIndex ?? 0xffffffff);
     m.view.setFloat32(native + ImportOptions.curveTolerance, options.curveTolerance ?? 0, true);
     if (options.limits) {

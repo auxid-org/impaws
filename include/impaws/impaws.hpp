@@ -252,6 +252,7 @@ public:
     None = 0,
     NoExternalFiles = IMPAWS_IMPORT_NO_EXTERNAL_FILES,
     RebaseLargeCoordinates = IMPAWS_IMPORT_REBASE_LARGE_COORDINATES,
+    NoSubdivision = IMPAWS_IMPORT_NO_SUBDIVISION,
   };
 
   enum class ProcessSteps : std::uint32_t

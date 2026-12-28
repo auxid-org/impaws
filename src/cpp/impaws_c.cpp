@@ -192,6 +192,7 @@ namespace
   static_assert(static_cast<u32>(impaws::ImportFlags::NoExternalFiles) == IMPAWS_IMPORT_NO_EXTERNAL_FILES);
   static_assert(static_cast<u32>(impaws::ImportFlags::RebaseLargeCoordinates) ==
                 IMPAWS_IMPORT_REBASE_LARGE_COORDINATES);
+  static_assert(static_cast<u32>(impaws::ImportFlags::NoSubdivision) == IMPAWS_IMPORT_NO_SUBDIVISION);
 
   static_assert(static_cast<u32>(impaws::ProcessSteps::GenerateNormals) == IMPAWS_PROCESS_GENERATE_NORMALS);
   static_assert(static_cast<u32>(impaws::ProcessSteps::GenerateTangents) == IMPAWS_PROCESS_GENERATE_TANGENTS);

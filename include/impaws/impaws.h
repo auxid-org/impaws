@@ -79,7 +79,7 @@ extern "C" {
 /* -------------------------------------------------------------------------- */
 
 #define IMPAWS_VERSION_MAJOR 0
-#define IMPAWS_VERSION_MINOR 6
+#define IMPAWS_VERSION_MINOR 7
 #define IMPAWS_VERSION_PATCH 0
 
 /** @brief Packs a version as (major << 22) | (minor << 12) | patch. */
@@ -329,6 +329,7 @@ typedef int32_t ImpawsPixelFormat;
 
 #define IMPAWS_IMPORT_NO_EXTERNAL_FILES 0x1u
 #define IMPAWS_IMPORT_REBASE_LARGE_COORDINATES 0x2u
+#define IMPAWS_IMPORT_NO_SUBDIVISION 0x4u
 
 #define IMPAWS_PROCESS_GENERATE_NORMALS 0x1u
 #define IMPAWS_PROCESS_GENERATE_TANGENTS 0x2u

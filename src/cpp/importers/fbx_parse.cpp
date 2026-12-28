@@ -7,7 +7,8 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
 
-// The border to ufbx, which parses FBX files and works out their transforms and curves. Here its pointers become
+// The border to ufbx, which parses FBX files, works out their transforms and curves, and makes triangles and lines of
+// smooth surfaces. Here its pointers become
 // indices, and what fbx.cpp relies on is checked.
 
 module;
@@ -19,7 +20,9 @@ module;
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <limits>
+#include <memory>
 #include <utility>
 
 module impaws.fbx;
@@ -178,28 +181,30 @@ namespace impaws::internal::fbx
       Layer layer;
       layer.kind = kind;
       layer.name = text(name);
-      for (const auto &value : from.values)
-        layer.values.push_back(wide(value));
+      // Only what the corners use.
+      usize used = 0;
       for (const u32 index : from.indices)
       {
-        if (index >= layer.values.size())
+        if (index >= from.values.count)
           return fail(broken("a corner of a mesh has an attribute that does not exist"));
+        used = std::max<usize>(used, usize{index} + 1);
         layer.indices.push_back(index);
       }
+      for (usize i = 0; i < used; ++i)
+        layer.values.push_back(wide(from.values.data[i]));
       if (layer.indices.size() != mesh.corners.size())
         return fail(broken("a mesh does not have an attribute for each corner"));
       mesh.layers.push_back(std::move(layer));
       return {};
     }
 
+    /** @brief The records of a mesh, which can also be one that ufbx has made from another. */
     auto mesh_of(const ufbx_mesh &from) -> Result<MeshRecord>
     {
       MeshRecord out;
       out.name = text(from.name);
       out.props = props_of(from.props);
       out.materials = materials_of(from.materials);
-      out.is_subdivided =
-          from.subdivision_display_mode != UFBX_SUBDIVISION_DISPLAY_DISABLED && from.subdivision_preview_levels != 0;
       for (const ufbx_vec3 &position : from.vertices)
         out.positions.push_back(vec3(position));
       for (const u32 corner : from.vertex_indices)
@@ -588,7 +593,441 @@ namespace impaws::internal::fbx
       return {};
     }
 
-    auto document_of(const ufbx_scene &scene) -> Result<Document>
+    // ---- Smooth surfaces and curves ----
+
+    // What all meshes together may become. Programs draw subdivided meshes with less than this, but a small file can
+    // ask for any number.
+    constexpr u64 MAX_CORNERS = 4'000'000;
+
+    /** @brief What is left for the meshes that are made here. */
+    struct Room
+    {
+      u64 corners{0};
+      u64 memory{0};
+    };
+
+    auto short_name(const ufbx_string &from) -> StringView
+    {
+      return StringView(from.data, from.length).substr(0, 60);
+    }
+
+    auto sources_of(const ufbx_subdivision_result &from, usize count, usize positions) -> Result<Sources>
+    {
+      Sources out;
+      out.count = static_cast<u32>(count);
+      if (from.source_vertex_ranges.count < positions)
+        return fail(broken("a subdivided mesh is not complete"));
+      for (usize i = 0; i < positions; ++i)
+      {
+        const ufbx_subdivision_weight_range &range = from.source_vertex_ranges.data[i];
+        out.begin.push_back(static_cast<u32>(out.parts.size()));
+        for (u32 k = 0; k < range.num_weights; ++k)
+        {
+          const ufbx_subdivision_weight &weight = from.source_vertex_weights.data[range.weight_begin + k];
+          if (weight.index >= count)
+            return fail(broken("a subdivided mesh is not complete"));
+          out.parts.push_back(Source{weight.index, f(weight.weight)});
+        }
+      }
+      out.begin.push_back(static_cast<u32>(out.parts.size()));
+      return out;
+    }
+
+    /** @brief The same skin, with weights for the positions of the subdivided mesh. */
+    auto subdivided_skin(const SkinRecord &skin, const ufbx_subdivision_result &from, usize positions)
+        -> Result<SkinRecord>
+    {
+      SkinRecord out;
+      out.name = skin.name.clone();
+      out.clusters = Vec<Cluster>(skin.clusters);
+      out.is_linear = skin.is_linear;
+      if (from.skin_cluster_ranges.count < positions)
+        return fail(broken("a subdivided mesh is not complete"));
+      for (usize i = 0; i < positions; ++i)
+      {
+        const ufbx_subdivision_weight_range &range = from.skin_cluster_ranges.data[i];
+        const usize begin = out.weights.size();
+        out.begin.push_back(static_cast<u32>(begin));
+        for (u32 k = 0; k < range.num_weights; ++k)
+        {
+          const ufbx_subdivision_weight &weight = from.skin_cluster_weights.data[range.weight_begin + k];
+          if (weight.index >= out.clusters.size())
+            return fail(broken("a weight of a skin has a joint that does not exist"));
+          out.weights.push_back(Weight{weight.index, f(weight.weight)});
+        }
+        std::sort(out.weights.begin() + static_cast<std::ptrdiff_t>(begin), out.weights.end(),
+                  [](const Weight &a, const Weight &b) -> bool { return a.weight > b.weight; });
+      }
+      out.begin.push_back(static_cast<u32>(out.weights.size()));
+      return out;
+    }
+
+    /**
+     * @brief How many inputs ufbx may need for one point when it subdivides a mesh.
+     *
+     * With room for all of them from the start, its list never has to grow. A point needs one input for itself and two
+     * for each corner at it, and the most corners are at a vertex, in the middle of a face, or on an edge, which has
+     * two for each of its faces.
+     */
+    auto most_inputs(const ufbx_mesh &mesh) -> usize
+    {
+      Vec<u32> corners;
+      corners.resize(mesh.num_vertices);
+      usize most = 0;
+      for (const u32 vertex : mesh.vertex_indices)
+        if (vertex < corners.size())
+          most = std::max<usize>(most, ++corners[vertex]);
+      for (const ufbx_face &face : mesh.faces)
+        most = std::max<usize>(most, face.num_indices);
+      return 8 + 4 * most;
+    }
+
+    /** @brief The mesh as it is drawn: subdivided, if the file says so. */
+    auto finished(const ufbx_mesh &from, bool may_subdivide, Room &room, Document &document) -> Result<MeshRecord>
+    {
+      const bool is_smooth = from.subdivision_display_mode == UFBX_SUBDIVISION_DISPLAY_SMOOTH ||
+                             from.subdivision_display_mode == UFBX_SUBDIVISION_DISPLAY_HULL_AND_SMOOTH;
+      if (!may_subdivide || !is_smooth || from.subdivision_preview_levels == 0 || from.num_indices == 0)
+        return mesh_of(from);
+      // Each level has four times as many corners as the last. Every shape has to be worked out for all of them.
+      usize shapes = 0;
+      for (const ufbx_blend_deformer *deformer : from.blend_deformers)
+        for (const ufbx_blend_channel *channel : deformer->channels)
+          shapes += channel->keyframes.count;
+      u64 cost = u64{from.num_indices} * (1 + shapes / 4);
+      u32 level = 0;
+      for (; level < from.subdivision_preview_levels && cost * 4 <= room.corners; ++level)
+        cost *= 4;
+      if (level < from.subdivision_preview_levels)
+        document.warnings.push_back(String::format("the mesh '{}' is subdivided {} times instead of {}, as it gets too "
+                                                   "large",
+                                                   short_name(from.name), level, from.subdivision_preview_levels));
+      if (level == 0)
+        return mesh_of(from);
+      room.corners -= cost;
+
+      ufbx_subdivide_opts options{};
+      set_memory(room.memory, options.temp_allocator, options.result_allocator);
+      const bool has_skin = from.skin_deformers.count != 0;
+      if (has_skin && from.skin_deformers.data[0]->vertices.count < from.num_vertices)
+        return fail(broken("a skin doesn't have all vertices of its mesh"));
+      const bool is_moved = shapes != 0 || from.cache_deformers.count != 0;
+      // The weights of a skin are worked out from those of the vertices.
+      options.evaluate_source_vertices = is_moved || has_skin;
+      options.max_source_vertices = 32;
+      options.evaluate_skin_weights = has_skin;
+      options.max_skin_weights = 32;
+      ufbx_error error;
+      ufbx_mesh roomy = from; // Only this number is different, and ufbx uses it for nothing else here.
+      roomy.max_face_triangles = std::max(roomy.max_face_triangles, most_inputs(from));
+      ufbx_mesh *fine = ufbx_subdivide_mesh(&roomy, level, &options, &error);
+      if (fine == nullptr)
+        return fail(error_of(error));
+      const Owned<ufbx_mesh, &ufbx_free_mesh> owned(fine);
+      MeshRecord out = AU_TRY(mesh_of(*fine));
+      const ufbx_subdivision_result *result = fine->subdivision_result;
+      if ((is_moved || has_skin) && result == nullptr)
+        return fail(broken("a subdivided mesh is not complete"));
+      if (is_moved)
+        out.sources = AU_TRY(sources_of(*result, from.num_vertices, out.positions.size()));
+      if (has_skin && out.skin != INVALID_INDEX)
+      {
+        SkinRecord skin = AU_TRY(subdivided_skin(document.skins[out.skin], *result, out.positions.size()));
+        out.skin = static_cast<u32>(document.skins.size());
+        document.skins.push_back(std::move(skin));
+      }
+      return out;
+    }
+
+    /** @brief Adds a mesh, unless it has numbers that make no sense. Returns its index, or INVALID_INDEX. */
+    auto add_made(MeshRecord mesh, const ufbx_string &name, Document &document) -> u32
+    {
+      for (const iamath::vec3 &p : mesh.positions)
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z))
+        {
+          document.warnings.push_back(String::format("the curve or surface '{}' is not valid", short_name(name)));
+          return INVALID_INDEX;
+        }
+      document.meshes.push_back(std::move(mesh));
+      return static_cast<u32>(document.meshes.size() - 1);
+    }
+
+    /** @brief How many pieces each span becomes: what the file asks for, within reason. A straight one stays whole. */
+    auto pieces_of(const ufbx_nurbs_basis &basis, u32 wanted) -> u32
+    {
+      return basis.order <= 2 ? 1 : std::clamp(wanted, 1u, 64u);
+    }
+
+    auto add_surface(const ufbx_nurbs_surface &from, Room &room, Document &document) -> Result<u32>
+    {
+      ufbx_tessellate_surface_opts options{};
+      set_memory(room.memory, options.temp_allocator, options.result_allocator);
+      u32 u = pieces_of(from.basis_u, from.span_subdivision_u);
+      u32 v = pieces_of(from.basis_v, from.span_subdivision_v);
+      const auto corners = [&from, &u, &v]() -> u64 {
+        return std::min<u64>(from.basis_u.spans.count, 1u << 24) * u *
+               (std::min<u64>(from.basis_v.spans.count, 1u << 24) * v) * 4;
+      };
+      while (corners() > room.corners && (u > 1 || v > 1))
+      {
+        u = std::max(u / 2, 1u);
+        v = std::max(v / 2, 1u);
+      }
+      if (corners() > room.corners)
+      {
+        document.warnings.push_back(String::format("the NURBS surface '{}' is too large", short_name(from.name)));
+        return INVALID_INDEX;
+      }
+      room.corners -= corners();
+      options.span_subdivision_u = u;
+      options.span_subdivision_v = v;
+      ufbx_error error;
+      ufbx_mesh *made = ufbx_tessellate_nurbs_surface(&from, &options, &error);
+      if (made == nullptr)
+      {
+        document.warnings.push_back(String::format("the NURBS surface '{}' is not valid", short_name(from.name)));
+        return INVALID_INDEX;
+      }
+      const Owned<ufbx_mesh, &ufbx_free_mesh> owned(made);
+      // At the pole of a sphere, for example, there is no such direction, only rounding errors.
+      made->vertex_tangent.exists = false;
+      MeshRecord mesh = AU_TRY(mesh_of(*made));
+      mesh.name = text(from.name);
+      mesh.props = props_of(from.props);
+      return add_made(std::move(mesh), from.name, document);
+    }
+
+    auto add_line(const ufbx_line_curve &from, String name, Room &room, Document &document) -> Result<u32>
+    {
+      MeshRecord mesh;
+      mesh.name = std::move(name);
+      mesh.props = props_of(from.props);
+      if (u64{from.point_indices.count} * 2 > room.corners)
+      {
+        document.warnings.push_back(String::format("the curve '{}' is too large", short_name(from.name)));
+        return INVALID_INDEX;
+      }
+      room.corners -= u64{from.point_indices.count} * 2;
+      for (const ufbx_vec3 &position : from.control_points)
+        mesh.positions.push_back(vec3(position));
+      for (const u32 point : from.point_indices)
+      {
+        if (point >= mesh.positions.size())
+          return fail(broken("a curve goes through a point that does not exist"));
+        mesh.corners.push_back(point);
+      }
+      u64 total = 0;
+      for (const ufbx_line_segment &segment : from.segments)
+      {
+        if (segment.index_begin > mesh.corners.size() ||
+            segment.num_indices > mesh.corners.size() - segment.index_begin)
+          return fail(broken("a curve goes through a point that does not exist"));
+        total += segment.num_indices;
+        if (total > mesh.corners.size())
+          return fail(broken("a curve has the same part twice"));
+        for (u32 i = 1; i < segment.num_indices; ++i)
+          mesh.faces.push_back(Face{segment.index_begin + i - 1, 2, 0});
+      }
+      if (mesh.faces.empty())
+        return INVALID_INDEX;
+      return add_made(std::move(mesh), from.name, document);
+    }
+
+    auto add_curve(const ufbx_nurbs_curve &from, Room &room, Document &document) -> Result<u32>
+    {
+      constexpr u32 PIECES = 8;
+      ufbx_tessellate_curve_opts options{};
+      set_memory(room.memory, options.temp_allocator, options.result_allocator);
+      options.span_subdivision = pieces_of(from.basis, PIECES);
+      if (u64{from.basis.spans.count} * PIECES * 2 > room.corners)
+      {
+        document.warnings.push_back(String::format("the curve '{}' is too large", short_name(from.name)));
+        return INVALID_INDEX;
+      }
+      ufbx_error error;
+      ufbx_line_curve *made = ufbx_tessellate_nurbs_curve(&from, &options, &error);
+      if (made == nullptr)
+      {
+        document.warnings.push_back(String::format("the curve '{}' is not valid", short_name(from.name)));
+        return INVALID_INDEX;
+      }
+      const Owned<ufbx_line_curve, &ufbx_free_line_curve> owned(made);
+      const u32 added = AU_TRY(add_line(*made, text(from.name), room, document));
+      if (added != INVALID_INDEX)
+        document.meshes[added].props = props_of(from.props);
+      return added;
+    }
+
+    // ---- Geometry caches ----
+
+    /** @brief The files that a cache is made of, each read once. ufbx only gets those that the context gives out. */
+    class AU_TRUSTED("only lives in add_caches(), like what it refers to") CacheFiles
+    {
+  public:
+      CacheFiles(const ImportOptions &options, Context &context) : m_options(options), m_context(context)
+      {
+      }
+
+      /** @brief What ufbx calls to open a file. */
+      static auto open(void *self, ufbx_stream *stream, const char *path, size_t length,
+                       const ufbx_open_file_info *info) -> bool
+      {
+        AU_UNUSED(info);
+        const Vec<u8> *bytes = static_cast<CacheFiles *>(self)->find(StringView(path, length));
+        if (bytes == nullptr)
+          return false;
+        ufbx_open_memory_opts options{};
+        options.no_copy = true;
+        return ufbx_open_memory(stream, bytes->data(), bytes->size(), &options, nullptr);
+      }
+
+  private:
+      struct File
+      {
+        String path{};
+        Option<Vec<u8>> bytes{};
+      };
+
+      auto find(StringView path) -> const Vec<u8> *
+      {
+        constexpr u32 MOST_MISSES = 32;
+        const Option<String> place = resolve_reference("", path);
+        if (!place)
+          return nullptr;
+        for (const std::unique_ptr<File> &file : m_files)
+          if (file->path == StringView(*place))
+            return file->bytes ? &*file->bytes : nullptr;
+        // A cache can have a file for each frame, and some may be missing. But not all of them.
+        if (m_misses >= MOST_MISSES)
+          return nullptr;
+        auto file = std::make_unique<File>();
+        file->path = place->clone();
+        file->bytes = m_context.read_file(*place, m_options);
+        m_misses = file->bytes ? 0 : m_misses + 1;
+        m_files.push_back(std::move(file));
+        const File &added = *m_files.back();
+        return added.bytes ? &*added.bytes : nullptr;
+      }
+
+      const ImportOptions &m_options;
+      Context &m_context;
+      u32 m_misses{0};
+      Vec<std::unique_ptr<File>> m_files{}; // By pointer, because ufbx keeps reading from one while others are added.
+    };
+
+    auto channel_for(const ufbx_geometry_cache &cache, StringView name) -> const ufbx_cache_channel *
+    {
+      // Some programs write another name, which doesn't matter if there is only one.
+      if (cache.channels.count == 1)
+        return &cache.channels.data[0];
+      for (const ufbx_cache_channel &channel : cache.channels)
+        if (StringView(channel.name.data, channel.name.length) == name)
+          return &channel;
+      return nullptr;
+    }
+
+    // What all caches together may have. As morph targets, each of these needs some more memory than here.
+    constexpr u64 MAX_CACHED = 8'000'000;
+    constexpr usize MAX_FRAMES = 1024;
+
+    /** @brief Reads the frames of a channel. If there are too many, only some of them. */
+    auto frames_of(const ufbx_cache_channel &channel, const ufbx_mesh &mesh, ufbx_open_file_cb files, u64 &left,
+                   Document &document) -> CacheRecord
+    {
+      CacheRecord out;
+      const usize count = channel.frames.count;
+      const usize most = static_cast<usize>(std::min<u64>(MAX_FRAMES, left / std::max<usize>(mesh.num_vertices, 1)));
+      if (count == 0 || most < 2)
+        return out;
+      const usize kept = std::min(count, most);
+      if (kept < count)
+        document.warnings.push_back(String::format("the geometry cache of '{}' has {} frames, and only {} are imported",
+                                                   short_name(mesh.name), u64{count}, u64{kept}));
+      Vec<ufbx_vec3> positions;
+      positions.resize(mesh.num_vertices);
+      ufbx_geometry_cache_data_opts options{};
+      options.open_file_cb = files;
+      for (usize i = 0; i < kept; ++i)
+      {
+        const ufbx_cache_frame &frame = channel.frames.data[kept < 2 ? 0 : i * (count - 1) / (kept - 1)];
+        if (!std::isfinite(frame.time) || (!out.times.empty() && !(frame.time > out.times.back())))
+          continue;
+        if (frame.data_count != mesh.num_vertices ||
+            ufbx_read_geometry_cache_vec3(&frame, positions.data(), positions.size(), &options) != positions.size())
+          continue;
+        Vec<iamath::vec3> values;
+        bool is_valid = true;
+        for (const ufbx_vec3 &p : positions)
+        {
+          values.push_back(vec3(p));
+          is_valid = is_valid && std::isfinite(values.back().x) && std::isfinite(values.back().y) &&
+                     std::isfinite(values.back().z);
+        }
+        if (!is_valid)
+          continue;
+        out.times.push_back(frame.time);
+        out.frames.push_back(std::move(values));
+      }
+      left -= std::min<u64>(left, u64{out.frames.size()} * mesh.num_vertices);
+      return out;
+    }
+
+    /** @brief Reads the positions that other files have for the meshes. Without them, the meshes just don't move. */
+    auto add_caches(const ufbx_scene &scene, const ImportOptions &options, Context &context, Document &document) -> void
+    {
+      constexpr usize MOST = 256;
+      if (scene.cache_deformers.count == 0 || has_flag(options.flags, ImportFlags::NoExternalFiles))
+        return;
+      CacheFiles files(options, context);
+      ufbx_open_file_cb open{};
+      open.fn = &CacheFiles::open;
+      open.user = &files;
+      u64 left = std::min(MAX_CACHED, options.limits.max_arena_bytes / 256);
+      usize tried = 0;
+      for (const ufbx_mesh *mesh : scene.meshes)
+        for (const ufbx_cache_deformer *deformer : mesh->cache_deformers)
+        {
+          if (deformer->file == nullptr || mesh->num_vertices == 0 || tried++ >= MOST)
+            continue;
+          ufbx_geometry_cache_opts how{};
+          set_memory(options.limits.max_arena_bytes / 16, how.temp_allocator, how.result_allocator);
+          how.open_file_cb = open;
+          how.frames_per_second = scene.settings.frames_per_second;
+          how.mirror_axis = scene.metadata.mirror_axis;
+          how.use_scale_factor = true;
+          how.scale_factor = scene.metadata.geometry_scale;
+          const ufbx_string &path = deformer->file->relative_filename.length != 0 ? deformer->file->relative_filename
+                                                                                  : deformer->file->filename;
+          ufbx_error error;
+          ufbx_geometry_cache *cache = ufbx_load_geometry_cache_len(path.data, path.length, &how, &error);
+          if (cache == nullptr)
+          {
+            // Often many meshes have the same file.
+            String warning = String::format("the geometry cache '{}' cannot be read", short_name(path));
+            if (document.warnings.empty() || document.warnings.back() != warning)
+              document.warnings.push_back(std::move(warning));
+            continue;
+          }
+          const Owned<ufbx_geometry_cache, &ufbx_free_geometry_cache> owned(cache);
+          const ufbx_cache_channel *channel =
+              channel_for(*cache, StringView(deformer->channel.data, deformer->channel.length));
+          if (channel == nullptr || (channel->interpretation != UFBX_CACHE_INTERPRETATION_POINTS &&
+                                     channel->interpretation != UFBX_CACHE_INTERPRETATION_VERTEX_POSITION))
+            continue; // Normals, for example, which are worked out from the positions.
+          CacheRecord record = frames_of(*channel, *mesh, open, left, document);
+          if (record.frames.empty())
+          {
+            document.warnings.push_back(
+                String::format("the geometry cache of '{}' has nothing that fits it", short_name(mesh->name)));
+            continue;
+          }
+          record.mesh = mesh->typed_id;
+          document.caches.push_back(std::move(record));
+          break;
+        }
+    }
+
+    auto document_of(const ufbx_scene &scene, const ImportOptions &options) -> Result<Document>
     {
       Document out;
       out.version = scene.metadata.version;
@@ -599,19 +1038,46 @@ namespace impaws::internal::fbx
       out.frame_rate = scene.settings.frames_per_second;
       for (const ufbx_warning &warning : scene.metadata.warnings)
         out.warnings.push_back(text(warning.description));
-      out.has_curves = scene.nurbs_curves.count != 0 || scene.nurbs_surfaces.count != 0 || scene.line_curves.count != 0;
-      out.has_caches = scene.cache_deformers.count != 0;
+      if (scene.nurbs_trim_surfaces.count != 0)
+        out.warnings.push_back(String("NURBS surfaces with a part cut out are left out"));
+
+      for (const ufbx_skin_deformer *from : scene.skin_deformers)
+        out.skins.push_back(AU_TRY(skin_of(*from)));
+      Room room{MAX_CORNERS, options.limits.max_arena_bytes};
+      // ZBrush asks for it in every file, also for a die that has to keep its edges, and is the one that doesn't write
+      // which program it is.
+      const bool has_program =
+          scene.metadata.original_application.name.length != 0 || scene.metadata.latest_application.name.length != 0;
+      const bool may_subdivide = has_program && !has_flag(options.flags, ImportFlags::NoSubdivision);
+      for (const ufbx_mesh *from : scene.meshes)
+        out.meshes.push_back(AU_TRY(finished(*from, may_subdivide, room, out)));
+      Vec<u32> surfaces;
+      for (const ufbx_nurbs_surface *from : scene.nurbs_surfaces)
+        surfaces.push_back(AU_TRY(add_surface(*from, room, out)));
+      Vec<u32> nurbs;
+      for (const ufbx_nurbs_curve *from : scene.nurbs_curves)
+        nurbs.push_back(AU_TRY(add_curve(*from, room, out)));
+      Vec<u32> lines;
+      for (const ufbx_line_curve *from : scene.line_curves)
+        lines.push_back(AU_TRY(add_line(*from, text(from->name), room, out)));
 
       for (const ufbx_node *from : scene.nodes)
       {
         if (from->parent != nullptr && from->parent->typed_id >= from->typed_id)
           return fail(broken("a node comes before its parent"));
-        out.nodes.push_back(node_of(*from));
+        NodeRecord node = node_of(*from);
+        if (from->attrib != nullptr && node.mesh == INVALID_INDEX)
+        {
+          const ufbx_element_type type = from->attrib_type;
+          node.mesh = type == UFBX_ELEMENT_NURBS_SURFACE ? surfaces[from->attrib->typed_id]
+                      : type == UFBX_ELEMENT_NURBS_CURVE ? nurbs[from->attrib->typed_id]
+                      : type == UFBX_ELEMENT_LINE_CURVE  ? lines[from->attrib->typed_id]
+                                                         : INVALID_INDEX;
+          if (node.mesh != INVALID_INDEX && node.materials.empty())
+            node.materials = Vec<u32>(out.meshes[node.mesh].materials);
+        }
+        out.nodes.push_back(std::move(node));
       }
-      for (const ufbx_mesh *from : scene.meshes)
-        out.meshes.push_back(AU_TRY(mesh_of(*from)));
-      for (const ufbx_skin_deformer *from : scene.skin_deformers)
-        out.skins.push_back(AU_TRY(skin_of(*from)));
       for (const ufbx_blend_shape *from : scene.blend_shapes)
         out.shapes.push_back(AU_TRY(shape_of(*from)));
       for (const ufbx_blend_channel *from : scene.blend_channels)
@@ -639,8 +1105,9 @@ namespace impaws::internal::fbx
     }
   } // namespace
 
-  auto parse(Span<const u8> bytes, const Limits &limits, f64 tolerance) -> Result<Document>
+  auto parse(Span<const u8> bytes, const ImportOptions &import_options, Context &context) -> Result<Document>
   {
+    const Limits &limits = import_options.limits;
     ufbx_load_opts options{};
     set_memory(memory_for(bytes.size(), limits.max_arena_bytes), options.temp_allocator, options.result_allocator);
     options.node_depth_limit = limits.max_node_depth;
@@ -661,8 +1128,9 @@ namespace impaws::internal::fbx
     if (scene == nullptr)
       return fail(error_of(error));
     const Owned<ufbx_scene, &ufbx_free_scene> owned(scene);
-    Document out = AU_TRY(document_of(*scene));
-    AU_TRY_DISCARD(add_animations(*scene, limits.max_arena_bytes, tolerance, out));
+    Document out = AU_TRY(document_of(*scene, import_options));
+    AU_TRY_DISCARD(add_animations(*scene, limits.max_arena_bytes, f64{import_options.curve_tolerance}, out));
+    add_caches(*scene, import_options, context, out);
     return out;
   }
 } // namespace impaws::internal::fbx

@@ -24,6 +24,7 @@ export module impaws.fbx;
 import auxid;
 import iamath;
 import impaws.definitions;
+import impaws.importers;
 
 export namespace impaws::internal::fbx
 {
@@ -84,6 +85,21 @@ export namespace impaws::internal::fbx
     u32 material{0}; ///< A place in NodeRecord::materials, which may not exist.
   };
 
+  /** @brief A part of a position. */
+  struct Source
+  {
+    u32 place{0};
+    f32 weight{0.0f};
+  };
+
+  /** @brief Which positions of a mesh before its subdivision each of its positions is made from. */
+  struct Sources
+  {
+    u32 count{0};     ///< How many positions there were. 0 for a mesh that isn't subdivided.
+    Vec<u32> begin{}; ///< Where the parts of each position start. One more at the end.
+    Vec<Source> parts{};
+  };
+
   struct MeshRecord
   {
     String name{};
@@ -94,7 +110,7 @@ export namespace impaws::internal::fbx
     Vec<u32> materials{};
     u32 skin{INVALID_INDEX};
     Vec<u32> channels{}; ///< Of morph targets.
-    bool is_subdivided{false};
+    Sources sources{};   ///< What the shapes of the channels move, if it isn't empty.
     Vec<PropRecord> props{};
   };
 
@@ -256,6 +272,14 @@ export namespace impaws::internal::fbx
     Vec<ChannelKeys> channels{};
   };
 
+  /** @brief Where all positions of a mesh are at some times, as another file says. */
+  struct CacheRecord
+  {
+    u32 mesh{0};
+    Vec<f64> times{};                ///< In seconds. They go forward.
+    Vec<Vec<iamath::vec3>> frames{}; ///< As many as times, each with as many positions as the mesh had in the file.
+  };
+
   struct Document
   {
     u32 version{0}; ///< For example 7400.
@@ -265,8 +289,6 @@ export namespace impaws::internal::fbx
     f64 unit{1.0}; ///< In metres.
     f64 frame_rate{0.0};
     Vec<String> warnings{};
-    bool has_curves{false}; ///< NURBS or lines, which are not in the records.
-    bool has_caches{false}; ///< Vertices that move as another file says, which are not in the records either.
 
     Vec<NodeRecord> nodes{};
     Vec<MeshRecord> meshes{};
@@ -279,12 +301,17 @@ export namespace impaws::internal::fbx
     Vec<CameraRecord> cameras{};
     Vec<LightRecord> lights{};
     Vec<AnimationRecord> animations{};
+    Vec<CacheRecord> caches{};
   };
 
   /**
    * @brief Parses a binary or text FBX file.
    * @param bytes The whole file.
-   * @param tolerance How far a curve may be from the keys that replace it.
+   * @param options Its curve_tolerance is how far a curve may be from the keys that replace it.
+   * @param context Reads the geometry caches, which are files of their own.
    */
-  [[nodiscard]] auto parse(Span<const u8> bytes, const Limits &limits, f64 tolerance) -> Result<Document>;
+  [[nodiscard]] auto parse(Span<const u8> bytes, const ImportOptions &options, Context &context) -> Result<Document>;
+
+  /** @brief Turns the caches into morph targets, one for each frame, with a slider that is 1 at its time. */
+  auto add_cache_shapes(Document &document) -> void;
 } // namespace impaws::internal::fbx

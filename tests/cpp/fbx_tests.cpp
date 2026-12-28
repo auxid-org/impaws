@@ -325,6 +325,67 @@ namespace
       return ok;
     }
 
+    struct Loaded
+    {
+      usize meshes{0};
+      usize triangles{0};
+      usize targets{0};
+      usize animations{0};
+      usize warnings{0};
+      bool has_normals{true};
+    };
+
+    auto loaded(StringView name, impaws::ImportFlags flags) -> Option<Loaded>
+    {
+      impaws::Report report;
+      impaws::ImportOptions options;
+      options.flags = flags;
+      impaws::Host host;
+      const auto file = impaws::Scene::load(String::format("{}/{}", IMPAWS_FBX_MODELS, name), options, report, host);
+      if (!check(file.is_ok(), String(name).c_str()))
+        return nullopt;
+      Loaded out;
+      out.meshes = file->data().meshes.size();
+      out.animations = file->data().clips.size();
+      out.warnings = report.entries().size();
+      for (const impaws::Mesh &mesh : file->data().meshes)
+      {
+        out.targets += mesh.morph_targets.size();
+        out.triangles += mesh.primitive == impaws::Primitive::Triangles ? mesh.indices.count() / 3 : 0;
+        out.has_normals = out.has_normals && !mesh.normals.empty();
+      }
+      return out;
+    }
+
+    /** @brief Smooth surfaces, and those that move as another file says. same_as_obj() has their shapes. */
+    auto surfaces_and_caches() -> bool
+    {
+      using impaws::ImportFlags;
+      bool ok = true;
+      // The first has a tip with many edges, and the second has weights on two levels.
+      const auto cone = loaded("maya_cone_7500_binary.fbx", ImportFlags::None);
+      ok &= check(cone && cone->triangles == 512 && cone->warnings == 0, "a cone is subdivided");
+      const auto skinned = loaded("maya_game_sausage_7500_binary.fbx", ImportFlags::None);
+      ok &= check(skinned && skinned->triangles == 704, "a mesh with a skin is subdivided");
+      const auto coarse = loaded("maya_cone_7500_binary.fbx", ImportFlags::NoSubdivision);
+      ok &= check(coarse && coarse->triangles == 30, "a cone as it is in the file");
+      const auto die = loaded("zbrush_d20_7500_binary.fbx", ImportFlags::None);
+      ok &= check(die && die->triangles == 44, "a die keeps its edges");
+
+      const auto curves = loaded("maya_nurbs_curve_form_7700_binary.fbx", ImportFlags::None);
+      ok &= check(curves && curves->meshes == 3 && curves->warnings == 0, "curves are lines");
+      const auto invalid = loaded("synthetic_nurbs_invalid_7700_ascii.fbx", ImportFlags::None);
+      ok &= check(invalid && invalid->warnings != 0, "NURBS that are not valid are left out");
+
+      const auto moving = loaded("maya_cache_sine_7500_binary.fbx", ImportFlags::None);
+      ok &= check(moving && moving->targets > 10 && moving->animations == 1 && moving->has_normals, "a cache");
+      const auto still = loaded("maya_cache_sine_7500_binary.fbx", ImportFlags::NoExternalFiles);
+      ok &= check(still && still->targets == 0 && still->warnings == 0, "no other files are read");
+      const auto missing = loaded("synthetic_missing_cache_fail_7500_ascii.fbx", ImportFlags::None);
+      ok &= check(missing && missing->targets == 0 && missing->warnings == 2, "a cache that is not there");
+      return ok;
+    }
+
     auto close(f32 found, f32 expected, AU_NULL_TERMINATED const char *what) -> bool
     {
       return check(std::fabs(found - expected) < 0.001f, what);
@@ -522,6 +583,7 @@ namespace
       add_test("materials", [this]() -> bool { return materials(); });
       add_test("refused", [this]() -> bool { return refused(); });
       add_test("damaged", [this]() -> bool { return damaged(); });
+      add_test("surfaces_and_caches", [this]() -> bool { return surfaces_and_caches(); });
       add_test("same_as_obj", [this]() -> bool { return same_as_obj(); });
     }
   };

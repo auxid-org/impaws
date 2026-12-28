@@ -290,10 +290,12 @@ def _take_report(report: ctypes.c_void_p) -> list[ReportEntry]:
 
 
 def _import(function: Any, source: tuple, files: Files | None, scene_index: int | None, curve_tolerance: float,
-            limits: Limits | None, external_files: bool, rebase_large_coordinates: bool) -> Scene:
+            limits: Limits | None, external_files: bool, rebase_large_coordinates: bool,
+            subdivision: bool) -> Scene:
     options = _native.ImpawsImportOptions(struct_size=ctypes.sizeof(_native.ImpawsImportOptions))
     options.flags = ((0 if external_files else _native.IMPORT_NO_EXTERNAL_FILES)
-                     | (_native.IMPORT_REBASE_LARGE_COORDINATES if rebase_large_coordinates else 0))
+                     | (_native.IMPORT_REBASE_LARGE_COORDINATES if rebase_large_coordinates else 0)
+                     | (0 if subdivision else _native.IMPORT_NO_SUBDIVISION))
     options.scene_index = _native.INVALID_INDEX if scene_index is None else scene_index
     options.curve_tolerance = curve_tolerance
     if limits is not None:
@@ -316,7 +318,7 @@ def _import(function: Any, source: tuple, files: Files | None, scene_index: int 
 
 def load(path: str | os.PathLike[str], *, files: Files | None = None, scene_index: int | None = None,
          curve_tolerance: float = 0.0, limits: Limits | None = None, external_files: bool = True,
-         rebase_large_coordinates: bool = False) -> Scene:
+         rebase_large_coordinates: bool = False, subdivision: bool = True) -> Scene:
     """Imports a file, and those in its folder that it refers to. Raises ImpawsError if that is not possible.
 
     files: gives the other files instead: a dict from path to bytes, or a function that gets a path and returns bytes or
@@ -325,18 +327,19 @@ def load(path: str | os.PathLike[str], *, files: Files | None = None, scene_inde
     curve_tolerance: how far animations may be off when their curves are converted. 0 is the default, 1e-4.
     external_files: False reads nothing but the file itself.
     rebase_large_coordinates: moves a scene that is far away to the middle, and says how far in `scene.info.origin`.
+    subdivision: False imports the meshes that a file has, also if it says that they are drawn smoother than that.
     """
     return _import(_library.impaws_scene_load, (os.fspath(path).encode("utf-8"),), files, scene_index, curve_tolerance,
-                   limits, external_files, rebase_large_coordinates)
+                   limits, external_files, rebase_large_coordinates, subdivision)
 
 
 def parse(data: bytes, format: str = "", *, files: Files | None = None, scene_index: int | None = None,
           curve_tolerance: float = 0.0, limits: Limits | None = None, external_files: bool = True,
-          rebase_large_coordinates: bool = False) -> Scene:
+          rebase_large_coordinates: bool = False, subdivision: bool = True) -> Scene:
     """Imports a model from memory. `format` is a file extension such as "glb"; without it, the bytes tell. Other files
     come only from `files`. The rest is as for load().
     """
     data = bytes(data)
     pointer = ctypes.cast(ctypes.c_char_p(data), ctypes.c_void_p)
     return _import(_library.impaws_scene_parse, (pointer, len(data), format.encode("utf-8")), files, scene_index,
-                   curve_tolerance, limits, external_files, rebase_large_coordinates)
+                   curve_tolerance, limits, external_files, rebase_large_coordinates, subdivision)

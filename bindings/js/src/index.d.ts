@@ -54,6 +54,8 @@ export interface ParseOptions {
   externalFiles?: boolean;
   /** Moves a scene that is far away to the middle, and says how far in `scene.info.origin`. */
   rebaseLargeCoordinates?: boolean;
+  /** Imports the meshes that a file has, also if it says that they are drawn smoother than that. */
+  noSubdivision?: boolean;
   /** Which scene of a glTF file. Without it, its default. */
   sceneIndex?: number;
   /** How far animations may be off when their curves are converted. 0 is the default, 1e-4. */
