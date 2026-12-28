@@ -125,11 +125,17 @@ private:
     expect(refused(scene.get_skeleton(0)) && refused(scene.get_clip(0)) && refused(scene.get_channel(0, 0)), "no clip");
     expect(refused(scene.get_baked_clip(0)) && refused(scene.get_camera(0)) && refused(scene.get_light(0)), "no light");
     expect(refused(scene.get_metadata(99)) && refused(scene.decode_image(0)), "no metadata");
+    impaws::ProcessOptions steps;
+    steps.steps = impaws::ProcessSteps::GenerateNormals | impaws::ProcessSteps::WeldVertices;
+    auto processed = scene.process(steps);
+    expect(processed.is_ok() && std::move(processed).unwrap().get_mesh(0).is_ok(), "process");
+    steps.max_weights = 1000;
+    steps.bake_frame_rate = -1.0f;
+    expect(refused(scene.process(steps)), "process with a wrong option");
     // These are not written yet.
     const auto later = [](const auto &result) {
       return result.is_err() && result.unwrap_err().status() == impaws::Status::Unsupported;
     };
-    expect(later(scene.process({})), "process");
     expect(later(scene.export_memory(impaws::Format::Glb)) && later(scene.export_file("out.glb")), "export");
   }
 

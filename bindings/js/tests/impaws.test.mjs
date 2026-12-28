@@ -64,6 +64,18 @@ test('images', async () => {
   await assert.rejects(parse(PICTURE, { decodeImages: { format: 'rgb' } }), TypeError);
 });
 
+test('processing', async () => {
+  const process = { steps: ['generate-normals', 'convert-to-left-handed'] };
+  const [mesh] = (await parse(TRIANGLE, { format: 'obj', process })).meshes;
+  assert.deepEqual([...mesh.normals].map((x) => x + 0), [0, 0, -1, 0, 0, -1, 0, 0, -1]);
+  const model = readFileSync(new URL('../../../examples/models/character.glb', import.meta.url));
+  const baked = await parse(model, { process: { steps: ['bake-animation'], bakeLayout: 'skin-matrices', bakeFrameRate: 10 } });
+  assert.ok(baked.bakedClips.length > 0);
+  for (const clip of baked.bakedClips) assert.equal(clip.data.length, clip.frameCount * clip.jointCount * 12);
+  await assert.rejects(parse(TRIANGLE, { format: 'obj', process: { steps: ['bake'] } }), TypeError);
+  await assert.rejects(parse(TRIANGLE, { format: 'obj', process: { steps: [], weldEpsilon: -1 } }), { status: 'invalid-argument' });
+});
+
 test('many at once, and no memory is lost', async () => {
   const model = readFileSync(new URL('../../../examples/models/character.glb', import.meta.url));
   const scenes = await Promise.all(Array.from({ length: 8 }, () => parse(model)));

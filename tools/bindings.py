@@ -112,15 +112,16 @@ class Field:
     bit: int = 0
 
 
-# In the order of their use. Processing, exporting and decoding are left out: they only give Unsupported so far.
+# In the order of their use. What exporting needs is left out: it only gives Unsupported so far.
 RECORDS = ["TextureTransform", "TextureRef", "SpecularParams", "ClearcoatParams", "SheenParams", "TransmissionParams",
            "VolumeParams", "AnisotropyParams", "IridescenceParams", "LegacyParams", "SceneInfo", "Node", "UvSet",
            "ColorSet", "SkinSet", "MorphTarget", "CustomAttribute", "Mesh", "Material", "Sampler", "Texture", "Image",
-           "Skeleton", "Channel", "AnimationClip", "Camera", "Light"]
+           "Skeleton", "Channel", "AnimationClip", "BakedClip", "Camera", "Light"]
 # Read with functions of their own: (function, record, name of the list).
 TABLES = [("node", "Node", "nodes"), ("mesh", "Mesh", "meshes"), ("material", "Material", "materials"),
           ("texture", "Texture", "textures"), ("image", "Image", "images"), ("skeleton", "Skeleton", "skeletons"),
-          ("clip", "AnimationClip", "clips"), ("camera", "Camera", "cameras"), ("light", "Light", "lights")]
+          ("clip", "AnimationClip", "clips"), ("baked_clip", "BakedClip", "baked_clips"),
+          ("camera", "Camera", "cameras"), ("light", "Light", "lights")]
 OPTIONAL = {"Node.parent", "Node.camera", "Node.light", "Mesh.skeleton", "Texture.image", "Skeleton.root_node"}
 LISTS = {"uv_set_count": ("uv_sets", "UvSet"), "color_set_count": ("color_sets", "ColorSet"),
          "skin_set_count": ("skin_sets", "SkinSet"), "morph_target_count": ("morph_targets", "MorphTarget"),
@@ -168,6 +169,12 @@ def records(header: Header) -> dict[str, list[Field]]:
                 fields.append(Field(SIMPLE[field.type], field.name, field.name))
         out[name] = fields
     return out
+
+
+def process_steps(header: Header) -> list[tuple[str, int]]:
+    """Such as ("GENERATE_NORMALS", 1)."""
+    prefix = "IMPAWS_PROCESS_"
+    return [(name.removeprefix(prefix), bit) for name, bit in header.defines.items() if name.startswith(prefix)]
 
 
 def is_top(header: Header, name: str) -> bool:
@@ -245,12 +252,14 @@ PYTHON = {  # kind: (type, how it is read)
 
 def python_records(header: Header, all_records: dict[str, list[Field]]) -> str:
     out = [heading("#"), '"""What a scene consists of."""\n\nfrom __future__ import annotations\n\n',
-           "from dataclasses import dataclass\nfrom enum import IntEnum\nfrom typing import TYPE_CHECKING, Union\n\n",
+           "from dataclasses import dataclass\nfrom enum import IntEnum, IntFlag\nfrom typing import TYPE_CHECKING, Union\n\n",
            "from . import _native\nfrom ._native import INVALID_INDEX\n\nif TYPE_CHECKING:\n    from ._scene import Reader\n\n",
            "MetaValue = Union[bool, int, float, str, tuple[float, float, float], bytes]\n"]
     for name, values in header.enums.items():
         out.append(f"\n\nclass {name.removeprefix('Impaws')}(IntEnum):\n")
         out += [f"    {value} = {number}\n" for value, number in values]
+    out.append('\n\nclass ProcessSteps(IntFlag):\n    """What Scene.process() does. `|` combines them."""\n\n')
+    out += [f"    {name} = {bit:#x}\n" for name, bit in process_steps(header)]
     for name, fields in all_records.items():
         out.append(f"\n\n@dataclass(frozen=True)\nclass {name}:\n")
         reads = []
@@ -364,6 +373,11 @@ def rust_records(header: Header, all_records: dict[str, list[Field]]) -> tuple[s
         out.append(f"\nimpl std::fmt::Debug for {bare} {{\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{\n"
                    f'        write!(f, "{bare}::{{}}", self.name())\n    }}\n}}\n')
         dump.append(f"\nimpl Dump for {bare} {{\n    fn dump(&self, path: &str, out: &mut Out) {{\n        out.line(path, self.name());\n    }}\n}}\n")
+    out.append("\n/// What [`Scene::process`] does. `|` combines them.\n#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]\n"
+               "pub struct ProcessSteps(pub u32);\n\nimpl ProcessSteps {\n")
+    out += [f"    pub const {name}: Self = Self({bit:#x});\n" for name, bit in process_steps(header)]
+    out.append("}\n\nimpl std::ops::BitOr for ProcessSteps {\n    type Output = Self;\n\n"
+               "    fn bitor(self, other: Self) -> Self {\n        Self(self.0 | other.0)\n    }\n}\n")
     borrows: set[str] = set()
     for name, fields in all_records.items():
         lines, reads = [], []
@@ -415,7 +429,7 @@ def rust_records(header: Header, all_records: dict[str, list[Field]]) -> tuple[s
     dump.append("}\n")
     out.append("\n// SAFETY: all of these start with struct_size, and zeros are valid in all of their fields.\n")
     for name in RECORDS + ["SceneCounts", "MetadataEntry", "ReportEntry", "Limits", "ImportOptions", "FileSystem",
-                           "DecodeOptions", "DecodedImageView"]:
+                           "DecodeOptions", "DecodedImageView", "ProcessOptions"]:
         if is_top(header, name):
             out.append(f"unsafe impl crate::scene::Sized32 for ffi::Impaws{name} {{}}\n")
     return "".join(out), "".join(dump)
@@ -486,6 +500,9 @@ def javascript(header: Header, all_records: dict[str, list[Field]]) -> tuple[str
             raise RuntimeError(f"{name} has gaps")
         code.append(f"export const {snake(bare).upper()} = {names!r};\n")
         types.append(f"export type {bare} = {' | '.join(map(repr, names))};\n")
+    steps = {name.lower().replace("_", "-"): bit for name, bit in process_steps(header)}
+    code.append("export const PROCESS_STEPS = {\n" + "".join(f"  {name!r}: {bit:#x},\n" for name, bit in steps.items()) + "};\n")
+    types.append(f"export type ProcessStep =\n  | {'\n  | '.join(map(repr, steps))};\n")
     types.append("\nexport type MetaValue = boolean | number | bigint | string | [number, number, number] | Uint8Array;\n"
                  "export type AttributeValues = Float32Array | Uint8Array | Uint16Array | Uint32Array | Int8Array | Int16Array | Int32Array;\n")
     for name, fields in all_records.items():
@@ -515,12 +532,12 @@ def javascript(header: Header, all_records: dict[str, list[Field]]) -> tuple[str
     counts = layout.offsets["ImpawsSceneCounts"]
     types.append("\nexport interface Scene {\n  info: SceneInfo;\n")
     for one, record, table in TABLES:
-        code.append(f"  {table}: ['_impaws_scene_get_{one}', {layout.sizes['Impaws' + record][0]}, {counts[table]}, read{record}],\n")
-        types.append(f"  {table}: {record}[];\n")
+        code.append(f"  {camel(table)}: ['_impaws_scene_get_{one}', {layout.sizes['Impaws' + record][0]}, {counts[table]}, read{record}],\n")
+        types.append(f"  {camel(table)}: {record}[];\n")
     types.append("  /** Warnings and notes of the importer. */\n  report: ReportEntry[];\n}\n")
     code.append("};\n\n/** Sizes and places in the structs that memory.js and index.js use themselves. */\nexport const LAYOUT = {\n")
     for name in ("SceneCounts", "SceneInfo", "MetadataEntry", "ReportEntry", "ImportOptions", "Limits", "FileSystem", "DecodeOptions",
-                 "DecodedImageView"):
+                 "DecodedImageView", "ProcessOptions"):
         places = ", ".join(f"{'size_' if field == 'size' else camel(field)}: {at}" for field, at in layout.offsets[f"Impaws{name}"].items())
         code.append(f"  {name}: {{ size: {layout.sizes['Impaws' + name][0]}, {places} }},\n")
     code.append("};\n\nexport const IMPORT = {\n")

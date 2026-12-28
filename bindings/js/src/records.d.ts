@@ -33,6 +33,20 @@ export type CameraType = 'perspective' | 'orthographic';
 export type LightType = 'directional' | 'point' | 'spot';
 export type MetaType = 'bool' | 'i64' | 'f64' | 'string' | 'vec3' | 'bytes';
 export type PixelFormat = 'rgba8' | 'rgba16' | 'rgba32f';
+export type ProcessStep =
+  | 'generate-normals'
+  | 'generate-tangents'
+  | 'weld-vertices'
+  | 'limit-weights'
+  | 'optimize-vertex-cache'
+  | 'optimize-overdraw'
+  | 'optimize-vertex-fetch'
+  | 'flatten-hierarchy'
+  | 'optimize-scene'
+  | 'bake-animation'
+  | 'convert-to-left-handed'
+  | 'flip-uv-origin'
+  | 'flip-winding-order';
 
 export type MetaValue = boolean | number | bigint | string | [number, number, number] | Uint8Array;
 export type AttributeValues = Float32Array | Uint8Array | Uint16Array | Uint32Array | Int8Array | Int16Array | Int32Array;
@@ -277,6 +291,16 @@ export interface AnimationClip {
   metadata: Map<string, MetaValue>;
 }
 
+export interface BakedClip {
+  clip: number;
+  skeleton: number;
+  frameRate: number;
+  frameCount: number;
+  jointCount: number;
+  layout: BakeLayout;
+  data: Float32Array;
+}
+
 export interface Camera {
   name: string;
   type: CameraType;
@@ -309,6 +333,7 @@ export interface Scene {
   images: Image[];
   skeletons: Skeleton[];
   clips: AnimationClip[];
+  bakedClips: BakedClip[];
   cameras: Camera[];
   lights: Light[];
   /** Warnings and notes of the importer. */

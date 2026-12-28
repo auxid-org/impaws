@@ -435,6 +435,18 @@ impl Dump for AnimationClip<'_> {
     }
 }
 
+impl Dump for BakedClip<'_> {
+    fn dump(&self, path: &str, out: &mut Out) {
+        self.clip.dump(&format!("{path}.clip"), out);
+        self.skeleton.dump(&format!("{path}.skeleton"), out);
+        self.frame_rate.dump(&format!("{path}.frame_rate"), out);
+        self.frame_count.dump(&format!("{path}.frame_count"), out);
+        self.joint_count.dump(&format!("{path}.joint_count"), out);
+        self.layout.dump(&format!("{path}.layout"), out);
+        self.data.dump(&format!("{path}.data"), out);
+    }
+}
+
 impl Dump for Camera<'_> {
     fn dump(&self, path: &str, out: &mut Out) {
         self.name.dump(&format!("{path}.name"), out);
@@ -484,6 +496,9 @@ pub fn dump_scene(scene: &Scene, out: &mut Out) {
     }
     for (i, one) in scene.clips().enumerate() {
         one.dump(&format!("clips[{i}]"), out);
+    }
+    for (i, one) in scene.baked_clips().enumerate() {
+        one.dump(&format!("baked_clips[{i}]"), out);
     }
     for (i, one) in scene.cameras().enumerate() {
         one.dump(&format!("cameras[{i}]"), out);

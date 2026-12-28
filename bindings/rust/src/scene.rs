@@ -13,7 +13,7 @@ use std::path::Path;
 use std::ptr;
 
 use crate::ffi;
-use crate::records::{MetaType, PixelFormat, ScalarType, Severity, Status};
+use crate::records::{BakeLayout, MetaType, PixelFormat, ProcessSteps, ScalarType, Severity, Status};
 
 /// The structs that start with `struct_size`.
 ///
@@ -246,6 +246,39 @@ pub struct ImportOptions<'a> {
     pub limits: Limits,
 }
 
+/// How to process a scene. [`Default`] does nothing, and 0 is the default of the library for each option.
+#[derive(Clone, Copy)]
+pub struct ProcessOptions {
+    /// What to do, such as `ProcessSteps::GENERATE_NORMALS | ProcessSteps::WELD_VERTICES`.
+    pub steps: ProcessSteps,
+    /// Edges that are sharper stay sharp. In radians, 60 degrees by default.
+    pub normal_smoothing_angle: f32,
+    /// How far the numbers of two vertices that become one can be apart. By default they have to be equal.
+    pub weld_epsilon: f32,
+    /// How many joints can move a vertex. 4 by default.
+    pub max_weights: u32,
+    /// How many frames a second of a baked clip has. 30 by default.
+    pub bake_frame_rate: f32,
+    /// What the numbers of a baked clip are.
+    pub bake_layout: BakeLayout,
+    /// What the new scene may use at most.
+    pub limits: Limits,
+}
+
+impl Default for ProcessOptions {
+    fn default() -> Self {
+        Self {
+            steps: ProcessSteps::default(),
+            normal_smoothing_angle: 0.0,
+            weld_epsilon: 0.0,
+            max_weights: 0,
+            bake_frame_rate: 0.0,
+            bake_layout: BakeLayout::LOCAL_TRS,
+            limits: Limits::default(),
+        }
+    }
+}
+
 /// How to decode an image. [`Default`] gives it 8 bits per channel and its own size.
 #[derive(Clone, Copy)]
 pub struct DecodeOptions<'a> {
@@ -437,6 +470,24 @@ impl Scene {
         }
     }
 
+    /// Gives a new scene with the steps of `options` done. This one stays as it is.
+    pub fn process(&self, options: &ProcessOptions) -> Result<Self, Error> {
+        let limits = options.limits.native();
+        let mut native = ffi::ImpawsProcessOptions::new();
+        native.steps = options.steps.0;
+        native.normal_smoothing_angle = options.normal_smoothing_angle;
+        native.weld_epsilon = options.weld_epsilon;
+        native.max_weights = options.max_weights;
+        native.bake_frame_rate = options.bake_frame_rate;
+        native.bake_layout = options.bake_layout.0;
+        native.limits = &limits;
+        let mut scene = ptr::null_mut();
+        let mut report = ptr::null_mut();
+        // SAFETY: the scene is valid, and everything else lives during the call.
+        let status = unsafe { ffi::impaws_scene_process(self.pointer.as_ptr(), &native, &mut scene, &mut report) };
+        take_scene(status, scene, report)
+    }
+
     pub(crate) fn counts(&self) -> &ffi::ImpawsSceneCounts {
         &self.counts
     }
@@ -533,6 +584,11 @@ fn import(
     let mut scene = ptr::null_mut();
     let mut report = ptr::null_mut();
     let status = call(&native, &mut scene, &mut report);
+    take_scene(status, scene, report)
+}
+
+/// The three have to come from one call of the library.
+fn take_scene(status: i32, scene: *mut ffi::ImpawsScene, report: *mut ffi::ImpawsReport) -> Result<Scene, Error> {
     let report = take_report(report);
     let Some(pointer) = ptr::NonNull::new(scene) else {
         return Err(Error { status: Status(status), report });

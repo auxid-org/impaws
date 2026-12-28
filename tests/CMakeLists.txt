@@ -6,6 +6,7 @@ set(SRC_FILES
     "cpp/image_tests.cpp"
     "cpp/obj_tests.cpp"
     "cpp/ply_tests.cpp"
+    "cpp/process_tests.cpp"
     "cpp/stl_tests.cpp"
 )
 

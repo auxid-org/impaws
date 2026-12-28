@@ -18,6 +18,7 @@ module impaws.scene;
 import impaws;
 import impaws.images;
 import impaws.importers;
+import impaws.process;
 
 namespace impaws
 {
@@ -224,9 +225,24 @@ namespace impaws
 
   auto Scene::process(const ProcessOptions &options, Report &report, Host &host) const -> Result<Scene>
   {
-    AU_UNUSED(options);
     Context context(report, host);
-    return fail(raise_not_implemented(context, "process"));
+    const auto arena = make_arc<internal::Arena>(options.limits.max_arena_bytes, m_arena);
+    const u32 errors = context.error_count();
+    const auto processed = internal::process::run(*arena, arena->shared(data()), options, context);
+    if (processed.is_err())
+    {
+      if (context.error_count() == errors)
+        return fail(context.raise(processed.unwrap_err()));
+      return fail(processed.unwrap_err());
+    }
+    // The steps calculate with numbers from files, so their results are checked like those of an import.
+    if (const auto fault = internal::find_fault(*processed, options.limits))
+      return fail(context.raise(Status::ValidationFailed, fault->clone()));
+    AU_TRY(context.advance(1.0f));
+    Scene scene = internal::make_scene(arena, *processed);
+    if (m_directory)
+      scene.m_directory = m_directory->clone();
+    return scene;
   }
 
   auto Scene::process(const ProcessOptions &options) const -> Result<Scene>

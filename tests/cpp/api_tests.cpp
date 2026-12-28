@@ -412,14 +412,6 @@ namespace
 
       {
         impaws::Report report;
-        auto r = scene.process({}, report, silent());
-        ok &= check(r.is_err() && r.unwrap_err().status() == impaws::Status::Unsupported, "process");
-        ok &= eq(report.entries().size(), 1, "process report");
-        if (report.entries().size() == 1)
-          ok &= check(contains(report.entries()[0].message, "not implemented yet"), "process message");
-      }
-      {
-        impaws::Report report;
         auto r = scene.export_memory(impaws::Format::Glb, {}, report, silent());
         ok &= check(r.is_err() && r.unwrap_err().status() == impaws::Status::Unsupported, "export_memory");
         ok &= eq(report.entries().size(), 1, "export_memory report");
@@ -439,8 +431,8 @@ namespace
       }
 
       // The short forms do the same.
-      ok &= check(scene.process({}).is_err() && scene.export_memory(impaws::Format::Glb).is_err() &&
-                      scene.export_file("out.glb").is_err() && scene.decode_image(0).is_err(),
+      ok &= check(scene.export_memory(impaws::Format::Glb).is_err() && scene.export_file("out.glb").is_err() &&
+                      scene.decode_image(0).is_err(),
                   "the short forms");
       return ok;
     }
@@ -871,10 +863,16 @@ namespace
       ImpawsScene *out_scene = nullptr;
 
       ImpawsProcessOptions process_options = impaws_process_options_init();
-      ok &= eq(static_cast<u64>(impaws_scene_process(&handle, &process_options, &out_scene, &report)),
-               IMPAWS_STATUS_UNSUPPORTED, "process");
-      ok &= eq(impaws_report_get_entry_count(report), 1, "process report");
+      ok &= eq(static_cast<u64>(impaws_scene_process(&handle, &process_options, &out_scene, &report)), IMPAWS_STATUS_OK,
+               "process");
+      ok &= eq(impaws_report_get_entry_count(report), 0, "process report");
       impaws_report_destroy(report);
+      impaws_scene_destroy(out_scene);
+      process_options.steps = 0x80000000u;
+      out_scene = nullptr;
+      ok &= eq(static_cast<u64>(impaws_scene_process(&handle, &process_options, &out_scene, nullptr)),
+               IMPAWS_STATUS_INVALID_ARGUMENT, "process with a step that does not exist");
+      ok &= check(out_scene == nullptr, "no scene on failure");
       ok &= eq(static_cast<u64>(impaws_scene_process(nullptr, nullptr, &out_scene, nullptr)),
                IMPAWS_STATUS_INVALID_ARGUMENT, "process NULL scene");
 

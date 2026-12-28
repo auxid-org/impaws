@@ -258,6 +258,30 @@ class Scene:
         finally:
             _library.impaws_decoded_image_destroy(image)
 
+    def process(self, steps: _records.ProcessSteps, *, normal_smoothing_angle: float = 0.0, weld_epsilon: float = 0.0,
+                max_weights: int = 0, bake_frame_rate: float = 0.0,
+                bake_layout: _records.BakeLayout = _records.BakeLayout.LOCAL_TRS,
+                limits: Limits | None = None) -> Scene:
+        """Gives a new scene with those steps done, such as `ProcessSteps.GENERATE_NORMALS | ProcessSteps.WELD_VERTICES`.
+
+        This one stays as it is. Raises ImpawsError if it is not possible. 0 is the default of the library:
+        normal_smoothing_angle: edges that are sharper stay sharp. In radians, 60 degrees.
+        weld_epsilon: how far the numbers of two vertices that become one can be apart. They have to be equal.
+        max_weights: how many joints can move a vertex. 4.
+        bake_frame_rate: how many frames a second of `baked_clips` has. 30.
+        """
+        options = _native.ImpawsProcessOptions(struct_size=ctypes.sizeof(_native.ImpawsProcessOptions), steps=steps,
+                                               normal_smoothing_angle=normal_smoothing_angle, weld_epsilon=weld_epsilon,
+                                               max_weights=max_weights, bake_frame_rate=bake_frame_rate,
+                                               bake_layout=bake_layout)
+        native_limits = _limits(limits)
+        if native_limits is not None:
+            options.limits = ctypes.addressof(native_limits)
+        scene, report = ctypes.c_void_p(), ctypes.c_void_p()
+        status = _library.impaws_scene_process(self._reader.handle.pointer, ctypes.byref(options), ctypes.byref(scene),
+                                               ctypes.byref(report))
+        return _take_scene(status, scene, _take_report(report))
+
     @cached_property
     def skeletons(self) -> list[_records.Skeleton]:
         return self._table("skeletons")
@@ -265,6 +289,11 @@ class Scene:
     @cached_property
     def clips(self) -> list[_records.AnimationClip]:
         return self._table("clips")
+
+    @cached_property
+    def baked_clips(self) -> list[_records.BakedClip]:
+        """Empty unless process() made them."""
+        return self._table("baked_clips")
 
     @cached_property
     def cameras(self) -> list[_records.Camera]:
@@ -358,9 +387,15 @@ def _import(function: Any, source: tuple, files: Files | None, scene_index: int 
     scene, report = ctypes.c_void_p(), ctypes.c_void_p()
     status = function(*source, ctypes.byref(options), ctypes.byref(scene), ctypes.byref(report))
     entries = _take_report(report)
-    handle = _Handle(scene.value) if scene.value else None
     if system is not None and system.error is not None:
+        if scene.value:
+            _Handle(scene.value)
         raise system.error
+    return _take_scene(status, scene, entries)
+
+
+def _take_scene(status: int, scene: ctypes.c_void_p, entries: list[ReportEntry]) -> Scene:
+    handle = _Handle(scene.value) if scene.value else None
     if status != Status.OK or handle is None:
         raise ImpawsError(Status(status), entries)
     return Scene(handle, entries)

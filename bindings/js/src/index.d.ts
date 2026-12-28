@@ -7,7 +7,7 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
 
-import type { PixelFormat, Scene, Severity, Status } from './records.js';
+import type { BakeLayout, PixelFormat, ProcessStep, Scene, Severity, Status } from './records.js';
 
 export type * from './records.js';
 
@@ -61,6 +61,24 @@ export interface ParseOptions {
   /** How far animations may be off when their curves are converted. 0 is the default, 1e-4. */
   curveTolerance?: number;
   limits?: Limits;
+  /** Changes the scene after it is imported. */
+  process?: ProcessOptions;
+}
+
+/** How to change a scene. */
+export interface ProcessOptions {
+  /** What to do. The order does not matter. */
+  steps: Iterable<ProcessStep>;
+  /** 'generate-normals': edges that are sharper stay sharp. In radians, 60 degrees if it is left out or 0. */
+  normalSmoothingAngle?: number;
+  /** 'weld-vertices': how far the numbers of two vertices that become one can be apart. */
+  weldEpsilon?: number;
+  /** 'limit-weights': how many joints can move a vertex. 4 if it is left out. */
+  maxWeights?: number;
+  /** 'bake-animation': how many frames a second of `scene.bakedClips` has. 30 if it is left out. */
+  bakeFrameRate?: number;
+  /** 'bake-animation': 'local-trs' if it is left out. */
+  bakeLayout?: BakeLayout;
 }
 
 /** How to decode images. */

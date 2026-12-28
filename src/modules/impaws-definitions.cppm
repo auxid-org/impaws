@@ -39,7 +39,7 @@ export namespace impaws
   /** @brief Version of this Impaws library: major, minor and patch. */
   constexpr u32 VERSION_MAJOR = 0;
   /** @brief See VERSION_MAJOR. */
-  constexpr u32 VERSION_MINOR = 8;
+  constexpr u32 VERSION_MINOR = 9;
   /** @brief See VERSION_MAJOR. */
   constexpr u32 VERSION_PATCH = 0;
   /** @brief The version packed as (major << 22) | (minor << 12) | patch. */
@@ -211,20 +211,27 @@ private:
     NoSubdivision = 0x4,
   };
 
-  /** @brief Optional processing steps run by process(). */
+  /**
+   * @brief Steps of Scene::process(). They run in an order of their own, whatever order they are written in.
+   *
+   * In a left-handed scene, z is what was -z, so cameras and lights look along +z. What is in front stays in front:
+   * for clockwise front faces, add FlipWindingOrder.
+   */
   enum class ProcessSteps : u32
   {
     None = 0,
-    GenerateNormals = 0x1,       ///< Only for meshes without normals.
-    GenerateTangents = 0x2,      ///< MikkTSpace; only for meshes with normals and UVs and no tangents.
-    WeldVertices = 0x4,          ///< Merge vertices whose every stream is equal (within weld_epsilon).
-    LimitWeights = 0x8,          ///< Keep the max_weights largest influences per vertex, renormalised.
-    OptimizeVertexCache = 0x10,  ///< meshoptimizer: reorder triangles for the post-transform cache.
-    OptimizeOverdraw = 0x20,     ///< meshoptimizer: reorder triangles to reduce overdraw.
-    OptimizeVertexFetch = 0x40,  ///< meshoptimizer: reorder vertices for fetch locality.
-    FlattenHierarchy = 0x80,     ///< Bake static node transforms into meshes and drop the nodes.
-    OptimizeScene = 0x100,       ///< Merge duplicate materials, meshes and textures.
-    BakeAnimation = 0x200,       ///< Fill SceneData::baked_clips.
+    GenerateNormals = 0x1,  ///< Only for meshes without normals.
+    GenerateTangents = 0x2, ///< MikkTSpace; only for meshes with normals and UVs and no tangents.
+    WeldVertices =
+        0x4, ///< Merge vertices whose every stream is equal (within weld_epsilon, which also drops what collapses).
+    LimitWeights = 0x8,         ///< Keep the max_weights largest influences per vertex, renormalised.
+    OptimizeVertexCache = 0x10, ///< meshoptimizer: reorder triangles for the post-transform cache.
+    OptimizeOverdraw = 0x20,    ///< meshoptimizer: reorder triangles to reduce overdraw.
+    OptimizeVertexFetch = 0x40, ///< meshoptimizer: reorder vertices for fetch locality.
+    FlattenHierarchy =
+        0x80, ///< Bake static meshes into the world, below one node. Nodes that move, joints, cameras and lights stay.
+    OptimizeScene = 0x100,       ///< Merge duplicate materials, meshes, textures and images.
+    BakeAnimation = 0x200,       ///< Fill SceneData::baked_clips: one for each clip and each skeleton that it moves.
     ConvertToLeftHanded = 0x400, ///< Output convention: left-handed coordinates.
     FlipUvOrigin = 0x800,        ///< Output convention: UV origin at the bottom left.
     FlipWindingOrder = 0x1000,   ///< Output convention: clockwise front faces.
@@ -1077,10 +1084,10 @@ public:
   struct ProcessOptions
   {
     ProcessSteps steps{ProcessSteps::None};
-    f32 normal_smoothing_angle{1.0472f}; ///< GenerateNormals: radians (60 degrees).
-    f32 weld_epsilon{0.0f};              ///< WeldVertices: 0 = exact.
-    u32 max_weights{4};                  ///< LimitWeights.
-    f32 bake_frame_rate{30.0f};          ///< BakeAnimation.
+    f32 normal_smoothing_angle{1.0472f}; ///< GenerateNormals: sharper edges stay sharp. Radians, 0 or more.
+    f32 weld_epsilon{0.0f};              ///< WeldVertices: 0 = exact, or how far numbers can be apart.
+    u32 max_weights{4};                  ///< LimitWeights: 1 or more.
+    f32 bake_frame_rate{30.0f};          ///< BakeAnimation: more than 0.
     BakeLayout bake_layout{BakeLayout::LocalTrs};
     Limits limits{};
   };

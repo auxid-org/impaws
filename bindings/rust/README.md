@@ -22,7 +22,7 @@ Slices such as `mesh.positions` and texts are those of the library, without a co
 
 `Scene::parse(&bytes, "glb", &options)` imports from memory, and `ImportOptions::files` gives the files that the model refers to. The whole C API is in `impaws::ffi`.
 
-`scene.decode_image(0, &DecodeOptions::default())` gives the pixels of an image, from PNG, JPEG, WebP, DDS and KTX2.
+`scene.decode_image(0, &DecodeOptions::default())` gives the pixels of an image, from PNG, JPEG, WebP, DDS and KTX2. `scene.process(&ProcessOptions { steps: ProcessSteps::GENERATE_NORMALS, ..Default::default() })` gives a new scene that is easier to draw.
 
 ## Installing
 

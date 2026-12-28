@@ -79,7 +79,7 @@ extern "C" {
 /* -------------------------------------------------------------------------- */
 
 #define IMPAWS_VERSION_MAJOR 0
-#define IMPAWS_VERSION_MINOR 8
+#define IMPAWS_VERSION_MINOR 9
 #define IMPAWS_VERSION_PATCH 0
 
 /** @brief Packs a version as (major << 22) | (minor << 12) | patch. */
@@ -951,7 +951,7 @@ typedef struct ImpawsProcessOptions
 {
   uint32_t struct_size;
   uint32_t steps;                 /**< IMPAWS_PROCESS_* */
-  float normal_smoothing_angle;   /**< radians; 0 = 60 degrees */
+  float normal_smoothing_angle;   /**< sharper edges stay sharp, in radians; 0 = 60 degrees */
   float weld_epsilon;             /**< 0 = exact */
   uint32_t max_weights;           /**< 0 = 4 */
   float bake_frame_rate;          /**< 0 = 30 */

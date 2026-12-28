@@ -24,6 +24,8 @@ const scene = await parse(obj, { format: 'obj', files: { 'model.mtl': mtl } });
 
 With `decodeImages: true`, `scene.pixels[i]` has the pixels of `scene.images[i]`, from PNG, JPEG, WebP, DDS and KTX2.
 
+`process` changes the scene, such as `{ steps: ['generate-normals', 'weld-vertices'] }`.
+
 A model that cannot be imported throws an `ImpawsError`, with a `status` such as `'parse-error'` and all messages in `report`. Warnings are in `scene.report`.
 
 Importing keeps the thread busy. For large models in a page, call it in a worker.

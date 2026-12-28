@@ -101,6 +101,21 @@ class Tests(unittest.TestCase):
                 scene.decode_image(index, **options)
             self.assertEqual(caught.exception.status, status)
 
+    def test_processing(self):
+        scene = impaws.parse(TRIANGLE, "obj")
+        steps = impaws.ProcessSteps.GENERATE_NORMALS | impaws.ProcessSteps.CONVERT_TO_LEFT_HANDED
+        done = scene.process(steps)
+        self.assertEqual([len(mesh.normals or ()) for mesh in scene.meshes], [0])
+        self.assertEqual(done.meshes[0].normals.tolist(), [[0, 0, -1]] * 3)
+        del scene
+        self.assertEqual(done.meshes[0].positions.tolist(), [[0, 0, 0], [2, 0, 0], [0, 3, 0]])
+        self.assertEqual(done.baked_clips, [])
+        for options, status in (({"max_weights": 1, "weld_epsilon": -1}, impaws.Status.INVALID_ARGUMENT),
+                                ({"limits": impaws.Limits(max_arena_bytes=1)}, impaws.Status.LIMIT_EXCEEDED)):
+            with self.assertRaises(impaws.ImpawsError) as caught:
+                done.process(impaws.ProcessSteps.FLIP_WINDING_ORDER, **options)
+            self.assertEqual(caught.exception.status, status)
+
 
 if __name__ == "__main__":
     unittest.main()

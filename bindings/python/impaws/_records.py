@@ -14,7 +14,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import IntEnum
+from enum import IntEnum, IntFlag
 from typing import TYPE_CHECKING, Union
 
 from . import _native
@@ -191,6 +191,24 @@ class PixelFormat(IntEnum):
     RGBA8 = 0
     RGBA16 = 1
     RGBA32F = 2
+
+
+class ProcessSteps(IntFlag):
+    """What Scene.process() does. `|` combines them."""
+
+    GENERATE_NORMALS = 0x1
+    GENERATE_TANGENTS = 0x2
+    WELD_VERTICES = 0x4
+    LIMIT_WEIGHTS = 0x8
+    OPTIMIZE_VERTEX_CACHE = 0x10
+    OPTIMIZE_OVERDRAW = 0x20
+    OPTIMIZE_VERTEX_FETCH = 0x40
+    FLATTEN_HIERARCHY = 0x80
+    OPTIMIZE_SCENE = 0x100
+    BAKE_ANIMATION = 0x200
+    CONVERT_TO_LEFT_HANDED = 0x400
+    FLIP_UV_ORIGIN = 0x800
+    FLIP_WINDING_ORDER = 0x1000
 
 
 @dataclass(frozen=True)
@@ -749,6 +767,29 @@ def _animation_clip(scene: Reader, c: _native.ImpawsAnimationClip, index: int = 
 
 
 @dataclass(frozen=True)
+class BakedClip:
+    clip: int
+    skeleton: int
+    frame_rate: float
+    frame_count: int
+    joint_count: int
+    layout: BakeLayout
+    data: memoryview
+
+
+def _baked_clip(scene: Reader, c: _native.ImpawsBakedClip, index: int = 0) -> BakedClip:
+    return BakedClip(
+        clip=c.clip,
+        skeleton=c.skeleton,
+        frame_rate=c.frame_rate,
+        frame_count=c.frame_count,
+        joint_count=c.joint_count,
+        layout=BakeLayout(c.layout),
+        data=scene.array(c.data, "f", 1),
+    )
+
+
+@dataclass(frozen=True)
 class Camera:
     name: str
     type: CameraType
@@ -808,6 +849,7 @@ TABLES = {
     "images": ("impaws_scene_get_image", _native.ImpawsImage, _image),
     "skeletons": ("impaws_scene_get_skeleton", _native.ImpawsSkeleton, _skeleton),
     "clips": ("impaws_scene_get_clip", _native.ImpawsAnimationClip, _animation_clip),
+    "baked_clips": ("impaws_scene_get_baked_clip", _native.ImpawsBakedClip, _baked_clip),
     "cameras": ("impaws_scene_get_camera", _native.ImpawsCamera, _camera),
     "lights": ("impaws_scene_get_light", _native.ImpawsLight, _light),
 }

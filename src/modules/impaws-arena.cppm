@@ -91,6 +91,17 @@ public:
     {
     }
 
+    /** @brief An arena for a scene that shares data with an older one, whose arena stays as long as this one. */
+    Arena(u64 max_bytes, Arc<Arena> older) : m_max_bytes(max_bytes), m_older(std::move(older))
+    {
+    }
+
+    /** @brief Data of the older arena, which this one keeps. */
+    template<typename T> [[nodiscard]] auto shared(const T &data) const -> const T &
+    {
+      return data;
+    }
+
     Arena(const Arena &) = delete;
     auto operator=(const Arena &) -> Arena & = delete;
 
@@ -209,5 +220,6 @@ private:
     mutable u64 m_total{0};
     mutable usize m_used{0};
     mutable Blocks m_blocks{};
+    Option<Arc<Arena>> m_older{};
   };
 } // namespace impaws::internal

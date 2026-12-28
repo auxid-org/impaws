@@ -67,5 +67,5 @@ for name in sys.stdin.read().splitlines():
         dump(error.report, "report", write)
         continue
     dump(scene.info, "info", write)
-    for table in ("nodes", "meshes", "materials", "textures", "images", "skeletons", "clips", "cameras", "lights", "report"):
+    for table in ("nodes", "meshes", "materials", "textures", "images", "skeletons", "clips", "baked_clips", "cameras", "lights", "report"):
         dump(getattr(scene, table), table, write)

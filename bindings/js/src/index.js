@@ -9,7 +9,7 @@
 
 import createModule from './impaws.mjs';
 import { IMPORT, LAYOUT, Memory, TABLES, asBytes, encode } from './memory.js';
-import { PIXEL_FORMAT, SEVERITY, STATUS, readSceneInfo } from './records.js';
+import { BAKE_LAYOUT, PIXEL_FORMAT, PROCESS_STEPS, SEVERITY, STATUS, readSceneInfo } from './records.js';
 
 export class ImpawsError extends Error {
   constructor(status, report) {
@@ -87,6 +87,33 @@ function decodeImages(m, count, wanted, limits, take, report) {
   });
 }
 
+/** Puts a scene with those steps done in the place of m.scene. */
+function processScene(m, wanted, limits, take, report) {
+  const { ProcessOptions } = LAYOUT;
+  const layout = BAKE_LAYOUT.indexOf(wanted.bakeLayout ?? 'local-trs');
+  if (layout < 0) throw new TypeError(`there is no layout ${wanted.bakeLayout}`);
+  let steps = 0;
+  for (const step of wanted.steps) {
+    if (!Object.hasOwn(PROCESS_STEPS, step)) throw new TypeError(`there is no step ${step}`);
+    steps |= PROCESS_STEPS[step];
+  }
+  const native = take(m.allocate(ProcessOptions.size));
+  m.setU32(native, ProcessOptions.size);
+  m.setU32(native + ProcessOptions.steps, steps);
+  m.view.setFloat32(native + ProcessOptions.normalSmoothingAngle, wanted.normalSmoothingAngle ?? 0, true);
+  m.view.setFloat32(native + ProcessOptions.weldEpsilon, wanted.weldEpsilon ?? 0, true);
+  m.setU32(native + ProcessOptions.maxWeights, wanted.maxWeights ?? 0);
+  m.view.setFloat32(native + ProcessOptions.bakeFrameRate, wanted.bakeFrameRate ?? 0, true);
+  m.setU32(native + ProcessOptions.bakeLayout, layout);
+  m.setU32(native + ProcessOptions.limits, limits);
+  const out = take(m.allocate(8));
+  const status = m.module._impaws_scene_process(m.scene, native, out, out + 4);
+  report.push(...takeReport(m, m.u32(out + 4)));
+  if (status !== 0) throw new ImpawsError(STATUS[status], report);
+  m.module._impaws_scene_destroy(m.scene);
+  m.scene = m.u32(out);
+}
+
 export async function parse(data, options = {}) {
   const m = await getMemory();
   // From here on nothing waits, so two imports never mix.
@@ -127,6 +154,8 @@ export async function parse(data, options = {}) {
     if (status !== 0) throw new ImpawsError(STATUS[status], report);
     // The model is not needed any more, and the scene can need the room.
     m.module._free(used.splice(used.indexOf(model), 1)[0]);
+
+    if (options.process) processScene(m, options.process, limits, take, report);
 
     const scene = { info: m.get('_impaws_scene_get_info', SceneInfo.size, readSceneInfo) };
     const counts = m.get('_impaws_scene_get_counts', SceneCounts.size, (_, p) =>

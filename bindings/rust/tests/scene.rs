@@ -9,7 +9,9 @@
 
 use std::cell::RefCell;
 
-use impaws::{DecodeOptions, Format, ImportOptions, Limits, PixelFormat, Scene, Severity, Status};
+use impaws::{
+    DecodeOptions, Format, ImportOptions, Limits, PixelFormat, ProcessOptions, ProcessSteps, Scene, Severity, Status,
+};
 
 const TRIANGLE: &[u8] = b"mtllib a.mtl\no first\nusemtl red\nv 0 0 0\nv 2 0 0\nv 0 3 0\nf 1 2 3\n";
 
@@ -87,4 +89,21 @@ fn decodes_images() {
     let error = scene.decode_image(1, &DecodeOptions { files: Some(&text), ..Default::default() }).unwrap_err();
     assert_eq!(error.status, Status::UNSUPPORTED);
     assert_eq!(scene.decode_image(2, &DecodeOptions::default()).unwrap_err().status, Status::INVALID_ARGUMENT);
+}
+
+#[test]
+fn processes() {
+    let scene = Scene::parse(TRIANGLE, "obj", &ImportOptions::default()).unwrap();
+    let steps = ProcessSteps::GENERATE_NORMALS | ProcessSteps::CONVERT_TO_LEFT_HANDED;
+    let done = scene.process(&ProcessOptions { steps, ..Default::default() }).unwrap();
+    assert!(scene.mesh(0).unwrap().normals.is_empty());
+    drop(scene);
+    let mesh = done.mesh(0).unwrap();
+    assert_eq!((mesh.normals.len(), mesh.normals[0][2], mesh.positions[1][0]), (3, -1.0, 2.0));
+
+    let error = done.process(&ProcessOptions { weld_epsilon: -1.0, ..Default::default() }).unwrap_err();
+    assert_eq!(error.status, Status::INVALID_ARGUMENT);
+    let limits = Limits { max_arena_bytes: 1, ..Default::default() };
+    let error = done.process(&ProcessOptions { steps, limits, ..Default::default() }).unwrap_err();
+    assert_eq!(error.status, Status::LIMIT_EXCEEDED);
 }

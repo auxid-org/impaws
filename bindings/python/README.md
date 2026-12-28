@@ -34,6 +34,12 @@ image = scene.decode_image(0)
 pixels = numpy.asarray(image.pixels)  # shape (height, width, 4), uint8
 ```
 
+`process` gives a new scene that is easier to draw:
+
+```python
+ready = scene.process(impaws.ProcessSteps.GENERATE_NORMALS | impaws.ProcessSteps.WELD_VERTICES)
+```
+
 A model that cannot be imported raises `impaws.ImpawsError`, with a `status` and all messages in `report`. Warnings are in `scene.report`.
 
 ## Installing

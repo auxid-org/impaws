@@ -47,7 +47,7 @@ We're watching with curiosity how AI is shaping our industry. It's already a cor
 
 ## Status
 
-The library and its API are stable. glTF 2.0 (.gltf and .glb), FBX, OBJ (with its MTL materials), PLY and STL can be imported. glTF files can be compressed with Draco or meshopt. FBX files can have subdivision surfaces, NURBS and geometry caches. Images can be decoded: PNG, JPEG, WebP, DDS and KTX2. Processing and exporting are declared, but return `Unsupported` for now.
+The library and its API are stable. glTF 2.0 (.gltf and .glb), FBX, OBJ (with its MTL materials), PLY and STL can be imported. glTF files can be compressed with Draco or meshopt. FBX files can have subdivision surfaces, NURBS and geometry caches. Images can be decoded: PNG, JPEG, WebP, DDS and KTX2. Scenes can be processed: normals, tangents, welding, vertex order, weights, hierarchy, duplicates, baked animations and conventions. Exporting is declared, but returns `Unsupported` for now.
 
 ## Quick start
 
@@ -62,7 +62,7 @@ cmake --install out/build/impaws-x64-linux --config Release --component impaws -
 Your project then finds it like any other CMake package:
 
 ```cmake
-find_package(impaws 0.8 REQUIRED)
+find_package(impaws 0.9 REQUIRED)
 target_link_libraries(MyProgram PRIVATE impaws::impaws)
 ```
 

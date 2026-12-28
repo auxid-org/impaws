@@ -27,6 +27,8 @@ try {
 }
 const { pixels } = await parse(new Uint8Array(3), { decodeImages: { format: 'rgba16', width: 64 } });
 console.log(pixels[0]?.data.length);
+const { bakedClips } = await parse(new Uint8Array(3), { process: { steps: ['bake-animation'], bakeLayout: 'skin-matrices' } });
+console.log(bakedClips[0]?.frameCount);
 // @ts-expect-error: they are only decoded if that is asked for.
 console.log(scene.pixels);
 // @ts-expect-error: there is no such format of an index.

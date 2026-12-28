@@ -657,6 +657,34 @@ impl std::fmt::Debug for PixelFormat {
     }
 }
 
+/// What [`Scene::process`] does. `|` combines them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct ProcessSteps(pub u32);
+
+impl ProcessSteps {
+    pub const GENERATE_NORMALS: Self = Self(0x1);
+    pub const GENERATE_TANGENTS: Self = Self(0x2);
+    pub const WELD_VERTICES: Self = Self(0x4);
+    pub const LIMIT_WEIGHTS: Self = Self(0x8);
+    pub const OPTIMIZE_VERTEX_CACHE: Self = Self(0x10);
+    pub const OPTIMIZE_OVERDRAW: Self = Self(0x20);
+    pub const OPTIMIZE_VERTEX_FETCH: Self = Self(0x40);
+    pub const FLATTEN_HIERARCHY: Self = Self(0x80);
+    pub const OPTIMIZE_SCENE: Self = Self(0x100);
+    pub const BAKE_ANIMATION: Self = Self(0x200);
+    pub const CONVERT_TO_LEFT_HANDED: Self = Self(0x400);
+    pub const FLIP_UV_ORIGIN: Self = Self(0x800);
+    pub const FLIP_WINDING_ORDER: Self = Self(0x1000);
+}
+
+impl std::ops::BitOr for ProcessSteps {
+    type Output = Self;
+
+    fn bitor(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct TextureTransform {
     pub offset: [f32; 2],
@@ -1388,6 +1416,36 @@ impl<'a> AnimationClip<'a> {
 }
 
 #[derive(Clone, Debug)]
+pub struct BakedClip<'a> {
+    pub clip: u32,
+    pub skeleton: u32,
+    pub frame_rate: f32,
+    pub frame_count: u32,
+    pub joint_count: u32,
+    pub layout: BakeLayout,
+    pub data: &'a [f32],
+}
+
+impl<'a> BakedClip<'a> {
+    /// # Safety
+    /// `c` has to come from `scene`.
+    pub(crate) unsafe fn read(scene: &'a Scene, c: ffi::ImpawsBakedClip, index: u32) -> Self {
+        // SAFETY: what the struct points to belongs to the scene, which lives as long as the result.
+        unsafe {
+            Self {
+                clip: c.clip,
+                skeleton: c.skeleton,
+                frame_rate: c.frame_rate,
+                frame_count: c.frame_count,
+                joint_count: c.joint_count,
+                layout: BakeLayout(c.layout),
+                data: slice(c.data.data, c.data.count),
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
 pub struct Camera<'a> {
     pub name: &'a str,
     pub r#type: CameraType,
@@ -1578,6 +1636,23 @@ impl Scene {
         (0..self.clip_count()).map(|i| self.clip(i as u32).expect("the index is in the scene"))
     }
 
+    pub fn baked_clip_count(&self) -> usize {
+        self.counts().baked_clips as usize
+    }
+
+    /// `None` if there is no such one.
+    pub fn baked_clip(&self, index: u32) -> Option<BakedClip<'_>> {
+        if index >= self.counts().baked_clips {
+            return None;
+        }
+        // SAFETY: the struct comes from this scene.
+        Some(unsafe { BakedClip::read(self, self.get(ffi::impaws_scene_get_baked_clip, index), index) })
+    }
+
+    pub fn baked_clips(&self) -> impl ExactSizeIterator<Item = BakedClip<'_>> + '_ {
+        (0..self.baked_clip_count()).map(|i| self.baked_clip(i as u32).expect("the index is in the scene"))
+    }
+
     pub fn camera_count(&self) -> usize {
         self.counts().cameras as usize
     }
@@ -1628,6 +1703,7 @@ unsafe impl crate::scene::Sized32 for ffi::ImpawsImage {}
 unsafe impl crate::scene::Sized32 for ffi::ImpawsSkeleton {}
 unsafe impl crate::scene::Sized32 for ffi::ImpawsChannel {}
 unsafe impl crate::scene::Sized32 for ffi::ImpawsAnimationClip {}
+unsafe impl crate::scene::Sized32 for ffi::ImpawsBakedClip {}
 unsafe impl crate::scene::Sized32 for ffi::ImpawsCamera {}
 unsafe impl crate::scene::Sized32 for ffi::ImpawsLight {}
 unsafe impl crate::scene::Sized32 for ffi::ImpawsSceneCounts {}
@@ -1638,3 +1714,4 @@ unsafe impl crate::scene::Sized32 for ffi::ImpawsImportOptions {}
 unsafe impl crate::scene::Sized32 for ffi::ImpawsFileSystem {}
 unsafe impl crate::scene::Sized32 for ffi::ImpawsDecodeOptions {}
 unsafe impl crate::scene::Sized32 for ffi::ImpawsDecodedImageView {}
+unsafe impl crate::scene::Sized32 for ffi::ImpawsProcessOptions {}

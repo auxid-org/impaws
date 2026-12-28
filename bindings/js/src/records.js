@@ -31,6 +31,21 @@ export const CAMERA_TYPE = ['perspective', 'orthographic'];
 export const LIGHT_TYPE = ['directional', 'point', 'spot'];
 export const META_TYPE = ['bool', 'i64', 'f64', 'string', 'vec3', 'bytes'];
 export const PIXEL_FORMAT = ['rgba8', 'rgba16', 'rgba32f'];
+export const PROCESS_STEPS = {
+  'generate-normals': 0x1,
+  'generate-tangents': 0x2,
+  'weld-vertices': 0x4,
+  'limit-weights': 0x8,
+  'optimize-vertex-cache': 0x10,
+  'optimize-overdraw': 0x20,
+  'optimize-vertex-fetch': 0x40,
+  'flatten-hierarchy': 0x80,
+  'optimize-scene': 0x100,
+  'bake-animation': 0x200,
+  'convert-to-left-handed': 0x400,
+  'flip-uv-origin': 0x800,
+  'flip-winding-order': 0x1000,
+};
 
 export function readTextureTransform(m, p) {
   return {
@@ -322,6 +337,18 @@ export function readAnimationClip(m, p, index) {
   };
 }
 
+export function readBakedClip(m, p) {
+  return {
+    clip: m.u32(p + 4),
+    skeleton: m.u32(p + 8),
+    frameRate: m.f32(p + 12),
+    frameCount: m.u32(p + 16),
+    jointCount: m.u32(p + 20),
+    layout: BAKE_LAYOUT[m.u32(p + 24)],
+    data: m.array(Float32Array, p + 28, 1),
+  };
+}
+
 export function readCamera(m, p) {
   return {
     name: m.text(p + 4),
@@ -357,6 +384,7 @@ export const TABLES = {
   images: ['_impaws_scene_get_image', 64, 24, readImage],
   skeletons: ['_impaws_scene_get_skeleton', 48, 28, readSkeleton],
   clips: ['_impaws_scene_get_clip', 36, 32, readAnimationClip],
+  bakedClips: ['_impaws_scene_get_baked_clip', 36, 36, readBakedClip],
   cameras: ['_impaws_scene_get_camera', 48, 40, readCamera],
   lights: ['_impaws_scene_get_light', 52, 44, readLight],
 };
@@ -372,6 +400,7 @@ export const LAYOUT = {
   FileSystem: { size: 24, structSize: 0, userData: 4, open: 8, size_: 12, read: 16, close: 20 },
   DecodeOptions: { size: 24, structSize: 0, format: 4, resizeWidth: 8, resizeHeight: 12, limits: 16, fileSystem: 20 },
   DecodedImageView: { size: 32, structSize: 0, width: 4, height: 8, format: 12, pixels: 16 },
+  ProcessOptions: { size: 48, structSize: 0, steps: 4, normalSmoothingAngle: 8, weldEpsilon: 12, maxWeights: 16, bakeFrameRate: 20, bakeLayout: 24, limits: 28, progress: 32, progressUserData: 36, log: 40, logUserData: 44 },
 };
 
 export const IMPORT = {
