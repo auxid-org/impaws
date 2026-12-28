@@ -416,7 +416,7 @@ namespace
       return check(ok, "half a file is an error");
     }
 
-    /** @brief A tiny file that says that it has 2.9 GB of vertices is refused before there is memory for them. */
+    /** @brief A tiny file that says that it has 1.6 GB of vertices is refused before there is memory for them. */
     auto huge_array() -> bool
     {
       const auto raw = [](const auto &bytes) -> String {
@@ -457,7 +457,7 @@ namespace
       id.append(text(raw(std::array<u8, 11>{97, 0, 1, 71, 101, 111, 109, 101, 116, 114, 121})));
       id.append(text("Mesh"));
       String array("d");
-      array.append(number(0x16000000u)); // How many.
+      array.append(number(0x0C000000u)); // How many. With 32 bits, ufbx has another error from 2 GB on.
       array.append(number(1));           // Compressed,
       array.append(number(8));           // to so many bytes.
       array.append(raw(std::array<u8, 8>{120, 1, 3, 0, 0, 0, 0, 1}));
