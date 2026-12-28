@@ -13,7 +13,7 @@ use std::path::Path;
 use std::ptr;
 
 use crate::ffi;
-use crate::records::{MetaType, ScalarType, Severity, Status};
+use crate::records::{MetaType, PixelFormat, ScalarType, Severity, Status};
 
 /// The structs that start with `struct_size`.
 ///
@@ -210,6 +210,20 @@ pub struct Limits {
     pub max_external_files: u32,
 }
 
+impl Limits {
+    fn native(&self) -> ffi::ImpawsLimits {
+        let mut limits = ffi::ImpawsLimits::new();
+        limits.max_input_bytes = self.max_input_bytes;
+        limits.max_arena_bytes = self.max_arena_bytes;
+        limits.max_vertices = self.max_vertices;
+        limits.max_indices = self.max_indices;
+        limits.max_node_depth = self.max_node_depth;
+        limits.max_texture_dimension = self.max_texture_dimension;
+        limits.max_external_files = self.max_external_files;
+        limits
+    }
+}
+
 /// Gets a path relative to the model, and returns the file, or `None` if there is none.
 pub type FindFile<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
 
@@ -230,6 +244,40 @@ pub struct ImportOptions<'a> {
     pub curve_tolerance: f32,
     /// What the model may use at most.
     pub limits: Limits,
+}
+
+/// How to decode an image. [`Default`] gives it 8 bits per channel and its own size.
+#[derive(Clone, Copy)]
+pub struct DecodeOptions<'a> {
+    /// Gives images that are files of their own. Without it, scenes from [`Scene::load`] find them in their folder.
+    pub files: Option<FindFile<'a>>,
+    /// What the numbers are.
+    pub format: PixelFormat,
+    /// The width to give it. 0 keeps its own.
+    pub width: u32,
+    /// The height to give it. 0 keeps its own.
+    pub height: u32,
+    /// What the image may use at most.
+    pub limits: Limits,
+}
+
+impl Default for DecodeOptions<'_> {
+    fn default() -> Self {
+        Self { files: None, format: PixelFormat::RGBA8, width: 0, height: 0, limits: Limits::default() }
+    }
+}
+
+/// The pixels of an image, row by row from the top left, each with red, green, blue and alpha.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DecodedImage {
+    /// How many pixels a row has.
+    pub width: u32,
+    /// How many rows there are.
+    pub height: u32,
+    /// What the numbers are.
+    pub format: PixelFormat,
+    /// The numbers as bytes, in the order of this computer.
+    pub pixels: Vec<u8>,
 }
 
 // The library calls these. A panic in them ends the program, because it cannot go through the library.
@@ -274,6 +322,15 @@ unsafe extern "C" fn read_file(
 unsafe extern "C" fn close_file(_: *mut c_void, file: *mut c_void) {
     // SAFETY: `file` comes from open_file(), and the library closes it once.
     drop(unsafe { Box::from_raw(file.cast::<Vec<u8>>()) });
+}
+
+fn file_system() -> ffi::ImpawsFileSystem {
+    let mut system = ffi::ImpawsFileSystem::new();
+    system.open = Some(open_file);
+    system.size = Some(size_of_file);
+    system.read = Some(read_file);
+    system.close = Some(close_file);
+    system
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -344,6 +401,40 @@ impl Scene {
     /// Warnings and notes of the importer.
     pub fn report(&self) -> &[ReportEntry] {
         &self.report
+    }
+
+    /// Decodes one of the images: PNG, JPEG, WebP, DDS or KTX2.
+    pub fn decode_image(&self, index: u32, options: &DecodeOptions<'_>) -> Result<DecodedImage, Error> {
+        let limits = options.limits.native();
+        let mut find = options.files;
+        let mut system = file_system();
+        let mut native = ffi::ImpawsDecodeOptions::new();
+        native.format = options.format.0;
+        native.resize_width = options.width;
+        native.resize_height = options.height;
+        native.limits = &limits;
+        if let Some(find) = &mut find {
+            system.user_data = ptr::from_mut(find).cast();
+            native.file_system = &system;
+        }
+        let mut image = ptr::null_mut();
+        let mut report = ptr::null_mut();
+        // SAFETY: the scene is valid, and everything else lives during the call.
+        let status =
+            unsafe { ffi::impaws_scene_decode_image(self.pointer.as_ptr(), index, &native, &mut image, &mut report) };
+        let report = take_report(report);
+        if status != Status::OK.0 {
+            return Err(Error { status: Status(status), report });
+        }
+        let mut view = ffi::ImpawsDecodedImageView::new();
+        // SAFETY: the image is valid until it is destroyed, once, after its pixels are copied.
+        unsafe {
+            let status = ffi::impaws_decoded_image_get_view(image, &mut view);
+            assert_eq!(status, Status::OK.0, "an image always has its pixels");
+            let pixels = bytes(view.pixels).to_vec();
+            ffi::impaws_decoded_image_destroy(image);
+            Ok(DecodedImage { width: view.width, height: view.height, format: PixelFormat(view.format), pixels })
+        }
     }
 
     pub(crate) fn counts(&self) -> &ffi::ImpawsSceneCounts {
@@ -419,20 +510,9 @@ fn import(
     if is_same != Status::OK.0 {
         return Err(Error { status: Status::UNSUPPORTED, report: Vec::new() });
     }
-    let mut limits = ffi::ImpawsLimits::new();
-    limits.max_input_bytes = options.limits.max_input_bytes;
-    limits.max_arena_bytes = options.limits.max_arena_bytes;
-    limits.max_vertices = options.limits.max_vertices;
-    limits.max_indices = options.limits.max_indices;
-    limits.max_node_depth = options.limits.max_node_depth;
-    limits.max_texture_dimension = options.limits.max_texture_dimension;
-    limits.max_external_files = options.limits.max_external_files;
+    let limits = options.limits.native();
     let mut find = options.files;
-    let mut system = ffi::ImpawsFileSystem::new();
-    system.open = Some(open_file);
-    system.size = Some(size_of_file);
-    system.read = Some(read_file);
-    system.close = Some(close_file);
+    let mut system = file_system();
     let mut native = ffi::ImpawsImportOptions::new();
     if options.no_external_files {
         native.flags |= ffi::IMPAWS_IMPORT_NO_EXTERNAL_FILES;

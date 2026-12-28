@@ -3,6 +3,7 @@ set(SRC_FILES
     "cpp/api_tests.cpp"
     "cpp/fbx_tests.cpp"
     "cpp/gltf_tests.cpp"
+    "cpp/image_tests.cpp"
     "cpp/obj_tests.cpp"
     "cpp/ply_tests.cpp"
     "cpp/stl_tests.cpp"
@@ -14,6 +15,8 @@ target_include_directories(TestSuite PRIVATE "${impaws_ROOT}/src/hpp")
 target_compile_definitions(TestSuite PRIVATE
     IMPAWS_MODELS="${impaws_ROOT}/vendor/cgltf/fuzz/data"
     IMPAWS_FBX_MODELS="${impaws_ROOT}/vendor/ufbx/data"
+    IMPAWS_IMAGES="${impaws_ROOT}/vendor/wuffs/test/data"
+    IMPAWS_TEST_IMAGES="${CMAKE_CURRENT_LIST_DIR}/images"
     IMPAWS_FBX_LIST="${CMAKE_CURRENT_LIST_DIR}/fbx_models.txt"
 )
 set_target_properties(TestSuite PROPERTIES CXX_SCAN_FOR_MODULES ON)

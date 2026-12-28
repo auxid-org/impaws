@@ -133,6 +133,29 @@ private:
     expect(later(scene.export_memory(impaws::Format::Glb)) && later(scene.export_file("out.glb")), "export");
   }
 
+  auto test_images() -> void
+  {
+    // One image of 2 x 1 pixels in it.
+    const std::string text =
+        R"({"asset": {"version": "2.0"}, "images": [{"uri": "data:image/vnd-ms.dds;base64,RERTIHwAAAA)"
+        R"(AAAAAAQAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA)"
+        R"(CAAAABBAAAAAAAAACAAAAD/AAAAAP8AAAAA/wAAAAD/AAAAAAAAAAAAAAAAAAAAAAAAAAAKFB4oMjxGUA=="}, {"u)"
+        R"(ri": "there.dds"}]})";
+    impaws::Report report;
+    impaws::Host host;
+    auto parsed = impaws::Scene::parse(text.data(), text.size(), "gltf", {}, report, host);
+    expect(parsed.is_ok(), "a model with an image");
+    if (parsed.is_err())
+      return;
+    auto decoded = std::move(parsed).unwrap().decode_image(0);
+    expect(decoded.is_ok(), "decode_image");
+    if (decoded.is_err())
+      return;
+    const impaws::DecodedImage image = std::move(decoded).unwrap();
+    expect(image.width == 2 && image.height == 1, "2 x 1");
+    expect(image.pixels == std::vector<std::uint8_t>{10, 20, 30, 40, 50, 60, 70, 80}, "the pixels");
+  }
+
   auto test_hosts() -> void
   {
     impaws::Report failing;
@@ -176,6 +199,7 @@ auto main(int argc, char **argv) -> int
 {
   test_square();
   test_wrong_indices();
+  test_images();
   test_hosts();
   test_errors();
   for (int i = 1; i < argc; ++i)

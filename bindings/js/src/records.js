@@ -370,6 +370,8 @@ export const LAYOUT = {
   ImportOptions: { size: 40, structSize: 0, flags: 4, sceneIndex: 8, curveTolerance: 12, limits: 16, fileSystem: 20, progress: 24, progressUserData: 28, log: 32, logUserData: 36 },
   Limits: { size: 48, structSize: 0, maxInputBytes: 8, maxArenaBytes: 16, maxVertices: 24, maxIndices: 28, maxNodeDepth: 32, maxTextureDimension: 36, maxExternalFiles: 40 },
   FileSystem: { size: 24, structSize: 0, userData: 4, open: 8, size_: 12, read: 16, close: 20 },
+  DecodeOptions: { size: 24, structSize: 0, format: 4, resizeWidth: 8, resizeHeight: 12, limits: 16, fileSystem: 20 },
+  DecodedImageView: { size: 32, structSize: 0, width: 4, height: 8, format: 12, pixels: 16 },
 };
 
 export const IMPORT = {

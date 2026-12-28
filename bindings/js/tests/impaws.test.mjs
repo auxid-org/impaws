@@ -47,6 +47,23 @@ test('errors', async () => {
   await assert.rejects(parse('text'), TypeError);
 });
 
+// One image of 2 x 1 pixels in it, and one next to it.
+const PICTURE = bytes('{"asset": {"version": "2.0"}, "images": [{"uri": "data:image/vnd-ms.dds;base64,RERTIHwAAAAAAAAAAQAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAABBAAAAAAAAACAAAAD/AAAAAP8AAAAA/wAAAAD/AAAAAAAAAAAAAAAAAAAAAAAAAAAKFB4oMjxGUA=="}, {"uri": "there.dds"}]}');
+
+test('images', async () => {
+  assert.equal((await parse(PICTURE)).pixels, undefined);
+  const scene = await parse(PICTURE, { decodeImages: true });
+  assert.deepEqual(scene.pixels, [{ width: 2, height: 1, format: 'rgba8', data: new Uint8Array([10, 20, 30, 40, 50, 60, 70, 80]) }, null]);
+  assert.ok(scene.report.some((entry) => entry.severity === 'error' && entry.message.includes('there.dds')));
+  const files = { 'there.dds': Buffer.from(scene.images[0].bytes) };
+  const large = await parse(PICTURE, { files, decodeImages: { format: 'rgba32f', width: 4, height: 3 } });
+  for (const image of large.pixels) {
+    assert.equal(image.data.length, 4 * 3 * 4);
+    assert.ok(image.data instanceof Float32Array && Math.abs(image.data[0] - 10 / 255) < 0.04);
+  }
+  await assert.rejects(parse(PICTURE, { decodeImages: { format: 'rgb' } }), TypeError);
+});
+
 test('many at once, and no memory is lost', async () => {
   const model = readFileSync(new URL('../../../examples/models/character.glb', import.meta.url));
   const scenes = await Promise.all(Array.from({ length: 8 }, () => parse(model)));

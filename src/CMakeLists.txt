@@ -1,6 +1,14 @@
 add_library(impaws STATIC
     cpp/impaws.cpp
     cpp/scene.cpp
+    cpp/images/blocks.cpp
+    cpp/images/dds.cpp
+    cpp/images/decode.cpp
+    cpp/images/etc1s.cpp
+    cpp/images/ktx2.cpp
+    cpp/images/uastc.cpp
+    cpp/images/zstd.cpp
+    cpp/images/pixels.cpp
     cpp/importers/common.cpp
     cpp/importers/draco.cpp
     cpp/importers/fbx.cpp
@@ -28,6 +36,7 @@ target_sources(impaws
             modules/impaws-draco.cppm
             modules/impaws-fbx.cppm
             modules/impaws-gltf.cppm
+            modules/impaws-images.cppm
             modules/impaws.cppm
 )
 
@@ -36,10 +45,11 @@ target_include_directories(impaws PUBLIC
 )
 
 # Other people's code: its warnings are not ours to fix, and only Impaws' own files see its headers.
-set(impaws_VENDOR "${impaws_ROOT}/vendor/cgltf.c" "${impaws_ROOT}/vendor/ufbx.c")
+set(impaws_VENDOR "${impaws_ROOT}/vendor/cgltf.c" "${impaws_ROOT}/vendor/images.c" "${impaws_ROOT}/vendor/ufbx.c")
 target_sources(impaws PRIVATE ${impaws_VENDOR})
 set_source_files_properties(${impaws_VENDOR} PROPERTIES COMPILE_OPTIONS "-w")
-target_include_directories(impaws SYSTEM PRIVATE "${impaws_ROOT}/vendor/cgltf" "${impaws_ROOT}/vendor/ufbx")
+target_include_directories(impaws SYSTEM PRIVATE "${impaws_ROOT}/vendor/cgltf" "${impaws_ROOT}/vendor/stb"
+    "${impaws_ROOT}/vendor/ufbx" "${impaws_ROOT}/vendor/wuffs/release/c")
 
 target_link_libraries(impaws PUBLIC libauxid iamath PRIVATE meshoptimizer)
 set_target_properties(impaws PROPERTIES CXX_SCAN_FOR_MODULES ON)

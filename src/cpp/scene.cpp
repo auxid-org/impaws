@@ -16,6 +16,7 @@ module;
 module impaws.scene;
 
 import impaws;
+import impaws.images;
 import impaws.importers;
 
 namespace impaws
@@ -128,6 +129,51 @@ namespace impaws
       AU_TRY(context.advance(1.0f));
       return internal::make_scene(arena, *data);
     }
+
+    /** @brief Decodes an image of a scene, and gives it the size that the caller wants. */
+    auto pixels_of(const ImageData &image, const DecodeOptions &options, Context &context)
+        -> Result<internal::images::Pixels>
+    {
+      const internal::images::Room room{options.limits.max_texture_dimension, options.limits.max_arena_bytes};
+      const bool is_known = options.format == PixelFormat::Rgba8 || options.format == PixelFormat::Rgba16 ||
+                            options.format == PixelFormat::Rgba32F;
+      if (!is_known)
+        return fail(Error::with_status(Status::InvalidArgument, String("decode_image: unknown pixel format")));
+
+      Option<Vec<u8>> file;
+      if (image.source == ImageSource::External)
+      {
+        ImportOptions reading;
+        reading.limits = options.limits;
+        file = context.read_file(image.uri, reading);
+        if (!file)
+          return fail(Error::with_status(Status::IoError, String::format("the image '{}' cannot be read", image.uri)));
+      }
+      Span<const u8> bytes = image.bytes;
+      if (file)
+        bytes = *file;
+      internal::images::Pixels pixels;
+      if (image.source == ImageSource::Embedded && image.encoding == ImageEncoding::Rgba8Raw)
+      {
+        AU_TRY(internal::images::check_size(image.width, image.height, 4, room));
+        if (u64{image.width} * image.height * 4 != bytes.size())
+          return fail(Error::with_status(Status::ParseError, String("the image does not have all of its pixels")));
+        pixels.width = image.width;
+        pixels.height = image.height;
+        for (const u8 byte : bytes)
+          pixels.bytes.push_back(byte);
+      }
+      else
+        // What the bytes are counts, because names are often wrong.
+        pixels = AU_TRY(internal::images::decode(bytes, options.format != PixelFormat::Rgba8, room));
+
+      const u32 width = options.resize_width != 0 ? options.resize_width : pixels.width;
+      const u32 height = options.resize_height != 0 ? options.resize_height : pixels.height;
+      if (width == pixels.width && height == pixels.height)
+        return pixels;
+      AU_TRY(internal::images::check_size(width, height, 16, room));
+      return internal::images::resize(pixels, width, height);
+    }
   } // namespace
 
   auto internal::make_scene(const Arc<Arena> &AU_IN(arena) arena, const SceneData AU_IN(arena) & data) -> Scene
@@ -160,7 +206,9 @@ namespace impaws
       return fail(context.raise(Status::InvalidArgument, String("load: the path is empty")));
     const String text = AU_TRY(read_whole(path, options.limits.max_input_bytes, context));
     context.allow_files_in(directory_of(path));
-    return import_bytes(text.as_bytes(), extension_of(path), options, context);
+    Scene scene = AU_TRY(import_bytes(text.as_bytes(), extension_of(path), options, context));
+    scene.m_directory = String(directory_of(path));
+    return scene;
   }
 
   auto Scene::load(StringView path, const ImportOptions &options) -> Result<Scene>
@@ -227,13 +275,22 @@ namespace impaws
   auto Scene::decode_image(u32 image, const DecodeOptions &options, Report &report, Host &host) const
       -> Result<DecodedImage>
   {
-    AU_UNUSED(options);
     Context context(report, host);
     if (image >= data().images.size())
       return fail(context.raise(Status::InvalidArgument,
                                 String::format("decode_image: image {} is out of range, the scene has {}", image,
                                                u64{data().images.size()})));
-    return fail(raise_not_implemented(context, "decode_image"));
+    if (m_directory)
+      context.allow_files_in(*m_directory);
+    auto pixels = pixels_of(data().images[image], options, context);
+    if (pixels.is_err())
+      return fail(context.raise(pixels.unwrap_err()));
+    DecodedImage out;
+    out.width = pixels->width;
+    out.height = pixels->height;
+    out.format = options.format;
+    out.pixels = internal::images::packed(*pixels, options.format);
+    return out;
   }
 
   auto Scene::decode_image(u32 image, const DecodeOptions &options) const -> Result<DecodedImage>

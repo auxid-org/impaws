@@ -9,7 +9,7 @@
 
 use std::cell::RefCell;
 
-use impaws::{Format, ImportOptions, Limits, Scene, Severity, Status};
+use impaws::{DecodeOptions, Format, ImportOptions, Limits, PixelFormat, Scene, Severity, Status};
 
 const TRIANGLE: &[u8] = b"mtllib a.mtl\no first\nusemtl red\nv 0 0 0\nv 2 0 0\nv 0 3 0\nf 1 2 3\n";
 
@@ -66,4 +66,25 @@ fn many_threads_can_read() {
             scope.spawn(|| assert_eq!(scene.mesh(0).unwrap().positions.len(), 3));
         }
     });
+}
+
+// One image of 2 x 1 pixels in it, and one next to it.
+const PICTURE: &str = r#"{"asset": {"version": "2.0"}, "images": [{"uri": "data:image/vnd-ms.dds;base64,RERTIHwAAAAAAAAAAQAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAABBAAAAAAAAACAAAAD/AAAAAP8AAAAA/wAAAAD/AAAAAAAAAAAAAAAAAAAAAAAAAAAKFB4oMjxGUA=="}, {"uri": "there.dds"}]}"#;
+
+#[test]
+fn decodes_images() {
+    let scene = Scene::parse(PICTURE.as_bytes(), "gltf", &ImportOptions::default()).unwrap();
+    let image = scene.decode_image(0, &DecodeOptions::default()).unwrap();
+    assert_eq!((image.width, image.height, image.format), (2, 1, PixelFormat::RGBA8));
+    assert_eq!(image.pixels, [10, 20, 30, 40, 50, 60, 70, 80]);
+    let options = DecodeOptions { format: PixelFormat::RGBA32F, width: 4, height: 3, ..Default::default() };
+    assert_eq!(scene.decode_image(0, &options).unwrap().pixels.len(), 4 * 3 * 16);
+
+    let nothing = |_: &str| None;
+    let error = scene.decode_image(1, &DecodeOptions { files: Some(&nothing), ..Default::default() }).unwrap_err();
+    assert_eq!(error.status, Status::IO_ERROR);
+    let text = |_: &str| Some(b"text".to_vec());
+    let error = scene.decode_image(1, &DecodeOptions { files: Some(&text), ..Default::default() }).unwrap_err();
+    assert_eq!(error.status, Status::UNSUPPORTED);
+    assert_eq!(scene.decode_image(2, &DecodeOptions::default()).unwrap_err().status, Status::INVALID_ARGUMENT);
 }

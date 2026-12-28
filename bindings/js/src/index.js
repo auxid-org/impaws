@@ -9,7 +9,7 @@
 
 import createModule from './impaws.mjs';
 import { IMPORT, LAYOUT, Memory, TABLES, asBytes, encode } from './memory.js';
-import { SEVERITY, STATUS, readSceneInfo } from './records.js';
+import { PIXEL_FORMAT, SEVERITY, STATUS, readSceneInfo } from './records.js';
 
 export class ImpawsError extends Error {
   constructor(status, report) {
@@ -54,6 +54,39 @@ function takeReport(m, report) {
   return out;
 }
 
+/** The pixels of all images. An image that cannot be decoded is null, and the report tells why. */
+function decodeImages(m, count, wanted, limits, take, report) {
+  const { DecodeOptions, DecodedImageView: view } = LAYOUT;
+  const format = PIXEL_FORMAT.indexOf(wanted.format ?? 'rgba8');
+  if (format < 0) throw new TypeError(`there is no pixel format ${wanted.format}`);
+  const native = take(m.allocate(DecodeOptions.size));
+  m.setU32(native, DecodeOptions.size);
+  m.setU32(native + DecodeOptions.format, format);
+  m.setU32(native + DecodeOptions.resizeWidth, wanted.width ?? 0);
+  m.setU32(native + DecodeOptions.resizeHeight, wanted.height ?? 0);
+  m.setU32(native + DecodeOptions.limits, limits);
+  m.setU32(native + DecodeOptions.fileSystem, m.find ? m.fileSystem : 0);
+  const pointer = take(m.allocate(view.size));
+  const out = take(m.allocate(8));
+  return Array.from({ length: count }, (_, index) => {
+    m.setU32(out, 0);
+    const status = m.module._impaws_scene_decode_image(m.scene, index, native, out, out + 4);
+    const image = m.u32(out);
+    try {
+      report.push(...takeReport(m, m.u32(out + 4)));
+      if (m.error) throw m.error;
+      if (status !== 0) return null;
+      m.setU32(pointer, view.size);
+      m.module._impaws_decoded_image_get_view(image, pointer);
+      const [width, height] = [m.u32(pointer + view.width), m.u32(pointer + view.height)];
+      const data = m.typed([Uint8Array, Uint16Array, Float32Array][format], m.u32(pointer + view.pixels), width * height * 4);
+      return { width, height, format: PIXEL_FORMAT[format], data };
+    } finally {
+      m.module._impaws_decoded_image_destroy(image);
+    }
+  });
+}
+
 export async function parse(data, options = {}) {
   const m = await getMemory();
   // From here on nothing waits, so two imports never mix.
@@ -69,8 +102,9 @@ export async function parse(data, options = {}) {
       | (options.noSubdivision ? IMPORT.noSubdivision : 0));
     m.setU32(native + ImportOptions.sceneIndex, options.sceneIndex ?? 0xffffffff);
     m.view.setFloat32(native + ImportOptions.curveTolerance, options.curveTolerance ?? 0, true);
+    let limits = 0;
     if (options.limits) {
-      const limits = take(m.allocate(Limits.size));
+      limits = take(m.allocate(Limits.size));
       m.setU32(limits, Limits.size);
       for (const [name, value] of Object.entries(options.limits)) {
         if (!name.startsWith('max') || !(name in Limits)) throw new TypeError(`there is no limit ${name}`);
@@ -99,6 +133,8 @@ export async function parse(data, options = {}) {
       Object.fromEntries(Object.entries(TABLES).map(([name, [, , place]]) => [name, m.u32(p + place)])));
     for (const [name, [getter, size, , read]] of Object.entries(TABLES))
       scene[name] = m.list(getter, size, counts[name], read);
+    if (options.decodeImages)
+      scene.pixels = decodeImages(m, counts.images, options.decodeImages, limits, take, report);
     scene.report = report;
     return scene;
   } finally {

@@ -91,6 +91,16 @@ class Limits:
     max_external_files: int = 0
 
 
+@dataclass(frozen=True)
+class DecodedImage:
+    """The pixels of an image. `pixels[y, x, channel]` starts at the top left, and has red, green, blue and alpha."""
+
+    width: int
+    height: int
+    format: _records.PixelFormat
+    pixels: memoryview
+
+
 class _Handle:
     """Owns a scene of the library. Everything that shows its memory refers to this."""
 
@@ -214,6 +224,40 @@ class Scene:
     def images(self) -> list[_records.Image]:
         return self._table("images")
 
+    def decode_image(self, index: int, *, format: _records.PixelFormat = _records.PixelFormat.RGBA8, width: int = 0,
+                     height: int = 0, files: Files | None = None, limits: Limits | None = None) -> DecodedImage:
+        """Decodes one of `images`: PNG, JPEG, WebP, DDS or KTX2. Raises ImpawsError if that is not possible.
+
+        width, height: the size to give it. 0 keeps its own.
+        files: gives images that are files of their own, as for parse(). A scene from load() finds them in its folder.
+        """
+        options = _native.ImpawsDecodeOptions(struct_size=ctypes.sizeof(_native.ImpawsDecodeOptions), format=format,
+                                              resize_width=width, resize_height=height)
+        native_limits = _limits(limits)
+        if native_limits is not None:
+            options.limits = ctypes.addressof(native_limits)
+        system = None
+        if files is not None:
+            system = _FileSystem(files)
+            options.file_system = ctypes.addressof(system.native)
+        image, report = ctypes.c_void_p(), ctypes.c_void_p()
+        status = _library.impaws_scene_decode_image(self._reader.handle.pointer, index, ctypes.byref(options),
+                                                    ctypes.byref(image), ctypes.byref(report))
+        entries = _take_report(report)
+        try:
+            if system is not None and system.error is not None:
+                raise system.error
+            if status != Status.OK:
+                raise ImpawsError(Status(status), entries)
+            view = _native.ImpawsDecodedImageView(struct_size=ctypes.sizeof(_native.ImpawsDecodedImageView))
+            _library.impaws_decoded_image_get_view(image, ctypes.byref(view))
+            data = memoryview(ctypes.string_at(view.pixels.data, view.pixels.size))
+            kind = _records.PixelFormat(view.format)
+            return DecodedImage(view.width, view.height, kind,
+                                data.cast("BHf"[kind], (view.height, view.width, 4)))
+        finally:
+            _library.impaws_decoded_image_destroy(image)
+
     @cached_property
     def skeletons(self) -> list[_records.Skeleton]:
         return self._table("skeletons")
@@ -289,6 +333,12 @@ def _take_report(report: ctypes.c_void_p) -> list[ReportEntry]:
     return entries
 
 
+def _limits(limits: Limits | None) -> _native.ImpawsLimits | None:
+    if limits is None:
+        return None
+    return _native.ImpawsLimits(ctypes.sizeof(_native.ImpawsLimits), *vars(limits).values())
+
+
 def _import(function: Any, source: tuple, files: Files | None, scene_index: int | None, curve_tolerance: float,
             limits: Limits | None, external_files: bool, rebase_large_coordinates: bool,
             subdivision: bool) -> Scene:
@@ -298,8 +348,8 @@ def _import(function: Any, source: tuple, files: Files | None, scene_index: int 
                      | (0 if subdivision else _native.IMPORT_NO_SUBDIVISION))
     options.scene_index = _native.INVALID_INDEX if scene_index is None else scene_index
     options.curve_tolerance = curve_tolerance
-    if limits is not None:
-        native_limits = _native.ImpawsLimits(ctypes.sizeof(_native.ImpawsLimits), *vars(limits).values())
+    native_limits = _limits(limits)
+    if native_limits is not None:
         options.limits = ctypes.addressof(native_limits)
     system = None
     if files is not None:

@@ -146,5 +146,6 @@ private:
     // The arena comes first, so that it goes last.
     Arc<internal::Arena> m_arena;
     Box<SceneData> m_data;
+    Option<String> m_directory{}; // Where the files that the scene refers to are, if it was loaded from one.
   };
 } // namespace impaws

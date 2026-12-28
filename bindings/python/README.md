@@ -27,6 +27,13 @@ What a mesh does not have is empty. An index that leads nowhere, such as the par
 scene = impaws.parse(obj, "obj", files={"model.mtl": mtl})
 ```
 
+`decode_image` gives the pixels of an image, from PNG, JPEG, WebP, DDS and KTX2:
+
+```python
+image = scene.decode_image(0)
+pixels = numpy.asarray(image.pixels)  # shape (height, width, 4), uint8
+```
+
 A model that cannot be imported raises `impaws.ImpawsError`, with a `status` and all messages in `report`. Warnings are in `scene.report`.
 
 ## Installing

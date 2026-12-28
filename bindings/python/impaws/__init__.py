@@ -19,6 +19,6 @@ array of numpy of one, also without a copy. The scene stays in memory as long as
 """
 
 from ._records import *  # noqa: F403
-from ._scene import ImpawsError, Limits, ReportEntry, Scene, load, parse, version
+from ._scene import DecodedImage, ImpawsError, Limits, ReportEntry, Scene, load, parse, version
 
 __version__ = version()

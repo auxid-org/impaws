@@ -414,7 +414,8 @@ def rust_records(header: Header, all_records: dict[str, list[Field]]) -> tuple[s
     out.append("}\n")
     dump.append("}\n")
     out.append("\n// SAFETY: all of these start with struct_size, and zeros are valid in all of their fields.\n")
-    for name in RECORDS + ["SceneCounts", "MetadataEntry", "ReportEntry", "Limits", "ImportOptions", "FileSystem"]:
+    for name in RECORDS + ["SceneCounts", "MetadataEntry", "ReportEntry", "Limits", "ImportOptions", "FileSystem",
+                           "DecodeOptions", "DecodedImageView"]:
         if is_top(header, name):
             out.append(f"unsafe impl crate::scene::Sized32 for ffi::Impaws{name} {{}}\n")
     return "".join(out), "".join(dump)
@@ -518,7 +519,8 @@ def javascript(header: Header, all_records: dict[str, list[Field]]) -> tuple[str
         types.append(f"  {table}: {record}[];\n")
     types.append("  /** Warnings and notes of the importer. */\n  report: ReportEntry[];\n}\n")
     code.append("};\n\n/** Sizes and places in the structs that memory.js and index.js use themselves. */\nexport const LAYOUT = {\n")
-    for name in ("SceneCounts", "SceneInfo", "MetadataEntry", "ReportEntry", "ImportOptions", "Limits", "FileSystem"):
+    for name in ("SceneCounts", "SceneInfo", "MetadataEntry", "ReportEntry", "ImportOptions", "Limits", "FileSystem", "DecodeOptions",
+                 "DecodedImageView"):
         places = ", ".join(f"{'size_' if field == 'size' else camel(field)}: {at}" for field, at in layout.offsets[f"Impaws{name}"].items())
         code.append(f"  {name}: {{ size: {layout.sizes['Impaws' + name][0]}, {places} }},\n")
     code.append("};\n\nexport const IMPORT = {\n")

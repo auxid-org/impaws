@@ -7,7 +7,7 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
 
-import type { Scene, Severity, Status } from './records.js';
+import type { PixelFormat, Scene, Severity, Status } from './records.js';
 
 export type * from './records.js';
 
@@ -63,11 +63,36 @@ export interface ParseOptions {
   limits?: Limits;
 }
 
+/** How to decode images. */
+export interface DecodeOptions {
+  /** 'rgba8' if it is left out. */
+  format?: PixelFormat;
+  /** The width to give them. Without it, they keep their own. */
+  width?: number;
+  /** The height to give them. Without it, they keep their own. */
+  height?: number;
+}
+
+/** The pixels of an image, row by row from the top left, each with red, green, blue and alpha. */
+export interface DecodedImage {
+  width: number;
+  height: number;
+  format: PixelFormat;
+  data: Uint8Array | Uint16Array | Float32Array;
+}
+
 /**
  * Imports a model. The scene consists of plain objects and typed arrays of its own, so there is nothing to free.
  * Throws an ImpawsError if the model cannot be imported.
  */
 export function parse(data: Bytes, options?: ParseOptions): Promise<Scene>;
+
+/**
+ * As above, and also decodes the images: PNG, JPEG, WebP, DDS and KTX2. `scene.pixels[i]` are those of `scene.images[i]`,
+ * or null if it cannot be decoded. `scene.report` tells why.
+ */
+export function parse(data: Bytes, options: ParseOptions & { decodeImages: true | DecodeOptions }):
+  Promise<Scene & { pixels: (DecodedImage | null)[] }>;
 
 /** The version of the library, such as '1.2.3'. */
 export function version(): Promise<string>;

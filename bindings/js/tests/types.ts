@@ -25,6 +25,10 @@ try {
 } catch (error) {
   if (error instanceof ImpawsError && error.status === 'parse-error') console.log(error.report[0]?.sourceFile);
 }
+const { pixels } = await parse(new Uint8Array(3), { decodeImages: { format: 'rgba16', width: 64 } });
+console.log(pixels[0]?.data.length);
+// @ts-expect-error: they are only decoded if that is asked for.
+console.log(scene.pixels);
 // @ts-expect-error: there is no such format of an index.
 const wrong: string = scene.nodes[0]!.parent;
 console.log(wrong);

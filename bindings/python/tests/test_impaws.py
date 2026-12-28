@@ -6,6 +6,7 @@
 # This source code is licensed under the Apache License, Version 2.0.
 # A copy of this license is included in the LICENSE file at the root of this project,
 # and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
+import base64
 import gc
 import unittest
 from pathlib import Path
@@ -15,6 +16,12 @@ import impaws
 ROOT = Path(__file__).resolve().parents[3]
 TRIANGLE = b"mtllib a.mtl\no first\nusemtl red\nv 0 0 0\nv 2 0 0\nv 0 3 0\nf 1 2 3\n"
 RED = b"newmtl red\nKd 1 0 0\n"
+# One image of 2 x 1 pixels in it, and one next to it.
+PICTURE = (
+    b'{"asset": {"version": "2.0"}, "images": [{"uri": "data:image/vnd-ms.dds;base64,RERTIHwAAAAAAAAAAQAAAAIAA'
+    b'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAABBAAAAAAAAACAAAAD/AAAAA'
+    b'P8AAAAA/wAAAAD/AAAAAAAAAAAAAAAAAAAAAAAAAAAKFB4oMjxGUA=="}, {"uri": "there.dds"}]}'
+)
 
 
 class Tests(unittest.TestCase):
@@ -75,6 +82,24 @@ class Tests(unittest.TestCase):
         with self.assertRaises(impaws.ImpawsError) as caught:
             impaws.parse(TRIANGLE, "obj", limits=impaws.Limits(max_vertices=2))
         self.assertEqual(caught.exception.status, impaws.Status.LIMIT_EXCEEDED)
+
+
+    def test_images(self):
+        scene = impaws.parse(PICTURE, "gltf")
+        image = scene.decode_image(0)
+        self.assertEqual((image.width, image.height, image.format), (2, 1, impaws.PixelFormat.RGBA8))
+        self.assertEqual(image.pixels.tolist(), [[[10, 20, 30, 40], [50, 60, 70, 80]]])
+        large = scene.decode_image(0, format=impaws.PixelFormat.RGBA32F, width=4, height=3)
+        self.assertEqual((large.pixels.shape, large.pixels.format), ((3, 4, 4), "f"))
+        self.assertAlmostEqual(large.pixels[0, 0, 0], 10 / 255, delta=0.04)
+
+        file = base64.b64decode(PICTURE.split(b"base64,")[1].split(b'"')[0])
+        self.assertEqual(scene.decode_image(1, files={"there.dds": file}).pixels, image.pixels)
+        for index, options, status in ((1, {"files": {}}, impaws.Status.IO_ERROR), (2, {}, impaws.Status.INVALID_ARGUMENT),
+                                       (0, {"limits": impaws.Limits(max_texture_dimension=1)}, impaws.Status.LIMIT_EXCEEDED)):
+            with self.assertRaises(impaws.ImpawsError) as caught:
+                scene.decode_image(index, **options)
+            self.assertEqual(caught.exception.status, status)
 
 
 if __name__ == "__main__":
