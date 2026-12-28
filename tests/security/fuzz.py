@@ -12,6 +12,7 @@ use it. libFuzzer looks for its own files, so unlike compare.py this does not fi
 """
 
 import argparse
+import base64
 import concurrent.futures
 import json
 import os
@@ -19,9 +20,42 @@ import re
 import subprocess
 import tempfile
 import time
+import urllib.parse
 from pathlib import Path
 
 from compare import FORMATS, MAX_SEED, MEGABYTES, SECONDS, find_seeds, run
+
+
+def more_seeds(folder: Path) -> list[bytes]:
+    """The glTF files of a folder, with what lies next to them inside, and its images, each in a glTF file of its own."""
+    kinds = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
+             ".dds": "image/vnd-ms.dds", ".ktx2": "image/ktx2"}
+
+    def inside(path: Path) -> str:
+        return f"data:{kinds.get(path.suffix.lower(), 'application/octet-stream')};base64," + \
+            base64.b64encode(path.read_bytes()).decode()
+
+    seeds = {}
+    for path in sorted(folder.rglob("*")):
+        suffix = path.suffix.lower()
+        if not path.is_file() or path.stat().st_size > MAX_SEED:
+            continue
+        if suffix == ".glb":
+            data = path.read_bytes()
+        elif suffix in kinds:
+            data = json.dumps({"asset": {"version": "2.0"}, "images": [{"uri": inside(path)}]}).encode()
+        elif suffix == ".gltf":
+            document = json.loads(path.read_bytes())
+            for one in document.get("buffers", []) + document.get("images", []):
+                other = path.parent / urllib.parse.unquote(one.get("uri", "data:"))
+                if not one.get("uri", "data:").startswith("data:") and other.is_file():
+                    one["uri"] = inside(other)
+            data = json.dumps(document).encode()
+        else:
+            continue
+        if len(data) <= MAX_SEED:
+            seeds[data] = None
+    return list(seeds)
 
 
 def fuzz(name: str, build: Path, source: str, format_: str, seeds: list[bytes], seconds: int, folder: Path):
@@ -61,6 +95,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("library", nargs="+", help="NAME=BUILD=SOURCE, as for compare.py")
     parser.add_argument("--assimp", type=Path, required=True, help="the source of assimp, for its models")
+    parser.add_argument("--models", type=Path, help="a folder with more glTF files and images to start from")
     parser.add_argument("--seconds", type=int, default=3600, help="for each library and format")
     parser.add_argument("--jobs", type=int, default=os.cpu_count())
     parser.add_argument("--folder", type=Path, help="keep the files here. Not for publishing")
@@ -68,6 +103,8 @@ def main() -> None:
     options = parser.parse_args()
     folder = (options.folder or Path(tempfile.mkdtemp(prefix="impaws-fuzz-"))).resolve()
     seeds = find_seeds(options.assimp)
+    if options.models:
+        seeds["gltf"] += more_seeds(options.models)
     result: dict = {}
     with concurrent.futures.ThreadPoolExecutor(options.jobs) as pool:
         jobs = []
