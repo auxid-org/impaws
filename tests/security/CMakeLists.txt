@@ -1,0 +1,48 @@
+cmake_minimum_required(VERSION 3.28)
+
+# Imports broken files with Impaws or with assimp, to compare the two. compare.py builds and runs it. See README.md.
+project(impaws-security C CXX)
+
+set(LIBRARY impaws CACHE STRING "impaws or assimp")
+set(ASSIMP_DIR "" CACHE PATH "The source of assimp")
+
+# The same for both libraries and everything in them.
+set(CMAKE_BUILD_TYPE Release)
+add_compile_options(-O1 -g1 -DNDEBUG -fno-omit-frame-pointer -fsanitize=address,undefined,fuzzer-no-link)
+add_link_options(-fsanitize=address,undefined)
+set(CMAKE_C_FLAGS_RELEASE "")
+set(CMAKE_CXX_FLAGS_RELEASE "")
+
+if(LIBRARY STREQUAL "impaws")
+    set(AUXID_SANITIZER FUZZER CACHE STRING "" FORCE)
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../libauxid" libauxid)
+    auxid_setup_project()
+    set(impaws_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../.." impaws)
+    add_library(target OBJECT impaws_target.cpp)
+    target_link_libraries(target PUBLIC impaws_c)
+else()
+    # Only the formats that Impaws has too.
+    set(ASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT OFF CACHE BOOL "" FORCE)
+    foreach(format IN ITEMS OBJ GLTF FBX PLY STL)
+        set(ASSIMP_BUILD_${format}_IMPORTER ON CACHE BOOL "" FORCE)
+    endforeach()
+    foreach(name IN ITEMS BUILD_SHARED_LIBS ASSIMP_BUILD_TESTS ASSIMP_BUILD_ASSIMP_TOOLS ASSIMP_WARNINGS_AS_ERRORS ASSIMP_INSTALL)
+        set(${name} OFF CACHE BOOL "" FORCE)
+    endforeach()
+    set(ASSIMP_NO_EXPORT ON CACHE BOOL "" FORCE)
+    set(ASSIMP_BUILD_ZLIB ON CACHE BOOL "" FORCE)
+    add_compile_options(-w)
+    add_subdirectory("${ASSIMP_DIR}" assimp)
+    add_library(target OBJECT assimp_target.cpp)
+    target_link_libraries(target PUBLIC assimp)
+    set_target_properties(target PROPERTIES CXX_STANDARD 20)
+endif()
+
+add_executable(Runner runner.cpp $<TARGET_OBJECTS:target>)
+add_executable(Fuzzer fuzzer.cpp $<TARGET_OBJECTS:target>)
+target_link_options(Fuzzer PRIVATE -fsanitize=fuzzer)
+foreach(program IN ITEMS Runner Fuzzer)
+    target_link_libraries(${program} PRIVATE target)
+    set_target_properties(${program} PROPERTIES CXX_STANDARD 20 RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+endforeach()

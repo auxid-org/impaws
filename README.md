@@ -25,6 +25,18 @@ Bindings are available for **C, C++17, Rust, Python and JavaScript/TypeScript**.
 
 <b><a href="https://auxid-org.github.io/impaws/">Try the viewer in your browser!</a></b>
 
+We gave Impaws and [assimp](https://github.com/assimp/assimp) the same 100,000 broken model files, with the same checks and limits:
+
+| | Impaws | assimp 6.0.6 | assimp master |
+| --- | ---: | ---: | ---: |
+| Files with a memory error | **0** | 3 | 3 |
+| Files that need more than 2 GB of memory | **0** | 311 | 285 |
+| Files that take more than 10 seconds | **0** | 67 | 67 |
+| Places in the code with undefined behavior | **0** | 10 | 10 |
+| Ways to open a file outside of the model's folder, of 10 tried | **0** | 6 | 6 |
+
+Impaws also refuses more of the broken files, which is a part of the difference. [How we measured this, what it does not say, and how to repeat it](tests/security/README.md).
+
 ## Use of AI in Impaws
 
 Impaws is built on [Auxid](https://github.com/auxid-org/libauxid), IASoft's effort to build a platform that lets AI agents write safer and more stable code. **Human engineers make the design and architectural decisions and direct the agents that write the actual code.** As our [AI-Human Map](AI-Human-Map.md) shows, **most of Impaws was written this way: by agents, led by IASoft engineers.**
