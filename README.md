@@ -47,6 +47,22 @@ We're watching with curiosity how AI is shaping our industry. It's already a cor
 
 ## Quick start
 
+### Linking
+
+Impaws has three interfaces. Which one you use depends on your compiler:
+
+| Your compiler | Interface | Link with |
+| --- | --- | --- |
+| Clang 21 or newer (22 on Windows), with C++20 or newer | C++ modules: `import impaws;` | `impaws` |
+| Any other C++ compiler, with C++17 or newer | [impaws.hpp](include/impaws/impaws.hpp), a header-only wrapper in standard C++ | `impaws::impaws` |
+| Any C compiler, with C99 or newer | [impaws.h](include/impaws/impaws.h), a plain C header | `impaws::impaws` |
+
+The modules are the first choice, because [Auxid's validator](https://github.com/auxid-org/auxid-cli) can check the code that uses them. Clang builds them together with your program, so both need the same C++ standard.
+
+The two headers use Impaws as a shared library with a C API, so your compiler and C++ standard don't have to match the ones it was built with. Building that library still takes Clang. The C++ wrapper has the names and classes of the modules, and CI tests it with GCC and Microsoft's `cl`. Use either the modules or the wrapper in one file, not both. [Using it from another compiler](#using-it-from-another-compiler) has more, and there are [bindings for Python, Rust and JavaScript](#python-rust-and-javascript) too.
+
+### A first program
+
 In a project made with `auxid new`, `auxid add package impaws` is all it takes. Then `import impaws;` gives you the C++ API.
 
 Other programs use Impaws through CMake. [Build it](#building-and-testing), then install it as one shared library with everything inside:
